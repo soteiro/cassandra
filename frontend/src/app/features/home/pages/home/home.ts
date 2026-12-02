@@ -27,7 +27,8 @@ import {
   getTaskPriorityBadgeClass,
   getTaskPriorityBorderClass,
 } from '../../../tareas/utils/task-styles.util';
-import { LucideListTodo, LucideRefreshCcw, LucideCheck } from '@lucide/angular';
+import { LucideListTodo, LucideCheck } from '@lucide/angular';
+import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-button';
 
 @Component({
   selector: 'app-home',
@@ -42,7 +43,7 @@ import { LucideListTodo, LucideRefreshCcw, LucideCheck } from '@lucide/angular';
     TickTickWidget,
     RevisionCard,
     LucideListTodo,
-    LucideRefreshCcw,
+    RefreshButton,
     LucideCheck,
   ],
   templateUrl: './home.html',
@@ -85,12 +86,17 @@ export class Home {
 
   // Filter state: 'En Curso' by default
   selectedEstado = signal<string>('En Curso');
-  isRotating = signal<boolean>(false);
 
   // Task resource
   protected readonly tasksResource = this.taskService.getAllTasks(this.selectedEstado);
 
   private readonly semana = viewChild(SemanaWidget);
+  protected readonly isRefreshing = computed(
+    () =>
+      !!this.tasksResource?.isLoading() ||
+      this.projectsResource.isLoading() ||
+      !!this.semana()?.isLoading(),
+  );
 
   /** Recarga las tareas y "Esta semana" (lo terminado debe aparecer sin cambiar de semana). */
   recargarTareas() {
@@ -99,10 +105,8 @@ export class Home {
   }
 
   reload() {
-    this.isRotating.set(true);
     this.recargarTareas();
     this.projectsResource.reload();
-    setTimeout(() => this.isRotating.set(false), 600);
   }
 
   setEstado(estado: string) {

@@ -94,8 +94,6 @@ describe('Home', () => {
     await fixture.whenStable();
   });
 
-  afterEach(() => vi.useRealTimers());
-
   it('should create with "En Curso" as default filter', () => {
     expect(component).toBeTruthy();
     expect(component.selectedEstado()).toBe('En Curso');
@@ -217,13 +215,10 @@ describe('Home', () => {
     expect(component.sortedTasks()).toEqual([]);
   });
 
-  it('reload triggers resource reload and resets isRotating', () => {
-    vi.useFakeTimers();
+  it('reload refreshes tasks and projects', () => {
     component.reload();
     expect(resource.reload).toHaveBeenCalled();
-    expect(component.isRotating()).toBe(true);
-    vi.advanceTimersByTime(600);
-    expect(component.isRotating()).toBe(false);
+    expect(TestBed.inject(ProjectService).projectsResource.reload).toHaveBeenCalled();
   });
 
   const estadoOf = (id: number) => resource.value()?.find((t) => t.id === id)?.estado;

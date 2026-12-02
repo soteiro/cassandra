@@ -43,6 +43,7 @@ export class SemanaWidget {
     desde: this.desde(),
     hasta: this.hasta(),
   }));
+  readonly isLoading = computed(() => this.resumen?.isLoading() ?? false);
 
   readonly porProyecto = computed<GrupoProyecto[]>(() => {
     const grupos = new Map<number, GrupoProyecto>();

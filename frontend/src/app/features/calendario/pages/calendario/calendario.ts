@@ -43,6 +43,7 @@ import {
 import { COLOR_DEADLINE, COLOR_PLANIFICADO } from '../../utils/estilo.util';
 import { Bloque } from '../../utils/timeline.util';
 import { ToastService } from '../../../../shared/services/toast.service';
+import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-button';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
 import { Capa, CalendarioCapas } from '../../components/capas/capas';
 import { CalendarioFranja } from '../../components/franja-urgente/franja-urgente';
@@ -136,6 +137,7 @@ function leerVista(): Vista {
     LucideChevronRight,
     LucidePlus,
     LucideCalendarClock,
+    RefreshButton,
     CalendarioCapas,
     CalendarioFranja,
     CalendarioAgenda,
@@ -225,10 +227,13 @@ export class CalendarioPage {
 
   /** Mantiene el último rango mientras carga el siguiente, para no parpadear. */
   readonly rango = linkedSignal<CalendarioRango | undefined, CalendarioRango | undefined>({
-    source: () => this.rangoResource.value(),
+    source: () => (this.rangoResource.hasValue() ? this.rangoResource.value() : undefined),
     computation: (nuevo, previo) => nuevo ?? previo?.value,
   });
   readonly cargando = computed(() => this.rangoResource.isLoading());
+  protected readonly recargando = computed(
+    () => this.cargando() || this.franjaResource.isLoading(),
+  );
   readonly error = computed(() =>
     this.rangoResource.error() ? 'No se pudo cargar el calendario.' : '',
   );
@@ -258,7 +263,7 @@ export class CalendarioPage {
   });
 
   readonly resumen = computed(() => {
-    const r = this.franjaResource.value();
+    const r = this.franjaResource.hasValue() ? this.franjaResource.value() : undefined;
     if (!r) return null;
     const vis = this.visibilidadDe(r);
     if (!vis.deadlines) return { vencidos: [], proximos: [], choques: [] };
@@ -570,6 +575,10 @@ export class CalendarioPage {
 
   private recargar() {
     this.visibilidadLocal.set({});
+    this.recargarDatos();
+  }
+
+  protected recargarDatos(): void {
     this.rangoResource.reload();
     this.franjaResource.reload();
   }

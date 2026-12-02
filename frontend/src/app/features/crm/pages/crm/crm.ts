@@ -12,13 +12,13 @@ import {
   LucideUsers,
   LucideUserPlus,
   LucidePlus,
-  LucideRefreshCcw,
   LucideSearch,
   LucideFeather,
   LucideBrain,
   LucideArrowRight,
 } from '@lucide/angular';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
+import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-button';
 
 @Component({
   selector: 'app-crm',
@@ -32,7 +32,7 @@ import { getErrorMessage } from '../../../../shared/utils/http-error.util';
     LucideUsers,
     LucideUserPlus,
     LucidePlus,
-    LucideRefreshCcw,
+    RefreshButton,
     LucideSearch,
     LucideFeather,
     LucideBrain,
@@ -49,17 +49,12 @@ export class Crm {
   // Search signal
   searchQuery = signal('');
 
-  // UI animation signals
-  isRotating = signal(false);
-
   // Create Modal signals
   showModal = signal(false);
   isSubmitting = signal(false);
 
   reload() {
-    this.isRotating.set(true);
     this.personaService.reload();
-    setTimeout(() => this.isRotating.set(false), 600);
   }
 
   openCreateModal() {

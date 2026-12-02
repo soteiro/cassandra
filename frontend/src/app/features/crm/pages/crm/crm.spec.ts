@@ -74,8 +74,6 @@ describe('Crm', () => {
     await fixture.whenStable();
   });
 
-  afterEach(() => vi.useRealTimers());
-
   it('should create', () => {
     expect(component).toBeTruthy();
   });
@@ -105,13 +103,18 @@ describe('Crm', () => {
     expect(component.getStats([])).toEqual({ total: 0, contactos: 0 });
   });
 
-  it('reload calls the service and resets isRotating after 600ms', () => {
-    vi.useFakeTimers();
-    component.reload();
+  it('reloads the directory and blocks the button while the list is loading', () => {
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[aria-label="Recargar personas"]',
+    )!;
+    button.click();
     expect(personaService.reload).toHaveBeenCalled();
-    expect(component.isRotating()).toBe(true);
-    vi.advanceTimersByTime(600);
-    expect(component.isRotating()).toBe(false);
+
+    personaService.personaResource.isLoading.set(true);
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    expect(personaService.reload).toHaveBeenCalledTimes(1);
   });
 
   it('open/close create modal', () => {
