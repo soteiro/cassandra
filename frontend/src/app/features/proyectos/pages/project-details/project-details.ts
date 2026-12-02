@@ -78,6 +78,9 @@ export class ProjectDetails {
   protected readonly notasResource = this.notaService.getNotasByProyectoId(this.id);
   protected readonly documentosResource = this.documentoService.getDocumentosByProyectoId(this.id);
   protected readonly pronosticoResource = this.pronosticoService.getPronosticoProyecto(this.id);
+  protected readonly isReloadingTasks = computed(
+    () => !!(this.tasksResource?.isLoading() || this.pronosticoResource?.isLoading()),
+  );
   protected readonly actividadLimit = signal(30);
   protected readonly actividadResource = this.actividadService.getActividadProyecto(
     this.id,
@@ -151,7 +154,7 @@ export class ProjectDetails {
         this.actividadResource?.reload();
         break;
       default:
-        this.tasksResource?.reload();
+        this.reloadTasks();
     }
   }
 

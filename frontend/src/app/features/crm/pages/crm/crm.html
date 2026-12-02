@@ -26,15 +26,11 @@
 
     <!-- BOTONES DE ACCIÓN -->
     <div class="flex items-center gap-2.5">
-      <button
-        type="button"
-        (click)="reload()"
-        [class.animate-spin]="isRotating()"
-        class="p-2.5 bg-surface hover:bg-surface-border text-text-muted hover:text-primary-text border border-surface-border rounded-xl transition-all cursor-pointer shadow-xs"
-        title="Recargar personas"
-      >
-        <svg lucideRefreshCcw class="w-4 h-4" />
-      </button>
+      <app-refresh-button
+        label="Recargar personas"
+        [busy]="personasResource.isLoading()"
+        (refresh)="reload()"
+      />
 
       <button
         type="button"

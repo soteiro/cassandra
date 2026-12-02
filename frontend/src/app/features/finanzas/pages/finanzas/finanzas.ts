@@ -16,7 +16,6 @@ import {
   LucideWallet,
   LucideScale,
   LucidePlus,
-  LucideRefreshCcw,
   LucideCopy,
   LucideChevronLeft,
   LucideChevronRight,
@@ -31,6 +30,7 @@ import { PresupuestoTab } from '../../components/presupuesto-tab/presupuesto-tab
 import { DeseosTab } from '../../components/deseos-tab/deseos-tab';
 import { CatalogosTab } from '../../components/catalogos-tab/catalogos-tab';
 import { formatCLP } from '../../utils/moneda.util';
+import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-button';
 
 @Component({
   selector: 'app-finanzas',
@@ -41,7 +41,7 @@ import { formatCLP } from '../../utils/moneda.util';
     LucideWallet,
     LucideScale,
     LucidePlus,
-    LucideRefreshCcw,
+    RefreshButton,
     LucideCopy,
     LucideChevronLeft,
     LucideChevronRight,
@@ -105,7 +105,15 @@ export class Finanzas implements OnInit {
   isLoading = signal<boolean>(false);
   isLoadingResumen = signal(false);
   pendingCatalogs = signal(0);
-  isRotating = signal<boolean>(false);
+  private readonly isLoadingDeseosCount = signal(false);
+  protected readonly isRefreshing = computed(
+    () =>
+      this.isLoading() ||
+      this.isLoadingResumen() ||
+      this.pendingCatalogs() > 0 ||
+      this.isLoadingDeseosCount() ||
+      !!this.deseosTab()?.isLoadingDeseos(),
+  );
   activeTab = signal<'movimientos' | 'deseos' | 'catalogos'>('movimientos');
   searchQuery = signal<string>('');
 
@@ -209,20 +217,24 @@ export class Finanzas implements OnInit {
   }
 
   loadListaDeseosCount(): void {
-    this.finanzasService.getListaDeseos().subscribe({
-      next: (deseos) => {
-        this.deseosPendientesCount.set((deseos || []).filter((d) => !d.comprado).length);
-      },
-      error: (err) => console.error('Error cargando contador de deseos:', err),
-    });
+    this.isLoadingDeseosCount.set(true);
+    this.finanzasService
+      .getListaDeseos()
+      .pipe(finalize(() => this.isLoadingDeseosCount.set(false)))
+      .subscribe({
+        next: (deseos) => {
+          this.deseosPendientesCount.set((deseos || []).filter((d) => !d.comprado).length);
+        },
+        error: (err) => console.error('Error cargando contador de deseos:', err),
+      });
   }
 
   reload(): void {
-    this.isRotating.set(true);
     this.loadCatalogs();
     this.loadPeriodo();
-    this.loadListaDeseosCount();
-    setTimeout(() => this.isRotating.set(false), 600);
+    const deseosTab = this.deseosTab();
+    if (deseosTab) deseosTab.loadListaDeseos();
+    else this.loadListaDeseosCount();
   }
 
   // Navegación temporal

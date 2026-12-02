@@ -143,6 +143,29 @@ describe('CalendarioPage', () => {
     expect(component.visibles().deadlines).toBe(false);
   });
 
+  it('recarga el rango y la franja sin restablecer la vista ni las capas', async () => {
+    const capa = component.capas().find((c) => c.clave === 'deadlines')!;
+    component.alternarCapa(capa);
+    http.expectOne((r) => r.url.endsWith('/preferencias')).flush({ ocultar_deadlines: true });
+    const cursor = component.cursor();
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[aria-label="Recargar calendario"]',
+    )!;
+
+    button.click();
+    TestBed.tick();
+    const requests = http.match((r) => r.url.endsWith('/calendario'));
+    expect(requests).toHaveLength(2);
+    for (const req of requests) {
+      const params = req.request.params;
+      req.flush(rangoDe(component.hoy, params.get('desde')!, params.get('hasta')!));
+    }
+    await settle();
+    expect(component.vista()).toBe('mes');
+    expect(component.cursor()).toBe(cursor);
+    expect(component.visibles().deadlines).toBe(false);
+  });
+
   it('primer toque trae el bloque al frente y el segundo abre sus opciones', () => {
     const dia = component.dias().get(component.hoy)!;
     const bloque = {

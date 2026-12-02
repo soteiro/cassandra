@@ -21,7 +21,9 @@
     <!-- CABECERA Y METADATOS DEL PROYECTO -->
     <app-project-header
       [project]="project"
-      [pronostico]="pronosticoResource?.value()"
+      [pronostico]="pronosticoResource?.hasValue() ? pronosticoResource.value() : undefined"
+      [isReloadingTasks]="isReloadingTasks()"
+      (reloadTasks)="reloadTasks()"
       (edit)="openEditProjectModal()"
       (delete)="openDeleteProjectModal(project)"
     />
@@ -88,7 +90,8 @@
     </section>
 
     <!-- CONTENIDO SEGÚN PESTAÑA ACTIVA -->
-    @if (activeTabError()) {
+    @let tabError = activeTabError();
+    @if (tabError) {
       <div role="alert" class="p-6 bg-danger/20 border border-danger/40 rounded-2xl">
         <p class="text-danger font-medium">No se pudieron cargar los datos de esta pestaña.</p>
         <button
@@ -103,13 +106,6 @@
         [subproyectos]="subproyectosResource?.value() || []"
         [isLoading]="subproyectosResource?.isLoading() || false"
         (create)="openCreateSubprojectModal()"
-      />
-    } @else if (activeTab() === 'tareas') {
-      <app-tasks-tab
-        [projectId]="project.id"
-        [tareas]="tasksResource?.value() || []"
-        [isLoading]="tasksResource?.isLoading() || false"
-        (reload)="reloadTasks()"
       />
     } @else if (activeTab() === 'notas') {
       <app-notes-tab
@@ -133,6 +129,17 @@
         [isLoading]="actividadResource?.isLoading() || false"
         [hayMas]="hayMasActividad()"
         (verMas)="verMasActividad()"
+      />
+    }
+
+    <!-- Mantener el filtro seleccionado si la consulta de tareas falla. -->
+    @if (activeTab() === 'tareas') {
+      <app-tasks-tab
+        [hidden]="!!tabError"
+        [projectId]="project.id"
+        [tareas]="tasksResource?.hasValue() ? tasksResource.value() : []"
+        [isLoading]="tasksResource?.isLoading() || false"
+        (reload)="reloadTasks()"
       />
     }
 

@@ -7,6 +7,7 @@ import {
   LucideCornerDownRight,
   LucideLayers,
   LucidePencil,
+  LucideRefreshCcw,
   LucideTrash2,
   LucideTarget,
   LucideChevronDown,
@@ -25,6 +26,7 @@ const CLAVE_PROPOSITO = 'cassandra.proyecto.mostrarProposito';
     LucideCornerDownRight,
     LucideLayers,
     LucidePencil,
+    LucideRefreshCcw,
     LucideTrash2,
     LucideTarget,
     LucideChevronDown,
@@ -34,9 +36,11 @@ const CLAVE_PROPOSITO = 'cassandra.proyecto.mostrarProposito';
 export class ProjectHeader {
   project = input.required<ProjectResponse>();
   pronostico = input<PronosticoProyecto | null | undefined>(null);
+  isReloadingTasks = input(false);
 
   edit = output<void>();
   delete = output<void>();
+  reloadTasks = output<void>();
 
   readonly tieneProposito = computed(() => {
     const p = this.project();

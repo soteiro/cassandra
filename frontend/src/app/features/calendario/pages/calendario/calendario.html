@@ -55,24 +55,31 @@
         Hoy
       </button>
     </div>
-    <div
-      role="group"
-      aria-label="Vista"
-      class="flex gap-1 p-0.5 md:p-1 rounded-xl bg-surface border border-surface-border md:w-96"
-    >
-      @for (v of vistas; track v.valor) {
-        <button
-          type="button"
-          [attr.aria-pressed]="vista() === v.valor"
-          (click)="cambiarVista(v.valor)"
-          class="flex-1 h-8 md:h-9 rounded-lg text-[13px] font-semibold transition-colors"
-          [class.bg-primary]="vista() === v.valor"
-          [class.text-on-primary]="vista() === v.valor"
-          [class.text-text-muted]="vista() !== v.valor"
-        >
-          {{ v.nombre }}
-        </button>
-      }
+    <div class="flex min-w-0 items-center gap-2">
+      <div
+        role="group"
+        aria-label="Vista"
+        class="flex min-w-0 flex-1 gap-1 p-0.5 md:p-1 rounded-xl bg-surface border border-surface-border md:w-96"
+      >
+        @for (v of vistas; track v.valor) {
+          <button
+            type="button"
+            [attr.aria-pressed]="vista() === v.valor"
+            (click)="cambiarVista(v.valor)"
+            class="flex-1 h-8 md:h-9 rounded-lg text-[13px] font-semibold transition-colors"
+            [class.bg-primary]="vista() === v.valor"
+            [class.text-on-primary]="vista() === v.valor"
+            [class.text-text-muted]="vista() !== v.valor"
+          >
+            {{ v.nombre }}
+          </button>
+        }
+      </div>
+      <app-refresh-button
+        label="Recargar calendario"
+        [busy]="recargando()"
+        (refresh)="recargarDatos()"
+      />
     </div>
   </div>
 

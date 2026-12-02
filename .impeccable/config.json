@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-10-26T16:04:37.595Z",
         "reason": "Agent: the border marks semantic Markdown blockquote elements, an existing reading convention rather than a decorative card accent."
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "frontend/src/app/features/crm/pages/crm/crm.html"
+        ],
+        "createdAt": "2026-12-02T19:10:13.006Z",
+        "reason": "El avatar usa un src enlazado por Angular a partir del ID del perfil; el detector solo busca un atributo HTML estático."
       }
     ]
   }

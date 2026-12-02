@@ -208,21 +208,16 @@ describe('Finanzas', () => {
     });
   });
 
-  it('reload should refetch everything and toggle isRotating', () => {
-    vi.useFakeTimers();
-    try {
-      finanzas['getBancos'].mockClear();
-      finanzas['getPlantilla'].mockClear();
-      finanzas['getListaDeseos'].mockClear();
-      component.reload();
-      expect(component.isRotating()).toBe(true);
-      expect(finanzas['getBancos']).toHaveBeenCalled();
-      expect(finanzas['getPlantilla']).toHaveBeenCalled();
-      expect(finanzas['getListaDeseos']).toHaveBeenCalled();
-      vi.advanceTimersByTime(600);
-      expect(component.isRotating()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+  it('reload should refetch the catalogs, selected period and wish count', () => {
+    finanzas['getBancos'].mockClear();
+    finanzas['getPlantilla'].mockClear();
+    finanzas['getListaDeseos'].mockClear();
+    component.reload();
+    expect(finanzas['getBancos']).toHaveBeenCalled();
+    expect(finanzas['getPlantilla']).toHaveBeenCalledWith(
+      component.selectedAnio(),
+      component.selectedMes(),
+    );
+    expect(finanzas['getListaDeseos']).toHaveBeenCalled();
   });
 });
