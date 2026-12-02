@@ -10,15 +10,7 @@
       <span class="text-[11px] text-text-muted"> • Vista rápida </span>
     </div>
 
-    <button
-      type="button"
-      (click)="reload()"
-      [class.animate-spin]="isRotating()"
-      class="p-1.5 bg-surface hover:bg-surface-border text-text-muted hover:text-primary-text border border-surface-border rounded-lg transition-all cursor-pointer shadow-xs"
-      title="Actualizar datos"
-    >
-      <svg lucideRefreshCcw class="w-3.5 h-3.5" />
-    </button>
+    <app-refresh-button label="Actualizar datos" [busy]="isRefreshing()" (refresh)="reload()" />
   </div>
 
   <!-- REVISIÓN SEMANAL (solo cuando toca) -->

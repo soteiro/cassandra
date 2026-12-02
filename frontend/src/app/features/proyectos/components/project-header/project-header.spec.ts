@@ -98,6 +98,30 @@ describe('ProjectHeader', () => {
     expect(deleteSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('requests a task reload only when the button is available', async () => {
+    await render();
+    const reload = vi.fn();
+    component.reloadTasks.subscribe(reload);
+    const button = [...el.querySelectorAll('button')].find(
+      (candidate) => candidate.textContent?.trim() === 'Recargar tareas',
+    )!;
+
+    button.click();
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('isReloadingTasks', true);
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('isReloadingTasks', false);
+    fixture.detectChanges();
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+    button.click();
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
   it('should map priorities to classes', () => {
     expect(component.getPriorityClass('Critica')).toContain('text-danger');
     expect(component.getPriorityClass('Alta')).toContain('text-warning-emphasis');
