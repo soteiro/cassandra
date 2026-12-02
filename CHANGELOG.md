@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.29.0](https://github.com/soteiro/cassandra/compare/v0.28.1...v0.29.0) (2026-12-02)
+
+
+### Features
+
+* **frontend:** agregar recarga manual a las vistas ([60e51ef](https://github.com/soteiro/cassandra/commit/60e51efdbf4d022d6b4505f9390e805ecb5b22ef))
+* **frontend:** recarga manual en Proyectos, Finanzas, CRM y Calendario ([8892061](https://github.com/soteiro/cassandra/commit/88920618f7aff9a2438f479a6ab9a526c9b49c02))
+
 ## [0.28.1](https://github.com/soteiro/cassandra/compare/v0.28.0...v0.28.1) (2026-11-27)
 
 
