@@ -68,6 +68,7 @@ func NewRouter(opts Options) http.Handler {
 	calendarioRepo := repository.NewCalendarioRepository(db)
 	calendarioHandler := handlers.NewCalendarioHandler(calendarioRepo, owner)
 	planificacionHandler := handlers.NewPlanificacionHandler(calendarioRepo)
+	analiticasHandler := handlers.NewAnaliticasHandler(repository.NewAnaliticasRepository(db, calendarioRepo))
 	ticktickHandler := handlers.NewTickTickHandler(repository.NewTickTickRepository(db), cfg.TickTick, opts.TickTickClient)
 
 	r := chi.NewRouter()
@@ -171,6 +172,9 @@ func NewRouter(opts Options) http.Handler {
 		r.Post("/api/revisiones", revisionHandler.Create)
 		r.Get("/api/preferencias", revisionHandler.Preferencias)
 		r.Put("/api/preferencias", revisionHandler.UpdatePreferencias)
+
+		// Analíticas (tareas, proyectos, memoria del agente, capacidad y finanzas)
+		r.Get("/api/analiticas", analiticasHandler.Resumen)
 
 		// Calendario: deadlines, turnos y actividades
 		r.Get("/api/calendario", calendarioHandler.Rango)

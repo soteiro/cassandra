@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-26T16:31:00.919776Z",
+  "generatedAt": "2026-12-02T23:41:00.000000Z",
   "title": "Design System: Cassandra",
   "extensions": {
     "colorMeta": {
@@ -2880,7 +2880,7 @@
     "northStar": "Minimal cognitive load, high clarity, structured focus mode",
     "overview": "Cassandra conserva una interfaz de trabajo compacta y estructurada: fondos continuos, superficies delimitadas, tipografía legible y un acento reconocible para orientar la acción. La identidad vigente de PRODUCT.md exige claridad y poca distracción.\n\nLos ocho presets adaptan sistemas publicados y mantienen la misma jerarquía, geometría y navegación. Neutro, basado en shadcn/ui, es la apariencia predeterminada; GitHub, VS Code, Catppuccin, Synthwave ’84, Nord, Rosé Pine y Solarized ofrecen otras combinaciones de superficies, texto y acentos.",
     "keyCharacteristics": [
-      "Jerarquía mediante superficies neutras, bordes discretos y peso tipográfico; color concentrado en acciones.",
+      "Jerarquía mediante contraste tonal, bordes y peso tipográfico.",
       "Un rol primario estable por paleta; estados funcionales separados del tema.",
       "Controles con etiquetas visibles y foco explícito en Configuración.",
       "La misma estructura en las dieciséis combinaciones de paleta y modo resuelto."

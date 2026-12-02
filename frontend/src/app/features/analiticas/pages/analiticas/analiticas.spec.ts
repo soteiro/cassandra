@@ -1,0 +1,197 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { Analiticas } from './analiticas';
+import { AnaliticasService } from '../../data/analiticas.service';
+import { AnaliticasResumen } from '../../data/analiticas.model';
+
+const MOCK_RESUMEN: AnaliticasResumen = {
+  desde: '2026-11-26',
+  hasta: '2026-12-02',
+  dias: 7,
+  granularidad: 'dia',
+  tareas: {
+    creadas: 5,
+    terminadas: 7,
+    balance_neto: 2,
+    stock_abierto: 12,
+    estancadas_total: 2,
+    serie: [
+      {
+        etiqueta: '1 Dic',
+        desde: '2026-12-01',
+        hasta: '2026-12-01',
+        creadas: 2,
+        terminadas: 3,
+        stock_abierto: 13,
+      },
+      {
+        etiqueta: '2 Dic',
+        desde: '2026-12-02',
+        hasta: '2026-12-02',
+        creadas: 3,
+        terminadas: 4,
+        stock_abierto: 12,
+      },
+    ],
+    wip: {
+      en_curso: 4,
+      limite_en_curso: 3,
+      mas_antiguas: [
+        {
+          id: 10,
+          nombre: 'Cerrar migración',
+          proyecto_id: 2,
+          proyecto_nombre: 'Cassandra',
+          prioridad: 'alta',
+          dias_en_curso: 9,
+        },
+      ],
+    },
+    capacidad_14d: {
+      minutos_libres: 900,
+      minutos_estimados_pendientes: 420,
+      tareas_sin_estimacion: 2,
+    },
+  },
+  logs_memoria: {
+    total_movimientos: 14,
+    movimientos_agente: 11,
+    movimientos_manuales: 3,
+    proyectos_con_movimiento: 2,
+    serie: [
+      { etiqueta: '1 Dic', desde: '2026-12-01', hasta: '2026-12-01', agente: 6, manual: 1 },
+      { etiqueta: '2 Dic', desde: '2026-12-02', hasta: '2026-12-02', agente: 5, manual: 2 },
+    ],
+    recientes: [
+      {
+        id: 55,
+        proyecto_id: 2,
+        proyecto_nombre: 'Cassandra',
+        titulo: 'Decisión analíticas',
+        gestionado: true,
+        fecha_actualizacion: '2026-12-02T15:00:00Z',
+      },
+    ],
+  },
+  proyectos: [
+    {
+      proyecto_id: 2,
+      nombre: 'Cassandra',
+      estado: 'En Curso',
+      prioridad: 'Alta',
+      tareas_abiertas: 8,
+      tareas_terminadas_periodo: 5,
+      minutos_bloques_periodo: 180,
+      logs_agente_periodo: 11,
+      logs_manuales_periodo: 2,
+      desalineado: false,
+    },
+    {
+      proyecto_id: 5,
+      nombre: 'Hogar',
+      estado: 'En Curso',
+      prioridad: 'Alta',
+      tareas_abiertas: 4,
+      tareas_terminadas_periodo: 0,
+      minutos_bloques_periodo: 0,
+      logs_agente_periodo: 0,
+      logs_manuales_periodo: 0,
+      desalineado: true,
+    },
+  ],
+  finanzas: {
+    meses_etiqueta: 'Dic 2026',
+    periodo_total: {
+      total_ingresos: 1500000,
+      total_egresos: 900000,
+      balance: 600000,
+      tasa_ahorro_pct: 40,
+      egresos_completados: 600000,
+      egresos_pendientes: 300000,
+      items_total: 10,
+    },
+    evolucion_6m: [
+      {
+        anio: 2026,
+        mes: 12,
+        etiqueta: 'Dic 26',
+        ingresos: 1500000,
+        egresos: 900000,
+        balance: 600000,
+        egresos_completados: 600000,
+        egresos_pendientes: 300000,
+      },
+    ],
+    por_grupo: [{ id: 1, nombre: 'Hogar', monto: 600000, porcentaje: 66.7, items: 4 }],
+    por_banco: [
+      { id: 1, nombre: 'Santander', tipo: 'debito', monto: 900000, porcentaje: 100, items: 6 },
+    ],
+  },
+};
+
+describe('Analiticas', () => {
+  function setup(obtenerResumen = vi.fn(() => of(MOCK_RESUMEN))) {
+    TestBed.configureTestingModule({
+      imports: [Analiticas],
+      providers: [provideRouter([]), { provide: AnaliticasService, useValue: { obtenerResumen } }],
+    });
+    const fixture = TestBed.createComponent(Analiticas);
+    fixture.detectChanges();
+    return { fixture, obtenerResumen };
+  }
+
+  it('carga el resumen de 7d al iniciar y renderiza métricas de logs, tareas, proyectos y finanzas', () => {
+    const { fixture, obtenerResumen } = setup();
+    expect(obtenerResumen).toHaveBeenCalledWith({ rango: '7d' });
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Analíticas');
+    expect(text).toContain('14');
+    expect(text).toContain('Decisión analíticas');
+    expect(text).toContain('Sin avance');
+    expect(text).toContain('2 tareas abiertas sin estimación');
+    expect(text).toContain('Dic 2026');
+  });
+
+  it('cambia de rango preset y vuelve a consultar la API', () => {
+    const { fixture, obtenerResumen } = setup();
+    const botones = Array.from(
+      fixture.nativeElement.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    const btn30 = botones.find((b) => b.textContent?.trim() === '30d');
+    expect(btn30).toBeTruthy();
+
+    btn30!.click();
+    fixture.detectChanges();
+
+    expect(obtenerResumen).toHaveBeenLastCalledWith({ rango: '30d' });
+  });
+
+  it('valida rango personalizado invertido antes de llamar a la API', () => {
+    const { fixture, obtenerResumen } = setup();
+    const botones = Array.from(
+      fixture.nativeElement.querySelectorAll('button'),
+    ) as HTMLButtonElement[];
+    botones.find((b) => b.textContent?.trim() === 'Personalizado')!.click();
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      rangoForm: { setValue: (v: { desde: string; hasta: string }) => void };
+      aplicarPersonalizado: () => void;
+    };
+    comp.rangoForm.setValue({ desde: '2026-12-10', hasta: '2026-12-01' });
+    comp.aplicarPersonalizado();
+    fixture.detectChanges();
+
+    expect(obtenerResumen).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.textContent).toContain('igual o posterior');
+  });
+
+  it('muestra error y permite reintentar cuando falla la carga', () => {
+    const obtenerResumen = vi.fn(() => throwError(() => new Error('fallo red')));
+    const { fixture } = setup(obtenerResumen);
+    expect(fixture.nativeElement.textContent).toContain('No se pudieron cargar las analíticas');
+  });
+});

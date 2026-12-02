@@ -102,6 +102,20 @@
         <svg lucideCalendarDays class="w-4 h-4 group-hover:scale-105 transition-transform" />
         <span>Calendario</span>
       </a>
+      <a
+        (click)="sidebar.close()"
+        routerLink="/analiticas"
+        routerLinkActive="bg-primary font-semibold border-primary/30 shadow-xs"
+        #analiticasLink="routerLinkActive"
+        [class.text-on-primary]="analiticasLink.isActive"
+        [class.text-text-main]="!analiticasLink.isActive"
+        [class]="analiticasLink.isActive ? 'hover:bg-primary-hover' : 'hover:bg-surface-border/60'"
+        ariaCurrentWhenActive="page"
+        class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-transparent transition-all text-sm font-medium group cursor-pointer"
+      >
+        <svg lucideBarChart3 class="w-4 h-4 group-hover:scale-105 transition-transform" />
+        <span>Analíticas</span>
+      </a>
       @if (!demo) {
         <a
           (click)="sidebar.close()"

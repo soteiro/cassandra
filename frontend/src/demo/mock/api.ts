@@ -14,6 +14,7 @@ import type {
   BloqueTrabajo,
 } from '../../app/features/calendario/data/calendario.model';
 import type { APIKey } from '../../app/features/configuracion/data/api-key.model';
+import type { AnaliticasResumen } from '../../app/features/analiticas/data/analiticas.model';
 import type { CambioEvento } from '../../app/features/actividad/data/actividad.model';
 import {
   getDB,
@@ -1274,7 +1275,235 @@ const rutas: [string, string, Handler][] = [
     },
   ],
   ['GET', '/ticktick/tasks/today', ticktickToday],
+  ['GET', '/analiticas', analiticasResumen],
 ];
+
+function analiticasResumen(req: MockRequest): MockResponse {
+  const db = getDB();
+  const ahora = new Date();
+  const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+  const rango = req.query.get('rango') || '7d';
+  const desdeQ = req.query.get('desde');
+  const hastaQ = req.query.get('hasta');
+
+  let d0 = new Date(hoy);
+  let d1 = new Date(hoy);
+  if (desdeQ && hastaQ) {
+    d0 = parseDia(desdeQ);
+    d1 = parseDia(hastaQ);
+    if (d1 < d0) return badRequest('hasta debe ser igual o posterior a desde');
+  } else if (rango === '1d') {
+    d0 = new Date(hoy);
+  } else if (rango === '14d') {
+    d0.setDate(d0.getDate() - 13);
+  } else if (rango === '30d') {
+    d0.setDate(d0.getDate() - 29);
+  } else {
+    d0.setDate(d0.getDate() - 6);
+  }
+
+  const fmtISO = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const meses = [
+    'Ene',
+    'Feb',
+    'Mar',
+    'Abr',
+    'May',
+    'Jun',
+    'Jul',
+    'Ago',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dic',
+  ];
+  const dias = Math.round((d1.getTime() - d0.getTime()) / 86_400_000) + 1;
+  const inicioMs = d0.getTime();
+  const finMs = d1.getTime() + 86_400_000;
+
+  const proyectos = db.proyectos.filter((p) => !p.eliminado);
+  const proyMap = new Map(proyectos.map((p) => [p.id, p]));
+  const tareas = db.tareas.filter((t) => !t.eliminado && proyMap.has(t.proyect_id));
+  const logs = db.logs.filter((l) => !l.eliminado && proyMap.has(l.proyecto_id));
+
+  const creadas = tareas.filter((t) => {
+    const ms = new Date(t.fecha_creacion).getTime();
+    return ms >= inicioMs && ms < finMs;
+  }).length;
+  const terminadas = tareas.filter((t) => {
+    if (!t.fecha_terminado) return false;
+    const ms = new Date(t.fecha_terminado).getTime();
+    return ms >= inicioMs && ms < finMs;
+  }).length;
+  const abiertas = tareas.filter((t) => !TERMINADOS.includes(t.estado ?? ''));
+  const enCurso = abiertas.filter((t) => t.estado === 'En Curso');
+  const estancadas = abiertas.filter(
+    (t) =>
+      ahora.getTime() - new Date(t.fecha_actualizacion ?? t.fecha_creacion).getTime() >=
+      14 * 86_400_000,
+  ).length;
+
+  const granularidad: AnaliticasResumen['granularidad'] =
+    dias === 1 ? 'bloque4h' : dias <= 45 ? 'dia' : 'semana';
+  const buckets: { etiqueta: string; desde: string; hasta: string; ini: number; fin: number }[] =
+    [];
+  if (granularidad === 'bloque4h') {
+    const f = fmtISO(d0);
+    for (let h = 0; h < 24; h += 4) {
+      buckets.push({
+        etiqueta: `${String(h).padStart(2, '0')}h`,
+        desde: f,
+        hasta: f,
+        ini: inicioMs + h * 3_600_000,
+        fin: inicioMs + (h + 4) * 3_600_000,
+      });
+    }
+  } else {
+    const step = granularidad === 'semana' ? 7 : 1;
+    for (let cur = new Date(d0); cur <= d1; cur.setDate(cur.getDate() + step)) {
+      const finB = new Date(cur);
+      finB.setDate(finB.getDate() + step - 1);
+      if (finB > d1) finB.setTime(d1.getTime());
+      buckets.push({
+        etiqueta: `${cur.getDate()} ${meses[cur.getMonth()]}`,
+        desde: fmtISO(cur),
+        hasta: fmtISO(finB),
+        ini: cur.getTime(),
+        fin: finB.getTime() + 86_400_000,
+      });
+    }
+  }
+
+  const serieTareas = buckets.map((b) => ({
+    etiqueta: b.etiqueta,
+    desde: b.desde,
+    hasta: b.hasta,
+    creadas: tareas.filter((t) => {
+      const ms = new Date(t.fecha_creacion).getTime();
+      return ms >= b.ini && ms < b.fin;
+    }).length,
+    terminadas: tareas.filter((t) => {
+      if (!t.fecha_terminado) return false;
+      const ms = new Date(t.fecha_terminado).getTime();
+      return ms >= b.ini && ms < b.fin;
+    }).length,
+    stock_abierto: tareas.filter((t) => {
+      const cMs = new Date(t.fecha_creacion).getTime();
+      if (cMs >= b.fin) return false;
+      const termAntes = t.fecha_terminado && new Date(t.fecha_terminado).getTime() < b.fin;
+      return !termAntes && (Boolean(t.fecha_terminado) || !TERMINADOS.includes(t.estado ?? ''));
+    }).length,
+  }));
+
+  const logsEnRango = logs.filter((l) => {
+    const ms = new Date(l.fecha_actualizacion ?? l.fecha_creacion).getTime();
+    return ms >= inicioMs && ms < finMs;
+  });
+  const serieLogs = buckets.map((b) => {
+    const delB = logsEnRango.filter((l) => {
+      const ms = new Date(l.fecha_actualizacion ?? l.fecha_creacion).getTime();
+      return ms >= b.ini && ms < b.fin;
+    });
+    return {
+      etiqueta: b.etiqueta,
+      desde: b.desde,
+      hasta: b.hasta,
+      agente: delB.filter((l) => l.gestionado).length,
+      manual: delB.filter((l) => !l.gestionado).length,
+    };
+  });
+
+  const resumen: AnaliticasResumen = {
+    desde: fmtISO(d0),
+    hasta: fmtISO(d1),
+    dias,
+    granularidad,
+    tareas: {
+      creadas,
+      terminadas,
+      balance_neto: terminadas - creadas,
+      stock_abierto: abiertas.length,
+      estancadas_total: estancadas,
+      serie: serieTareas,
+      wip: {
+        en_curso: enCurso.length,
+        limite_en_curso: db.preferencias.limite_en_curso,
+        mas_antiguas: enCurso.slice(0, 5).map((t) => ({
+          id: t.id,
+          nombre: t.nombre,
+          proyecto_id: t.proyect_id,
+          proyecto_nombre: proyMap.get(t.proyect_id)?.nombre ?? '',
+          prioridad: t.prioridad,
+          dias_en_curso: Math.max(
+            0,
+            Math.floor(
+              (ahora.getTime() - new Date(t.fecha_actualizacion ?? t.fecha_creacion).getTime()) /
+                86_400_000,
+            ),
+          ),
+        })),
+      },
+      capacidad_14d: {
+        minutos_libres: 1440,
+        minutos_estimados_pendientes: enCurso.reduce((a, t) => a + (t.estimacion_min ?? 0), 0),
+        tareas_sin_estimacion: enCurso.filter((t) => !t.estimacion_min).length,
+      },
+    },
+    logs_memoria: {
+      total_movimientos: logsEnRango.length,
+      movimientos_agente: logsEnRango.filter((l) => l.gestionado).length,
+      movimientos_manuales: logsEnRango.filter((l) => !l.gestionado).length,
+      proyectos_con_movimiento: new Set(logsEnRango.map((l) => l.proyecto_id)).size,
+      serie: serieLogs,
+      recientes: logsEnRango.slice(0, 8).map((l) => ({
+        id: l.id,
+        proyecto_id: l.proyecto_id,
+        proyecto_nombre: proyMap.get(l.proyecto_id)?.nombre ?? '',
+        titulo: l.titulo || 'Sin título',
+        gestionado: Boolean(l.gestionado),
+        fecha_actualizacion: l.fecha_actualizacion ?? l.fecha_creacion,
+      })),
+    },
+    proyectos: proyectos
+      .filter((p) => !['Idea', 'Pausado', 'Completado', 'Cancelado'].includes(p.estado))
+      .map((p) => {
+        const tp = tareas.filter((t) => t.proyect_id === p.id);
+        const lp = logsEnRango.filter((l) => l.proyecto_id === p.id);
+        return {
+          proyecto_id: p.id,
+          nombre: p.nombre,
+          estado: p.estado,
+          prioridad: p.prioridad,
+          tareas_abiertas: tp.filter((t) => !TERMINADOS.includes(t.estado ?? '')).length,
+          tareas_terminadas_periodo: tp.filter((t) => {
+            if (!t.fecha_terminado) return false;
+            const ms = new Date(t.fecha_terminado).getTime();
+            return ms >= inicioMs && ms < finMs;
+          }).length,
+          minutos_bloques_periodo: 0,
+          logs_agente_periodo: lp.filter((l) => l.gestionado).length,
+          logs_manuales_periodo: lp.filter((l) => !l.gestionado).length,
+          desalineado: false,
+        };
+      }),
+    finanzas: {
+      meses_etiqueta: `${meses[d1.getMonth()]} ${d1.getFullYear()}`,
+      periodo_total: {
+        total_ingresos: 0,
+        total_egresos: 0,
+        balance: 0,
+        egresos_completados: 0,
+        egresos_pendientes: 0,
+        items_total: 0,
+      },
+      evolucion_6m: [],
+      por_grupo: [],
+      por_banco: [],
+    },
+  };
+  return ok(resumen);
+}
 
 const compiladas = rutas.map(([method, patron, handler]) => ({
   method,
