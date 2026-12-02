@@ -100,7 +100,7 @@ func TestAnaliticasDatosYAislamiento(t *testing.T) {
 		"nombre": "Cassandra", "descripcion": "d", "por_que": "p", "para_que": "q",
 		"criterio_finalizacion": "c", "prioridad": "Alta",
 	})).ID(t)
-	ok(t, api.Do(ana, http.MethodPut, apitest.Path("/api/proyects/%d", projAna), map[string]any{"estado": "En Curso"}))
+	ok(t, api.Do(ana, http.MethodPut, apitest.Path("/api/proyects/%d", projAna), map[string]any{"estado": "En Proceso"}))
 
 	// Proyecto de Beto (no debe mezclarse con Ana)
 	projBeto := ok(t, api.Do(beto, http.MethodPost, "/api/proyects", map[string]any{
