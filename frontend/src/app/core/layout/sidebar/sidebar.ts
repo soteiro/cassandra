@@ -19,6 +19,7 @@ import {
   LucideWalletMinimal,
   LucideRefreshCw,
   LucideSettings,
+  LucideBarChart3,
 } from '@lucide/angular';
 
 @Component({
@@ -37,6 +38,7 @@ import {
     LucideWalletMinimal,
     LucideRefreshCw,
     LucideSettings,
+    LucideBarChart3,
   ],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.css',

@@ -1,0 +1,645 @@
+package repository
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"math"
+	"sort"
+	"strings"
+	"time"
+
+	"cassandra/internal/calendario"
+	"cassandra/models"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// AnaliticasRepository agrega métricas de tareas, proyectos, memoria del agente
+// (project_logs), capacidad a 14 días y finanzas para un rango de fechas.
+type AnaliticasRepository struct {
+	db  *pgxpool.Pool
+	cal *CalendarioRepository
+}
+
+func NewAnaliticasRepository(db *pgxpool.Pool, cal *CalendarioRepository) *AnaliticasRepository {
+	return &AnaliticasRepository{db: db, cal: cal}
+}
+
+type bucketRango struct {
+	etiqueta string
+	desdeStr string
+	hastaStr string
+	inicio   time.Time
+	fin      time.Time // exclusivo
+}
+
+var mesesCortos = [...]string{"", "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"}
+
+func construirBuckets(desde, hasta time.Time) (string, []bucketRango) {
+	loc := desde.Location()
+	d0 := time.Date(desde.Year(), desde.Month(), desde.Day(), 0, 0, 0, 0, loc)
+	d1 := time.Date(hasta.Year(), hasta.Month(), hasta.Day(), 0, 0, 0, 0, loc)
+	dias := int(d1.Sub(d0).Hours()/24) + 1
+
+	if dias == 1 {
+		out := make([]bucketRango, 0, 6)
+		fStr := d0.Format(calendario.Layout)
+		for h := 0; h < 24; h += 4 {
+			ini := d0.Add(time.Duration(h) * time.Hour)
+			fin := ini.Add(4 * time.Hour)
+			out = append(out, bucketRango{
+				etiqueta: fmt.Sprintf("%02dh", h),
+				desdeStr: fStr,
+				hastaStr: fStr,
+				inicio:   ini,
+				fin:      fin,
+			})
+		}
+		return "bloque4h", out
+	}
+
+	if dias <= 45 {
+		out := make([]bucketRango, 0, dias)
+		for cur := d0; !cur.After(d1); cur = cur.AddDate(0, 0, 1) {
+			fStr := cur.Format(calendario.Layout)
+			out = append(out, bucketRango{
+				etiqueta: fmt.Sprintf("%d %s", cur.Day(), mesesCortos[cur.Month()]),
+				desdeStr: fStr,
+				hastaStr: fStr,
+				inicio:   cur,
+				fin:      cur.AddDate(0, 0, 1),
+			})
+		}
+		return "dia", out
+	}
+
+	// Agrupación semanal (lunes a domingo, acotada al rango)
+	out := make([]bucketRango, 0, (dias/7)+2)
+	cur := d0
+	for !cur.After(d1) {
+		wd := int(cur.Weekday())
+		if wd == 0 {
+			wd = 7
+		}
+		finSem := cur.AddDate(0, 0, 7-wd)
+		if finSem.After(d1) {
+			finSem = d1
+		}
+		out = append(out, bucketRango{
+			etiqueta: fmt.Sprintf("%d %s", cur.Day(), mesesCortos[cur.Month()]),
+			desdeStr: cur.Format(calendario.Layout),
+			hastaStr: finSem.Format(calendario.Layout),
+			inicio:   cur,
+			fin:      finSem.AddDate(0, 0, 1),
+		})
+		cur = finSem.AddDate(0, 0, 1)
+	}
+	return "semana", out
+}
+
+func (r *AnaliticasRepository) Resumen(ctx context.Context, userID int, desde, hasta, ahora time.Time) (*models.AnaliticasResumen, error) {
+	loc := ahora.Location()
+	d0 := time.Date(desde.Year(), desde.Month(), desde.Day(), 0, 0, 0, 0, loc)
+	d1 := time.Date(hasta.Year(), hasta.Month(), hasta.Day(), 0, 0, 0, 0, loc)
+	dias := int(d1.Sub(d0).Hours()/24) + 1
+	inicioTS := d0
+	finTS := d1.AddDate(0, 0, 1)
+
+	granularidad, buckets := construirBuckets(d0, d1)
+
+	tareas, err := r.analiticasTareas(ctx, userID, inicioTS, finTS, ahora, buckets)
+	if err != nil {
+		return nil, err
+	}
+
+	logsMemoria, err := r.analiticasLogs(ctx, userID, inicioTS, finTS, buckets)
+	if err != nil {
+		return nil, err
+	}
+
+	proyectos, err := r.esfuerzoProyectos(ctx, userID, d0, d1, inicioTS, finTS, ahora)
+	if err != nil {
+		return nil, err
+	}
+
+	finanzas, err := r.analiticasFinanzas(ctx, userID, d0, d1)
+	if err != nil {
+		return nil, err
+	}
+
+	return &models.AnaliticasResumen{
+		Desde:        d0.Format(calendario.Layout),
+		Hasta:        d1.Format(calendario.Layout),
+		Dias:         dias,
+		Granularidad: granularidad,
+		Tareas:       *tareas,
+		LogsMemoria:  *logsMemoria,
+		Proyectos:    proyectos,
+		Finanzas:     *finanzas,
+	}, nil
+}
+
+func (r *AnaliticasRepository) analiticasTareas(ctx context.Context, userID int, inicioTS, finTS, ahora time.Time, buckets []bucketRango) (*models.AnaliticasTareas, error) {
+	out := &models.AnaliticasTareas{
+		Serie: make([]models.PuntoSerieTareas, len(buckets)),
+		WIP: models.AnaliticasWIP{
+			MasAntiguas: []models.TareaWIPAntigua{},
+		},
+	}
+
+	// 1. Traer fechas relevantes de todas las tareas no eliminadas en proyectos no eliminados
+	// para calcular creadas, terminadas, stock_abierto por bucket y stock actual en memoria con 1 query.
+	rows, err := r.db.Query(ctx, `
+		SELECT t.fecha_creacion, t.fecha_terminado, COALESCE(t.estado, '')
+		FROM tareas_proyectos t
+		JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
+		WHERE t.user_id = $1 AND t.eliminado = false AND p.eliminado = false`, userID)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.tareas] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	defer rows.Close()
+
+	type tareaFecha struct {
+		creada    time.Time
+		terminada *time.Time
+		estado    string
+	}
+	todas := []tareaFecha{}
+	for rows.Next() {
+		var tf tareaFecha
+		if err := rows.Scan(&tf.creada, &tf.terminada, &tf.estado); err != nil {
+			return nil, err
+		}
+		todas = append(todas, tf)
+		if tf.estado != "Terminado" && tf.estado != "Completado" {
+			out.StockAbierto++
+		}
+		if tf.estado == "En Curso" {
+			out.WIP.EnCurso++
+		}
+		if !tf.creada.Before(inicioTS) && tf.creada.Before(finTS) {
+			out.Creadas++
+		}
+		if tf.terminada != nil && !tf.terminada.Before(inicioTS) && tf.terminada.Before(finTS) {
+			out.Terminadas++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out.BalanceNeto = out.Terminadas - out.Creadas
+
+	for i, b := range buckets {
+		pt := models.PuntoSerieTareas{
+			Etiqueta: b.etiqueta,
+			Desde:    b.desdeStr,
+			Hasta:    b.hastaStr,
+		}
+		for _, tf := range todas {
+			if !tf.creada.Before(b.inicio) && tf.creada.Before(b.fin) {
+				pt.Creadas++
+			}
+			if tf.terminada != nil && !tf.terminada.Before(b.inicio) && tf.terminada.Before(b.fin) {
+				pt.Terminadas++
+			}
+			// Stock abierto al cierre del bucket: creada antes de b.fin y aún no terminada en b.fin
+			if tf.creada.Before(b.fin) {
+				terminadaAntes := tf.terminada != nil && tf.terminada.Before(b.fin)
+				if !terminadaAntes && (tf.terminada != nil || (tf.estado != "Terminado" && tf.estado != "Completado")) {
+					pt.StockAbierto++
+				}
+			}
+		}
+		out.Serie[i] = pt
+	}
+
+	// 2. Límite WIP del usuario
+	if err := r.db.QueryRow(ctx, `SELECT limite_en_curso FROM users WHERE id = $1 AND eliminado = false`, userID).
+		Scan(&out.WIP.LimiteEnCurso); err != nil {
+		return nil, err
+	}
+
+	// 3. Top 5 tareas En Curso más antiguas (desde evento de paso a 'En Curso', fallback fecha_actualizacion/fecha_creacion)
+	wipRows, err := r.db.Query(ctx, `
+		SELECT t.id, t.nombre, t.proyecto_id, p.nombre, t.prioridad,
+		       GREATEST(0, floor(extract(epoch FROM $2::timestamptz - COALESCE(ev.desde_en_curso, t.fecha_actualizacion, t.fecha_creacion)) / 86400)::int) AS dias
+		FROM tareas_proyectos t
+		JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
+		LEFT JOIN LATERAL (
+			SELECT MAX(e.ocurrido_en) AS desde_en_curso
+			FROM eventos e
+			WHERE e.user_id = t.user_id AND e.entidad = 'tarea' AND e.entidad_id = t.id
+			  AND e.cambios -> 'estado' ->> 'despues' = 'En Curso'
+		) ev ON true
+		WHERE t.user_id = $1 AND t.eliminado = false AND p.eliminado = false
+		  AND t.estado = 'En Curso'
+		ORDER BY dias DESC, t.fecha_creacion ASC, t.id ASC
+		LIMIT 5`, userID, ahora)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.wip] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	defer wipRows.Close()
+	for wipRows.Next() {
+		var tw models.TareaWIPAntigua
+		if err := wipRows.Scan(&tw.ID, &tw.Nombre, &tw.ProyectoID, &tw.ProyectoNombre, &tw.Prioridad, &tw.DiasEnCurso); err != nil {
+			return nil, err
+		}
+		out.WIP.MasAntiguas = append(out.WIP.MasAntiguas, tw)
+	}
+	if err := wipRows.Err(); err != nil {
+		return nil, err
+	}
+
+	// 4. Tareas estancadas (>= 14 días sin cambios en proyectos activos)
+	if err := r.db.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM tareas_proyectos t
+		JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
+		WHERE t.user_id = $1 AND t.eliminado = false AND p.eliminado = false
+		  AND COALESCE(t.estado, '') NOT IN ('Terminado', 'Completado')
+		  AND p.estado NOT IN ('Idea', 'Pausado', 'Completado', 'Cancelado')
+		  AND t.fecha_actualizacion < $2::timestamptz - INTERVAL '14 days'`, userID, ahora).
+		Scan(&out.EstancadasTotal); err != nil {
+		return nil, err
+	}
+
+	// 5. Capacidad próximos 14 días (reusando CalendarioRepository.Disponibilidad)
+	hoy := time.Date(ahora.Year(), ahora.Month(), ahora.Day(), 0, 0, 0, 0, ahora.Location())
+	hasta14 := hoy.AddDate(0, 0, 13)
+	disp, err := r.cal.Disponibilidad(ctx, userID, hoy, hasta14, ahora, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	out.Capacidad14d.MinutosLibres = disp.MinutosLibres
+
+	// Minutos estimados pendientes y tareas sin estimación en proyectos activos (En Curso o fecha_limite <= hoy+14d)
+	limite14 := hoy.AddDate(0, 0, 14)
+	if err := r.db.QueryRow(ctx, `
+		WITH relevantes AS (
+			SELECT t.id, t.estimacion_min
+			FROM tareas_proyectos t
+			JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
+			WHERE t.user_id = $1 AND t.eliminado = false AND p.eliminado = false
+			  AND COALESCE(t.estado, '') NOT IN ('Terminado', 'Completado')
+			  AND p.estado NOT IN ('Idea', 'Pausado', 'Completado', 'Cancelado')
+			  AND (t.estado = 'En Curso' OR (t.fecha_limite IS NOT NULL AND t.fecha_limite::date <= $3::date))
+		),
+		planificados AS (
+			SELECT b.tarea_id,
+			       COALESCE(SUM(extract(epoch FROM (b.hora_fin - b.hora_inicio)) / 60)::int, 0) AS mins
+			FROM calendario_bloques b
+			WHERE b.user_id = $1 AND NOT b.liberado AND b.fecha >= $2::date
+			GROUP BY b.tarea_id
+		)
+		SELECT COALESCE(SUM(GREATEST(0, COALESCE(r.estimacion_min, 0) - COALESCE(pl.mins, 0))), 0)::int,
+		       COUNT(*) FILTER (WHERE r.estimacion_min IS NULL)::int
+		FROM relevantes r
+		LEFT JOIN planificados pl ON pl.tarea_id = r.id`, userID, hoy, limite14).
+		Scan(&out.Capacidad14d.MinutosEstimadosPendientes, &out.Capacidad14d.TareasSinEstimacion); err != nil {
+		return nil, err
+	}
+
+	return out, nil
+}
+
+func (r *AnaliticasRepository) analiticasLogs(ctx context.Context, userID int, inicioTS, finTS time.Time, buckets []bucketRango) (*models.AnaliticasLogsMemoria, error) {
+	out := &models.AnaliticasLogsMemoria{
+		Serie:     make([]models.PuntoSerieLogs, len(buckets)),
+		Recientes: []models.LogActividadReciente{},
+	}
+	for i, b := range buckets {
+		out.Serie[i] = models.PuntoSerieLogs{
+			Etiqueta: b.etiqueta,
+			Desde:    b.desdeStr,
+			Hasta:    b.hastaStr,
+		}
+	}
+
+	// Eventos reales sobre project_logs (captura cada creación y cada actualización de memoria del agente)
+	rows, err := r.db.Query(ctx, `
+		SELECT e.ocurrido_en,
+		       COALESCE(l.gestionado, e.origen = 'memory') AS es_agente,
+		       COALESCE(e.proyecto_id, l.proyecto_id, 0) AS proyecto_id
+		FROM eventos e
+		LEFT JOIN project_logs l ON l.id = e.entidad_id AND l.user_id = e.user_id
+		WHERE e.user_id = $1
+		  AND e.entidad = 'log'
+		  AND e.accion IN ('creado', 'modificado')
+		  AND e.ocurrido_en >= $2 AND e.ocurrido_en < $3
+		ORDER BY e.ocurrido_en ASC`, userID, inicioTS, finTS)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.logs] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	defer rows.Close()
+
+	proyectosSet := map[int]struct{}{}
+	for rows.Next() {
+		var ts time.Time
+		var esAgente bool
+		var pid int
+		if err := rows.Scan(&ts, &esAgente, &pid); err != nil {
+			return nil, err
+		}
+		out.TotalMovimientos++
+		if esAgente {
+			out.MovimientosAgente++
+		} else {
+			out.MovimientosManuales++
+		}
+		if pid > 0 {
+			proyectosSet[pid] = struct{}{}
+		}
+		for i, b := range buckets {
+			if !ts.Before(b.inicio) && ts.Before(b.fin) {
+				if esAgente {
+					out.Serie[i].Agente++
+				} else {
+					out.Serie[i].Manual++
+				}
+				break
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out.ProyectosConMovimiento = len(proyectosSet)
+
+	// Últimos 8 logs tocados en el periodo
+	recRows, err := r.db.Query(ctx, `
+		SELECT l.id, l.proyecto_id, p.nombre, COALESCE(NULLIF(trim(l.titulo), ''), 'Sin título'),
+		       l.gestionado, COALESCE(l.fecha_actualizacion, l.fecha_creacion) AS ts
+		FROM project_logs l
+		JOIN proyectos p ON p.id = l.proyecto_id AND p.user_id = l.user_id
+		WHERE l.user_id = $1 AND l.eliminado = false AND p.eliminado = false
+		  AND COALESCE(l.fecha_actualizacion, l.fecha_creacion) >= $2
+		  AND COALESCE(l.fecha_actualizacion, l.fecha_creacion) < $3
+		ORDER BY ts DESC, l.id DESC
+		LIMIT 8`, userID, inicioTS, finTS)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.logsRecientes] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	defer recRows.Close()
+	for recRows.Next() {
+		var item models.LogActividadReciente
+		if err := recRows.Scan(&item.ID, &item.ProyectoID, &item.ProyectoNombre, &item.Titulo, &item.Gestionado, &item.FechaActualizacion); err != nil {
+			return nil, err
+		}
+		out.Recientes = append(out.Recientes, item)
+	}
+	if err := recRows.Err(); err != nil {
+		return nil, err
+	}
+
+	return out, nil
+}
+
+func (r *AnaliticasRepository) esfuerzoProyectos(ctx context.Context, userID int, d0, d1, inicioTS, finTS, ahora time.Time) ([]models.EsfuerzoProyectoAnalitica, error) {
+	rows, err := r.db.Query(ctx, `
+		WITH tareas_agg AS (
+			SELECT proyecto_id,
+			       COUNT(*) FILTER (WHERE COALESCE(estado, '') NOT IN ('Terminado', 'Completado'))::int AS abiertas,
+			       COUNT(*) FILTER (WHERE fecha_terminado >= $2 AND fecha_terminado < $3)::int AS terminadas_periodo,
+			       MAX(fecha_actualizacion) AS ultima_tarea
+			FROM tareas_proyectos
+			WHERE user_id = $1 AND eliminado = false
+			GROUP BY proyecto_id
+		),
+		bloques_agg AS (
+			SELECT t.proyecto_id,
+			       COALESCE(SUM(extract(epoch FROM (b.hora_fin - b.hora_inicio)) / 60)::int, 0) AS mins_periodo
+			FROM calendario_bloques b
+			JOIN tareas_proyectos t ON t.id = b.tarea_id AND t.user_id = b.user_id AND t.eliminado = false
+			WHERE b.user_id = $1 AND b.fecha BETWEEN $4::date AND $5::date
+			GROUP BY t.proyecto_id
+		),
+		logs_agg AS (
+			SELECT COALESCE(e.proyecto_id, l.proyecto_id) AS proyecto_id,
+			       COUNT(*) FILTER (WHERE COALESCE(l.gestionado, e.origen = 'memory'))::int AS logs_agente,
+			       COUNT(*) FILTER (WHERE NOT COALESCE(l.gestionado, e.origen = 'memory'))::int AS logs_manuales,
+			       MAX(e.ocurrido_en) AS ultimo_log
+			FROM eventos e
+			LEFT JOIN project_logs l ON l.id = e.entidad_id AND l.user_id = e.user_id
+			WHERE e.user_id = $1 AND e.entidad = 'log' AND e.accion IN ('creado', 'modificado')
+			  AND e.ocurrido_en >= $2 AND e.ocurrido_en < $3
+			GROUP BY COALESCE(e.proyecto_id, l.proyecto_id)
+		)
+		SELECT p.id, p.nombre, p.estado, p.prioridad,
+		       COALESCE(ta.abiertas, 0),
+		       COALESCE(ta.terminadas_periodo, 0),
+		       COALESCE(ba.mins_periodo, 0),
+		       COALESCE(la.logs_agente, 0),
+		       COALESCE(la.logs_manuales, 0),
+		       GREATEST(p.fecha_actualizacion, ta.ultima_tarea, la.ultimo_log) AS ultima_actividad
+		FROM proyectos p
+		LEFT JOIN tareas_agg ta ON ta.proyecto_id = p.id
+		LEFT JOIN bloques_agg ba ON ba.proyecto_id = p.id
+		LEFT JOIN logs_agg la ON la.proyecto_id = p.id
+		WHERE p.user_id = $1 AND p.eliminado = false
+		  AND (
+		      p.estado NOT IN ('Idea', 'Pausado', 'Completado', 'Cancelado')
+		      OR COALESCE(ta.terminadas_periodo, 0) > 0
+		      OR COALESCE(ba.mins_periodo, 0) > 0
+		      OR COALESCE(la.logs_agente, 0) > 0
+		      OR COALESCE(la.logs_manuales, 0) > 0
+		  )`, userID, inicioTS, finTS, d0, d1)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.proyectos] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	defer rows.Close()
+
+	hace7d := ahora.AddDate(0, 0, -7)
+	out := []models.EsfuerzoProyectoAnalitica{}
+	for rows.Next() {
+		var item models.EsfuerzoProyectoAnalitica
+		if err := rows.Scan(
+			&item.ProyectoID, &item.Nombre, &item.Estado, &item.Prioridad,
+			&item.TareasAbiertas, &item.TareasTerminadasPeriodo, &item.MinutosBloquesPeriodo,
+			&item.LogsAgentePeriodo, &item.LogsManualesPeriodo, &item.UltimaActividad,
+		); err != nil {
+			return nil, err
+		}
+		esActivo := item.Estado != "Idea" && item.Estado != "Pausado" && item.Estado != "Completado" && item.Estado != "Cancelado"
+		esAlta := strings.EqualFold(item.Prioridad, "Alta")
+		sinMovimiento := item.TareasTerminadasPeriodo == 0 && item.MinutosBloquesPeriodo == 0 && item.LogsAgentePeriodo == 0 && item.LogsManualesPeriodo == 0
+		inactivo7d := item.UltimaActividad == nil || item.UltimaActividad.Before(hace7d)
+		item.Desalineado = esActivo && esAlta && sinMovimiento && inactivo7d
+		out = append(out, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	// Ordenar: primero por actividad total en el periodo (logs + tareas + bloques), luego desalineados, luego nombre.
+	sort.Slice(out, func(i, j int) bool {
+		scoreI := out[i].LogsAgentePeriodo*3 + out[i].LogsManualesPeriodo*2 + out[i].TareasTerminadasPeriodo*4 + out[i].MinutosBloquesPeriodo/15
+		scoreJ := out[j].LogsAgentePeriodo*3 + out[j].LogsManualesPeriodo*2 + out[j].TareasTerminadasPeriodo*4 + out[j].MinutosBloquesPeriodo/15
+		if scoreI != scoreJ {
+			return scoreI > scoreJ
+		}
+		if out[i].Desalineado != out[j].Desalineado {
+			return out[i].Desalineado
+		}
+		return strings.ToLower(out[i].Nombre) < strings.ToLower(out[j].Nombre)
+	})
+
+	return out, nil
+}
+
+func (r *AnaliticasRepository) analiticasFinanzas(ctx context.Context, userID int, d0, d1 time.Time) (*models.AnaliticasFinanzas, error) {
+	out := &models.AnaliticasFinanzas{
+		Evolucion6m: make([]models.FinanzasMesAnalitica, 0, 6),
+		PorGrupo:    []models.FinanzasDesgloseItem{},
+		PorBanco:    []models.FinanzasDesgloseItem{},
+	}
+
+	inicioYM := d0.Year()*100 + int(d0.Month())
+	finYM := d1.Year()*100 + int(d1.Month())
+	if inicioYM == finYM {
+		out.MesesEtiqueta = fmt.Sprintf("%s %d", mesesCortos[d0.Month()], d0.Year())
+	} else {
+		out.MesesEtiqueta = fmt.Sprintf("%s %d – %s %d", mesesCortos[d0.Month()], d0.Year(), mesesCortos[d1.Month()], d1.Year())
+	}
+
+	// 1. Resumen del/los meses cubiertos por el rango
+	var totalIng, totalEgr, egrComp, egrPend, itemsTotal int
+	if err := r.db.QueryRow(ctx, `
+		SELECT COALESCE(SUM(CASE WHEN tipo = 'ingreso' THEN monto ELSE 0 END), 0)::int,
+		       COALESCE(SUM(CASE WHEN tipo = 'egreso' THEN monto ELSE 0 END), 0)::int,
+		       COALESCE(SUM(CASE WHEN tipo = 'egreso' AND estado = 'completado' THEN monto ELSE 0 END), 0)::int,
+		       COALESCE(SUM(CASE WHEN tipo = 'egreso' AND estado <> 'completado' THEN monto ELSE 0 END), 0)::int,
+		       COUNT(*)::int
+		FROM finanzas_plantilla
+		WHERE user_id = $1 AND eliminado = false
+		  AND (anio * 100 + mes) BETWEEN $2 AND $3`, userID, inicioYM, finYM).
+		Scan(&totalIng, &totalEgr, &egrComp, &egrPend, &itemsTotal); err != nil {
+		log.Printf("[REPO:Analiticas.finanzasResumen] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	balance := totalIng - totalEgr
+	var tasaAhorro *float64
+	if totalIng > 0 {
+		pct := math.Round((float64(balance)/float64(totalIng))*1000) / 10
+		tasaAhorro = &pct
+	}
+	out.PeriodoTotal = models.FinanzasResumenAnalitica{
+		TotalIngresos:      totalIng,
+		TotalEgresos:       totalEgr,
+		Balance:            balance,
+		TasaAhorroPct:      tasaAhorro,
+		EgresosCompletados: egrComp,
+		EgresosPendientes:  egrPend,
+		ItemsTotal:         itemsTotal,
+	}
+
+	// 2. Evolución 6 meses terminando en el mes de d1
+	mesBase := time.Date(d1.Year(), d1.Month(), 1, 0, 0, 0, 0, d1.Location())
+	mesInicio6 := mesBase.AddDate(0, -5, 0)
+	ym6Ini := mesInicio6.Year()*100 + int(mesInicio6.Month())
+	ym6Fin := mesBase.Year()*100 + int(mesBase.Month())
+
+	evRows, err := r.db.Query(ctx, `
+		SELECT anio, mes,
+		       COALESCE(SUM(CASE WHEN tipo = 'ingreso' THEN monto ELSE 0 END), 0)::int,
+		       COALESCE(SUM(CASE WHEN tipo = 'egreso' THEN monto ELSE 0 END), 0)::int,
+		       COALESCE(SUM(CASE WHEN tipo = 'egreso' AND estado = 'completado' THEN monto ELSE 0 END), 0)::int,
+		       COALESCE(SUM(CASE WHEN tipo = 'egreso' AND estado <> 'completado' THEN monto ELSE 0 END), 0)::int
+		FROM finanzas_plantilla
+		WHERE user_id = $1 AND eliminado = false
+		  AND (anio * 100 + mes) BETWEEN $2 AND $3
+		GROUP BY anio, mes`, userID, ym6Ini, ym6Fin)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.finanzas6m] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	defer evRows.Close()
+
+	porYM := map[int]models.FinanzasMesAnalitica{}
+	for evRows.Next() {
+		var m models.FinanzasMesAnalitica
+		if err := evRows.Scan(&m.Anio, &m.Mes, &m.Ingresos, &m.Egresos, &m.EgresosCompletados, &m.EgresosPendientes); err != nil {
+			return nil, err
+		}
+		m.Balance = m.Ingresos - m.Egresos
+		porYM[m.Anio*100+m.Mes] = m
+	}
+	if err := evRows.Err(); err != nil {
+		return nil, err
+	}
+	for i := 0; i < 6; i++ {
+		cur := mesInicio6.AddDate(0, i, 0)
+		ym := cur.Year()*100 + int(cur.Month())
+		m, ok := porYM[ym]
+		if !ok {
+			m = models.FinanzasMesAnalitica{Anio: cur.Year(), Mes: int(cur.Month())}
+		}
+		m.Etiqueta = fmt.Sprintf("%s %02d", mesesCortos[cur.Month()], cur.Year()%100)
+		out.Evolucion6m = append(out.Evolucion6m, m)
+	}
+
+	// 3. Desglose de egresos por grupo/categoría
+	grpRows, err := r.db.Query(ctx, `
+		SELECT fp.grupo_item_id, COALESCE(g.nombre, 'Sin categoría'),
+		       COALESCE(SUM(fp.monto), 0)::int AS monto, COUNT(*)::int AS items
+		FROM finanzas_plantilla fp
+		LEFT JOIN grupo_item_finanzas g ON g.id = fp.grupo_item_id AND g.user_id = fp.user_id
+		WHERE fp.user_id = $1 AND fp.eliminado = false AND fp.tipo = 'egreso'
+		  AND (fp.anio * 100 + fp.mes) BETWEEN $2 AND $3
+		GROUP BY fp.grupo_item_id, g.nombre
+		ORDER BY monto DESC, COALESCE(g.nombre, 'Sin categoría') ASC`, userID, inicioYM, finYM)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.finanzasGrupo] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	defer grpRows.Close()
+	for grpRows.Next() {
+		var it models.FinanzasDesgloseItem
+		if err := grpRows.Scan(&it.ID, &it.Nombre, &it.Monto, &it.Items); err != nil {
+			return nil, err
+		}
+		if totalEgr > 0 {
+			it.Porcentaje = math.Round((float64(it.Monto)/float64(totalEgr))*1000) / 10
+		}
+		out.PorGrupo = append(out.PorGrupo, it)
+	}
+	if err := grpRows.Err(); err != nil {
+		return nil, err
+	}
+
+	// 4. Desglose de egresos por banco / medio de pago
+	bcoRows, err := r.db.Query(ctx, `
+		SELECT fp.banco_id, COALESCE(b.nombre, 'Sin medio de pago'), COALESCE(b.tipo, ''),
+		       COALESCE(SUM(fp.monto), 0)::int AS monto, COUNT(*)::int AS items
+		FROM finanzas_plantilla fp
+		LEFT JOIN banco b ON b.id = fp.banco_id AND b.user_id = fp.user_id
+		WHERE fp.user_id = $1 AND fp.eliminado = false AND fp.tipo = 'egreso'
+		  AND (fp.anio * 100 + fp.mes) BETWEEN $2 AND $3
+		GROUP BY fp.banco_id, b.nombre, b.tipo
+		ORDER BY monto DESC, COALESCE(b.nombre, 'Sin medio de pago') ASC`, userID, inicioYM, finYM)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.finanzasBanco] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	defer bcoRows.Close()
+	for bcoRows.Next() {
+		var it models.FinanzasDesgloseItem
+		if err := bcoRows.Scan(&it.ID, &it.Nombre, &it.Tipo, &it.Monto, &it.Items); err != nil {
+			return nil, err
+		}
+		if totalEgr > 0 {
+			it.Porcentaje = math.Round((float64(it.Monto)/float64(totalEgr))*1000) / 10
+		}
+		out.PorBanco = append(out.PorBanco, it)
+	}
+	if err := bcoRows.Err(); err != nil {
+		return nil, err
+	}
+
+	return out, nil
+}
