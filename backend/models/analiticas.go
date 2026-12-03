@@ -97,6 +97,8 @@ type EsfuerzoProyectoAnalitica struct {
 }
 
 type AnaliticasFinanzas struct {
+	Anio          int                      `json:"anio"`
+	Mes           int                      `json:"mes"`
 	MesesEtiqueta string                   `json:"meses_etiqueta"`
 	PeriodoTotal  FinanzasResumenAnalitica `json:"periodo_total"`
 	Evolucion6m   []FinanzasMesAnalitica   `json:"evolucion_6m"`

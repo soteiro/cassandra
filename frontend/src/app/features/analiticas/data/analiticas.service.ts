@@ -22,6 +22,11 @@ export class AnaliticasService {
     } else {
       params = params.set('rango', filtro.rango === 'personalizado' ? '7d' : filtro.rango);
     }
+    if (filtro.finanzasAnio && filtro.finanzasMes) {
+      params = params
+        .set('finanzas_anio', String(filtro.finanzasAnio))
+        .set('finanzas_mes', String(filtro.finanzasMes));
+    }
     return this.http.get<AnaliticasResumen>(`${this.apiUrl}/analiticas`, { params });
   }
 }

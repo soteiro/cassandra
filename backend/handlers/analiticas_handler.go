@@ -82,7 +82,22 @@ func (h *AnaliticasHandler) Resumen(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	res, err := h.repo.Resumen(r.Context(), userID, desde, hasta, ahora)
+	finAnio, finMes := hasta.Year(), int(hasta.Month())
+	if aStr, mStr := q.Get("finanzas_anio"), q.Get("finanzas_mes"); aStr != "" || mStr != "" {
+		if aStr == "" || mStr == "" {
+			http.Error(w, "finanzas_anio y finanzas_mes son obligatorios juntos", http.StatusBadRequest)
+			return
+		}
+		a, err1 := atoi32(aStr)
+		m, err2 := atoi32(mStr)
+		if err1 != nil || err2 != nil || a < 2000 || a > 2100 || m < 1 || m > 12 {
+			http.Error(w, "finanzas_anio o finanzas_mes inválido", http.StatusBadRequest)
+			return
+		}
+		finAnio, finMes = a, m
+	}
+
+	res, err := h.repo.Resumen(r.Context(), userID, desde, hasta, ahora, finAnio, finMes)
 	if err != nil {
 		dbError(w, "Error al calcular las analíticas", err)
 		return

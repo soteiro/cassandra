@@ -98,7 +98,7 @@ func construirBuckets(desde, hasta time.Time) (string, []bucketRango) {
 	return "semana", out
 }
 
-func (r *AnaliticasRepository) Resumen(ctx context.Context, userID int, desde, hasta, ahora time.Time) (*models.AnaliticasResumen, error) {
+func (r *AnaliticasRepository) Resumen(ctx context.Context, userID int, desde, hasta, ahora time.Time, finAnio, finMes int) (*models.AnaliticasResumen, error) {
 	loc := ahora.Location()
 	d0 := time.Date(desde.Year(), desde.Month(), desde.Day(), 0, 0, 0, 0, loc)
 	d1 := time.Date(hasta.Year(), hasta.Month(), hasta.Day(), 0, 0, 0, 0, loc)
@@ -123,7 +123,11 @@ func (r *AnaliticasRepository) Resumen(ctx context.Context, userID int, desde, h
 		return nil, err
 	}
 
-	finanzas, err := r.analiticasFinanzas(ctx, userID, d0, d1)
+	if finAnio == 0 || finMes == 0 {
+		finAnio = d1.Year()
+		finMes = int(d1.Month())
+	}
+	finanzas, err := r.analiticasFinanzas(ctx, userID, finAnio, finMes, loc)
 	if err != nil {
 		return nil, err
 	}
@@ -492,22 +496,17 @@ func (r *AnaliticasRepository) esfuerzoProyectos(ctx context.Context, userID int
 	return out, nil
 }
 
-func (r *AnaliticasRepository) analiticasFinanzas(ctx context.Context, userID int, d0, d1 time.Time) (*models.AnaliticasFinanzas, error) {
+func (r *AnaliticasRepository) analiticasFinanzas(ctx context.Context, userID, anio, mes int, loc *time.Location) (*models.AnaliticasFinanzas, error) {
 	out := &models.AnaliticasFinanzas{
-		Evolucion6m: make([]models.FinanzasMesAnalitica, 0, 6),
-		PorGrupo:    []models.FinanzasDesgloseItem{},
-		PorBanco:    []models.FinanzasDesgloseItem{},
+		Anio:          anio,
+		Mes:           mes,
+		MesesEtiqueta: fmt.Sprintf("%s %d", mesesCortos[mes], anio),
+		Evolucion6m:   make([]models.FinanzasMesAnalitica, 0, 6),
+		PorGrupo:      []models.FinanzasDesgloseItem{},
+		PorBanco:      []models.FinanzasDesgloseItem{},
 	}
 
-	inicioYM := d0.Year()*100 + int(d0.Month())
-	finYM := d1.Year()*100 + int(d1.Month())
-	if inicioYM == finYM {
-		out.MesesEtiqueta = fmt.Sprintf("%s %d", mesesCortos[d0.Month()], d0.Year())
-	} else {
-		out.MesesEtiqueta = fmt.Sprintf("%s %d – %s %d", mesesCortos[d0.Month()], d0.Year(), mesesCortos[d1.Month()], d1.Year())
-	}
-
-	// 1. Resumen del/los meses cubiertos por el rango
+	// 1. Resumen del presupuesto mensual seleccionado (un único mes: nunca suma dos meses por cruce de calendario)
 	var totalIng, totalEgr, egrComp, egrPend, itemsTotal int
 	if err := r.db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(CASE WHEN tipo = 'ingreso' THEN monto ELSE 0 END), 0)::int,
@@ -517,7 +516,7 @@ func (r *AnaliticasRepository) analiticasFinanzas(ctx context.Context, userID in
 		       COUNT(*)::int
 		FROM finanzas_plantilla
 		WHERE user_id = $1 AND eliminado = false
-		  AND (anio * 100 + mes) BETWEEN $2 AND $3`, userID, inicioYM, finYM).
+		  AND anio = $2 AND mes = $3`, userID, anio, mes).
 		Scan(&totalIng, &totalEgr, &egrComp, &egrPend, &itemsTotal); err != nil {
 		log.Printf("[REPO:Analiticas.finanzasResumen] Error en SQL: %v | user_id=%d", err, userID)
 		return nil, err
@@ -538,8 +537,8 @@ func (r *AnaliticasRepository) analiticasFinanzas(ctx context.Context, userID in
 		ItemsTotal:         itemsTotal,
 	}
 
-	// 2. Evolución 6 meses terminando en el mes de d1
-	mesBase := time.Date(d1.Year(), d1.Month(), 1, 0, 0, 0, 0, d1.Location())
+	// 2. Evolución 6 meses terminando en el mes seleccionado
+	mesBase := time.Date(anio, time.Month(mes), 1, 0, 0, 0, 0, loc)
 	mesInicio6 := mesBase.AddDate(0, -5, 0)
 	ym6Ini := mesInicio6.Year()*100 + int(mesInicio6.Month())
 	ym6Fin := mesBase.Year()*100 + int(mesBase.Month())
@@ -583,16 +582,16 @@ func (r *AnaliticasRepository) analiticasFinanzas(ctx context.Context, userID in
 		out.Evolucion6m = append(out.Evolucion6m, m)
 	}
 
-	// 3. Desglose de egresos por grupo/categoría
+	// 3. Desglose de egresos por grupo/categoría (del mes seleccionado)
 	grpRows, err := r.db.Query(ctx, `
 		SELECT fp.grupo_item_id, COALESCE(g.nombre, 'Sin categoría'),
 		       COALESCE(SUM(fp.monto), 0)::int AS monto, COUNT(*)::int AS items
 		FROM finanzas_plantilla fp
 		LEFT JOIN grupo_item_finanzas g ON g.id = fp.grupo_item_id AND g.user_id = fp.user_id
 		WHERE fp.user_id = $1 AND fp.eliminado = false AND fp.tipo = 'egreso'
-		  AND (fp.anio * 100 + fp.mes) BETWEEN $2 AND $3
+		  AND fp.anio = $2 AND fp.mes = $3
 		GROUP BY fp.grupo_item_id, g.nombre
-		ORDER BY monto DESC, COALESCE(g.nombre, 'Sin categoría') ASC`, userID, inicioYM, finYM)
+		ORDER BY monto DESC, COALESCE(g.nombre, 'Sin categoría') ASC`, userID, anio, mes)
 	if err != nil {
 		log.Printf("[REPO:Analiticas.finanzasGrupo] Error en SQL: %v | user_id=%d", err, userID)
 		return nil, err
@@ -612,16 +611,16 @@ func (r *AnaliticasRepository) analiticasFinanzas(ctx context.Context, userID in
 		return nil, err
 	}
 
-	// 4. Desglose de egresos por banco / medio de pago
+	// 4. Desglose de egresos por banco / medio de pago (del mes seleccionado)
 	bcoRows, err := r.db.Query(ctx, `
 		SELECT fp.banco_id, COALESCE(b.nombre, 'Sin medio de pago'), COALESCE(b.tipo, ''),
 		       COALESCE(SUM(fp.monto), 0)::int AS monto, COUNT(*)::int AS items
 		FROM finanzas_plantilla fp
 		LEFT JOIN banco b ON b.id = fp.banco_id AND b.user_id = fp.user_id
 		WHERE fp.user_id = $1 AND fp.eliminado = false AND fp.tipo = 'egreso'
-		  AND (fp.anio * 100 + fp.mes) BETWEEN $2 AND $3
+		  AND fp.anio = $2 AND fp.mes = $3
 		GROUP BY fp.banco_id, b.nombre, b.tipo
-		ORDER BY monto DESC, COALESCE(b.nombre, 'Sin medio de pago') ASC`, userID, inicioYM, finYM)
+		ORDER BY monto DESC, COALESCE(b.nombre, 'Sin medio de pago') ASC`, userID, anio, mes)
 	if err != nil {
 		log.Printf("[REPO:Analiticas.finanzasBanco] Error en SQL: %v | user_id=%d", err, userID)
 		return nil, err
