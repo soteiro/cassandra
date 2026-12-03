@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.30.1](https://github.com/soteiro/cassandra/compare/v0.30.0...v0.30.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **analiticas:** evitar desbordamiento de grilla y calcular presupues… ([4a4b405](https://github.com/soteiro/cassandra/commit/4a4b4057f932811ca26838d3c8b67f3b063d2a8c))
+* **analiticas:** evitar desbordamiento de grilla y calcular presupuesto mensual por mes unico ([9593c61](https://github.com/soteiro/cassandra/commit/9593c61eeb042074c114e540a84d080912acf79f))
+
 ## [0.30.0](https://github.com/soteiro/cassandra/compare/v0.29.0...v0.30.0) (2026-12-03)
 
 
