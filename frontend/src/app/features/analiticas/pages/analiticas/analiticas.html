@@ -131,7 +131,7 @@
   @if (cargando() && !datos()) {
     <div class="space-y-4" aria-busy="true" aria-label="Cargando analíticas">
       <div class="h-24 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
         <div class="h-64 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
         <div class="h-64 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
       </div>
@@ -219,9 +219,9 @@
       </section>
 
       <!-- Grilla asimétrica principal: Series a la izquierda, Presión sistémica a la derecha -->
-      <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1.35fr_0.65fr]">
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,0.65fr)]">
         <!-- Columna izquierda: Actividad de memoria del agente + Flujo vs Stock -->
-        <div class="space-y-6">
+        <div class="min-w-0 space-y-6">
           <!-- Memoria del agente (project_logs) -->
           <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -292,7 +292,7 @@
         </div>
 
         <!-- Columna derecha: Capacidad 14d + WIP y edad -->
-        <aside class="space-y-6">
+        <aside class="min-w-0 space-y-6">
           <!-- Capacidad vs Carga -->
           <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
             <h2 class="text-base font-semibold text-text-main">Capacidad vs carga (14 días)</h2>
@@ -472,7 +472,7 @@
     }
 
     @if (mostrarFinanzas()) {
-      <app-finanzas-panel [datos]="d.finanzas" />
+      <app-finanzas-panel [datos]="d.finanzas" (mesCambio)="cambiarMesFinanzas($event)" />
     }
   }
 </div>

@@ -197,4 +197,18 @@ func TestAnaliticasDatosYAislamiento(t *testing.T) {
 		t.Fatalf("aislamiento roto para Beto: tareas=%d logs=%d finanzas=%d",
 			resBeto.Tareas.Creadas, resBeto.LogsMemoria.TotalMovimientos, resBeto.Finanzas.PeriodoTotal.TotalIngresos)
 	}
+
+	// Cruce de mes en 7d (ej. 27 Nov - 3 Dic): Finanzas solo suma un mes (Dic), nunca Nov + Dic.
+	mesAnt := now.AddDate(0, -1, 0)
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "completado", "anio": mesAnt.Year(), "mes": int(mesAnt.Month()),
+		"nombre": "Sueldo mes anterior", "monto": 1000000,
+	}))
+	dia3 := time.Date(anio, time.Month(mes), 3, 12, 0, 0, 0, now.Location()).Format("2006-01-02T15:04")
+	var resCruce models.AnaliticasResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas?rango=7d&ahora="+dia3, nil)).JSON(t, &resCruce)
+	if resCruce.Finanzas.Anio != anio || resCruce.Finanzas.Mes != mes || resCruce.Finanzas.PeriodoTotal.TotalIngresos != 1000000 {
+		t.Fatalf("cruce de mes duplicó ingresos: anio=%d mes=%d ingresos=%d",
+			resCruce.Finanzas.Anio, resCruce.Finanzas.Mes, resCruce.Finanzas.PeriodoTotal.TotalIngresos)
+	}
 }

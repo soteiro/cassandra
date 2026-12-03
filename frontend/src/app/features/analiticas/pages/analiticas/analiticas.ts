@@ -57,6 +57,7 @@ export class Analiticas implements OnInit {
 
   protected readonly rangoActivo = signal<RangoPreset>('7d');
   protected readonly dominioActivo = signal<DominioAnaliticas>('todo');
+  protected readonly finanzasMesSel = signal<{ anio: number; mes: number } | null>(null);
   protected readonly cargando = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly errorRango = signal<string | null>(null);
@@ -165,6 +166,11 @@ export class Analiticas implements OnInit {
     this.cargar();
   }
 
+  protected cambiarMesFinanzas(destino: { anio: number; mes: number }): void {
+    this.finanzasMesSel.set(destino);
+    this.cargar();
+  }
+
   protected cargar(): void {
     const filtro: FiltroAnaliticas = {
       rango: this.rangoActivo(),
@@ -173,6 +179,11 @@ export class Analiticas implements OnInit {
       const { desde, hasta } = this.rangoForm.getRawValue();
       filtro.desde = desde;
       filtro.hasta = hasta;
+    }
+    const fm = this.finanzasMesSel();
+    if (fm) {
+      filtro.finanzasAnio = fm.anio;
+      filtro.finanzasMes = fm.mes;
     }
 
     this.cargando.set(true);
