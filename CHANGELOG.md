@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.30.0](https://github.com/soteiro/cassandra/compare/v0.29.0...v0.30.0) (2026-12-03)
+
+
+### Features
+
+* **analiticas:** agregar módulo de analíticas (/analiticas) ([f3cdea0](https://github.com/soteiro/cassandra/commit/f3cdea0774d9d0a9f03b67da68fe8e782416c513))
+* **analiticas:** agregar modulo de analiticas de tareas, logs y finanzas ([d38808e](https://github.com/soteiro/cassandra/commit/d38808ec6cd0dd2f1c5c9d96de23a47fcd3ed2fc))
+
 ## [0.29.0](https://github.com/soteiro/cassandra/compare/v0.28.1...v0.29.0) (2026-12-02)
 
 
