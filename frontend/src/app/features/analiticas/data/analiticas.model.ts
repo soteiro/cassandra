@@ -1,0 +1,139 @@
+export type RangoPreset = '1d' | '7d' | '14d' | '30d' | 'personalizado';
+
+export type DominioAnaliticas = 'todo' | 'tareas' | 'finanzas';
+
+export interface FiltroAnaliticas {
+  rango: RangoPreset;
+  desde?: string;
+  hasta?: string;
+}
+
+export interface AnaliticasResumen {
+  desde: string;
+  hasta: string;
+  dias: number;
+  granularidad: 'bloque4h' | 'dia' | 'semana';
+  tareas: AnaliticasTareas;
+  logs_memoria: AnaliticasLogsMemoria;
+  proyectos: EsfuerzoProyectoAnalitica[];
+  finanzas: AnaliticasFinanzas;
+}
+
+export interface AnaliticasTareas {
+  creadas: number;
+  terminadas: number;
+  balance_neto: number;
+  stock_abierto: number;
+  estancadas_total: number;
+  serie: PuntoSerieTareas[];
+  wip: AnaliticasWIP;
+  capacidad_14d: AnaliticasCapacidad;
+}
+
+export interface PuntoSerieTareas {
+  etiqueta: string;
+  desde: string;
+  hasta: string;
+  creadas: number;
+  terminadas: number;
+  stock_abierto: number;
+}
+
+export interface AnaliticasWIP {
+  en_curso: number;
+  limite_en_curso: number;
+  mas_antiguas: TareaWIPAntigua[];
+}
+
+export interface TareaWIPAntigua {
+  id: number;
+  nombre: string;
+  proyecto_id: number;
+  proyecto_nombre: string;
+  prioridad: string;
+  dias_en_curso: number;
+}
+
+export interface AnaliticasCapacidad {
+  minutos_libres: number;
+  minutos_estimados_pendientes: number;
+  tareas_sin_estimacion: number;
+}
+
+export interface AnaliticasLogsMemoria {
+  total_movimientos: number;
+  movimientos_agente: number;
+  movimientos_manuales: number;
+  proyectos_con_movimiento: number;
+  serie: PuntoSerieLogs[];
+  recientes: LogActividadReciente[];
+}
+
+export interface PuntoSerieLogs {
+  etiqueta: string;
+  desde: string;
+  hasta: string;
+  agente: number;
+  manual: number;
+}
+
+export interface LogActividadReciente {
+  id: number;
+  proyecto_id: number;
+  proyecto_nombre: string;
+  titulo: string;
+  gestionado: boolean;
+  fecha_actualizacion: string;
+}
+
+export interface EsfuerzoProyectoAnalitica {
+  proyecto_id: number;
+  nombre: string;
+  estado: string;
+  prioridad: string;
+  tareas_abiertas: number;
+  tareas_terminadas_periodo: number;
+  minutos_bloques_periodo: number;
+  logs_agente_periodo: number;
+  logs_manuales_periodo: number;
+  ultima_actividad?: string;
+  desalineado: boolean;
+}
+
+export interface AnaliticasFinanzas {
+  meses_etiqueta: string;
+  periodo_total: FinanzasResumenAnalitica;
+  evolucion_6m: FinanzasMesAnalitica[];
+  por_grupo: FinanzasDesgloseItem[];
+  por_banco: FinanzasDesgloseItem[];
+}
+
+export interface FinanzasResumenAnalitica {
+  total_ingresos: number;
+  total_egresos: number;
+  balance: number;
+  tasa_ahorro_pct?: number;
+  egresos_completados: number;
+  egresos_pendientes: number;
+  items_total: number;
+}
+
+export interface FinanzasMesAnalitica {
+  anio: number;
+  mes: number;
+  etiqueta: string;
+  ingresos: number;
+  egresos: number;
+  balance: number;
+  egresos_completados: number;
+  egresos_pendientes: number;
+}
+
+export interface FinanzasDesgloseItem {
+  id?: number;
+  nombre: string;
+  tipo?: string;
+  monto: number;
+  porcentaje: number;
+  items: number;
+}

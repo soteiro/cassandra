@@ -1,0 +1,478 @@
+<div class="mx-auto max-w-6xl space-y-8 pb-8">
+  <!-- Cabecera y selector de rango -->
+  <header class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <h1 class="text-2xl font-bold tracking-tight text-text-main">Analíticas</h1>
+        <app-refresh-button
+          label="Actualizar analíticas"
+          [busy]="cargando()"
+          (refresh)="cargar()"
+        />
+      </div>
+
+      @if (datos(); as d) {
+        <p class="font-mono text-xs tabular-nums text-text-muted">
+          {{ d.desde }} → {{ d.hasta }} · {{ d.dias }} {{ d.dias === 1 ? 'día' : 'días' }}
+        </p>
+      }
+    </div>
+
+    <!-- Controles de rango y dominio -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div
+        class="inline-flex flex-wrap items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
+        role="group"
+        aria-label="Rango de tiempo"
+      >
+        @for (p of presets; track p.id) {
+          <button
+            type="button"
+            (click)="seleccionarRango(p.id)"
+            class="min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            [class.bg-primary]="rangoActivo() === p.id"
+            [class.text-on-primary]="rangoActivo() === p.id"
+            [class.text-text-muted]="rangoActivo() !== p.id"
+            [class.hover:text-text-main]="rangoActivo() !== p.id"
+          >
+            {{ p.label }}
+          </button>
+        }
+      </div>
+
+      @if (!demo) {
+        <div
+          class="inline-flex items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
+          role="group"
+          aria-label="Filtrar dominio"
+        >
+          <button
+            type="button"
+            (click)="dominioActivo.set('todo')"
+            class="min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+            [class.bg-primary]="dominioActivo() === 'todo'"
+            [class.text-on-primary]="dominioActivo() === 'todo'"
+            [class.text-text-muted]="dominioActivo() !== 'todo'"
+          >
+            Todo
+          </button>
+          <button
+            type="button"
+            (click)="dominioActivo.set('tareas')"
+            class="min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+            [class.bg-primary]="dominioActivo() === 'tareas'"
+            [class.text-on-primary]="dominioActivo() === 'tareas'"
+            [class.text-text-muted]="dominioActivo() !== 'tareas'"
+          >
+            Tareas y proyectos
+          </button>
+          <button
+            type="button"
+            (click)="dominioActivo.set('finanzas')"
+            class="min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+            [class.bg-primary]="dominioActivo() === 'finanzas'"
+            [class.text-on-primary]="dominioActivo() === 'finanzas'"
+            [class.text-text-muted]="dominioActivo() !== 'finanzas'"
+          >
+            Finanzas
+          </button>
+        </div>
+      }
+    </div>
+
+    <!-- Selector de rango personalizado -->
+    @if (rangoActivo() === 'personalizado') {
+      <form
+        [formGroup]="rangoForm"
+        (ngSubmit)="aplicarPersonalizado()"
+        class="flex flex-wrap items-end gap-3 rounded-2xl border border-surface-border bg-surface p-4"
+      >
+        <div class="flex flex-col gap-1">
+          <label for="analiticas-desde" class="text-xs font-medium text-text-muted">Desde</label>
+          <input
+            id="analiticas-desde"
+            type="date"
+            formControlName="desde"
+            class="field font-mono text-sm"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label for="analiticas-hasta" class="text-xs font-medium text-text-muted">Hasta</label>
+          <input
+            id="analiticas-hasta"
+            type="date"
+            formControlName="hasta"
+            class="field font-mono text-sm"
+          />
+        </div>
+        <button type="submit" class="button-primary gap-2">
+          <svg lucideCalendarRange class="size-4" aria-hidden="true" />
+          <span>Aplicar</span>
+        </button>
+        @if (errorRango(); as errR) {
+          <p role="alert" class="w-full text-xs text-danger">{{ errR }}</p>
+        }
+      </form>
+    }
+  </header>
+
+  <!-- Estado de error -->
+  @if (error(); as err) {
+    <div
+      role="alert"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/40 bg-surface p-4 text-sm text-text-main"
+    >
+      <span>{{ err }}</span>
+      <button type="button" (click)="cargar()" class="button-secondary">Reintentar</button>
+    </div>
+  }
+
+  <!-- Estado de carga inicial -->
+  @if (cargando() && !datos()) {
+    <div class="space-y-4" aria-busy="true" aria-label="Cargando analíticas">
+      <div class="h-24 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.65fr]">
+        <div class="h-64 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
+        <div class="h-64 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
+      </div>
+    </div>
+  }
+
+  @if (datos(); as d) {
+    @if (mostrarTareas()) {
+      <!-- Cinta de señales clave -->
+      <section
+        aria-label="Resumen operativo"
+        class="grid grid-cols-2 divide-y divide-surface-border rounded-2xl border border-surface-border bg-surface lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+      >
+        <div class="p-4">
+          <p class="text-xs text-text-muted">Memoria del agente (logs)</p>
+          <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-text-main">
+            {{ d.logs_memoria.total_movimientos }}
+          </p>
+          <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+            {{ d.logs_memoria.movimientos_agente }} agente ·
+            {{ d.logs_memoria.movimientos_manuales }} manual ·
+            {{ d.logs_memoria.proyectos_con_movimiento }} proy.
+          </p>
+        </div>
+
+        <div class="p-4">
+          <p class="text-xs text-text-muted">Flujo de tareas</p>
+          <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-text-main">
+            {{ d.tareas.terminadas }}
+            <span class="text-sm font-normal text-text-muted"
+              >/ {{ d.tareas.creadas }} creadas</span
+            >
+          </p>
+          <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+            Stock abierto:
+            <span class="font-medium text-text-main">{{ d.tareas.stock_abierto }}</span>
+          </p>
+        </div>
+
+        <div class="p-4">
+          <p class="text-xs text-text-muted">En curso (WIP)</p>
+          <p
+            class="mt-1 font-mono text-xl font-semibold tabular-nums"
+            [class.text-warning-text]="wipExcedido()"
+            [class.text-text-main]="!wipExcedido()"
+          >
+            {{ d.tareas.wip.en_curso }}
+            <span class="text-sm font-normal text-text-muted"
+              >/ {{ d.tareas.wip.limite_en_curso }}</span
+            >
+          </p>
+          @if (d.tareas.estancadas_total > 0) {
+            <a
+              routerLink="/revision"
+              class="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-warning-text hover:underline"
+            >
+              <span>{{ d.tareas.estancadas_total }} estancadas (+14d)</span>
+              <svg lucideArrowRight class="size-3" aria-hidden="true" />
+            </a>
+          } @else {
+            <p class="mt-0.5 text-xs text-text-muted">Sin tareas estancadas</p>
+          }
+        </div>
+
+        <div class="p-4">
+          <p class="text-xs text-text-muted">Capacidad próximos 14 días</p>
+          <p
+            class="mt-1 font-mono text-xl font-semibold tabular-nums"
+            [class.text-danger]="capacidadSobrecargada()"
+            [class.text-text-main]="!capacidadSobrecargada()"
+          >
+            {{ horasTexto(d.tareas.capacidad_14d.minutos_estimados_pendientes) }}
+            <span class="text-sm font-normal text-text-muted">
+              / {{ horasTexto(d.tareas.capacidad_14d.minutos_libres) }} libres
+            </span>
+          </p>
+          @if (d.tareas.capacidad_14d.tareas_sin_estimacion > 0) {
+            <p class="mt-0.5 text-xs text-warning-text">
+              {{ d.tareas.capacidad_14d.tareas_sin_estimacion }} sin estimación
+            </p>
+          } @else {
+            <p class="mt-0.5 text-xs text-text-muted">Todas las relevantes estimadas</p>
+          }
+        </div>
+      </section>
+
+      <!-- Grilla asimétrica principal: Series a la izquierda, Presión sistémica a la derecha -->
+      <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1.35fr_0.65fr]">
+        <!-- Columna izquierda: Actividad de memoria del agente + Flujo vs Stock -->
+        <div class="space-y-6">
+          <!-- Memoria del agente (project_logs) -->
+          <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <svg lucideBot class="size-4 text-accent" aria-hidden="true" />
+                <h2 class="text-base font-semibold text-text-main">
+                  Actividad en bitácora y memoria del agente
+                </h2>
+              </div>
+              <span class="font-mono text-xs tabular-nums text-text-muted">
+                {{ d.logs_memoria.total_movimientos }} movimientos
+              </span>
+            </div>
+
+            <app-logs-chart [serie]="d.logs_memoria.serie" />
+
+            @if (d.logs_memoria.recientes.length > 0) {
+              <div class="border-t border-surface-border pt-3">
+                <p class="mb-2 text-xs font-medium text-text-muted">Últimos logs con movimiento</p>
+                <ul class="divide-y divide-surface-border/60">
+                  @for (log of d.logs_memoria.recientes; track log.id) {
+                    <li class="flex items-center justify-between gap-3 py-2 text-sm">
+                      <div class="min-w-0">
+                        <a
+                          [routerLink]="['/proyectos', log.proyecto_id]"
+                          class="block truncate font-medium text-text-main hover:text-primary-text hover:underline"
+                        >
+                          {{ log.titulo }}
+                        </a>
+                        <span class="text-xs text-text-muted">{{ log.proyecto_nombre }}</span>
+                      </div>
+                      <div class="flex shrink-0 items-center gap-2">
+                        <span
+                          class="rounded-md border px-2 py-0.5 text-[11px] font-medium"
+                          [class]="
+                            log.gestionado
+                              ? 'border-accent/30 bg-accent/10 text-accent'
+                              : 'border-surface-border bg-background text-text-muted'
+                          "
+                        >
+                          {{ log.gestionado ? 'Agente' : 'Manual' }}
+                        </span>
+                        <span class="font-mono text-xs tabular-nums text-text-muted">
+                          {{ fechaCorta(log.fecha_actualizacion) }}
+                        </span>
+                      </div>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </section>
+
+          <!-- Flujo vs Stock de tareas -->
+          <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-3">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 class="text-base font-semibold text-text-main">Flujo vs stock de tareas</h2>
+              <a
+                routerLink="/revision"
+                class="text-xs font-medium text-primary-text hover:underline"
+              >
+                Abrir revisión semanal
+              </a>
+            </div>
+            <p class="text-sm text-text-muted">{{ fraseFlujo() }}</p>
+            <app-flow-chart [serie]="d.tareas.serie" />
+          </section>
+        </div>
+
+        <!-- Columna derecha: Capacidad 14d + WIP y edad -->
+        <aside class="space-y-6">
+          <!-- Capacidad vs Carga -->
+          <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+            <h2 class="text-base font-semibold text-text-main">Capacidad vs carga (14 días)</h2>
+
+            <div class="space-y-2">
+              <div class="flex items-baseline justify-between text-sm">
+                <span class="text-text-muted">Pendiente estimado</span>
+                <span class="font-mono font-semibold tabular-nums text-text-main">
+                  {{ horasTexto(d.tareas.capacidad_14d.minutos_estimados_pendientes) }}
+                </span>
+              </div>
+              <div class="flex items-baseline justify-between text-sm">
+                <span class="text-text-muted">Tiempo libre disponible</span>
+                <span class="font-mono font-semibold tabular-nums text-text-main">
+                  {{ horasTexto(d.tareas.capacidad_14d.minutos_libres) }}
+                </span>
+              </div>
+
+              <div class="h-2.5 w-full overflow-hidden rounded-full bg-background">
+                <div
+                  class="h-full rounded-full transition-all duration-300"
+                  [class.bg-danger]="capacidadSobrecargada()"
+                  [class.bg-success]="!capacidadSobrecargada()"
+                  [style.width.%]="capacidadPct()"
+                ></div>
+              </div>
+            </div>
+
+            @if (d.tareas.capacidad_14d.tareas_sin_estimacion > 0) {
+              <div
+                class="flex items-start gap-2 rounded-xl border border-warning-border bg-warning-surface p-3 text-xs text-warning-text"
+              >
+                <svg lucideAlertTriangle class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Hay {{ d.tareas.capacidad_14d.tareas_sin_estimacion }}
+                  {{
+                    d.tareas.capacidad_14d.tareas_sin_estimacion === 1
+                      ? 'tarea abierta sin estimación'
+                      : 'tareas abiertas sin estimación'
+                  }}: la carga real puede ser mayor.
+                </span>
+              </div>
+            }
+          </section>
+
+          <!-- WIP actual y edad -->
+          <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-base font-semibold text-text-main">En curso y edad</h2>
+              <span
+                class="rounded-lg border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums"
+                [class]="
+                  wipExcedido()
+                    ? 'border-warning-border bg-warning-surface text-warning-text'
+                    : 'border-surface-border bg-background text-text-main'
+                "
+              >
+                {{ d.tareas.wip.en_curso }} / {{ d.tareas.wip.limite_en_curso }}
+              </span>
+            </div>
+
+            @if (d.tareas.wip.mas_antiguas.length === 0) {
+              <p class="text-sm text-text-muted">No tienes tareas en curso en este momento.</p>
+            } @else {
+              <ul class="divide-y divide-surface-border/60">
+                @for (t of d.tareas.wip.mas_antiguas; track t.id) {
+                  <li class="flex items-start justify-between gap-3 py-2.5">
+                    <div class="min-w-0">
+                      <a
+                        [routerLink]="['/proyectos', t.proyecto_id]"
+                        class="block truncate text-sm font-medium text-text-main hover:text-primary-text hover:underline"
+                      >
+                        {{ t.nombre }}
+                      </a>
+                      <p class="truncate text-xs text-text-muted">{{ t.proyecto_nombre }}</p>
+                    </div>
+                    <span
+                      class="shrink-0 font-mono text-xs tabular-nums"
+                      [class.text-warning-text]="t.dias_en_curso >= 7"
+                      [class.text-text-muted]="t.dias_en_curso < 7"
+                    >
+                      {{ t.dias_en_curso }}d
+                    </span>
+                  </li>
+                }
+              </ul>
+            }
+          </section>
+        </aside>
+      </div>
+
+      <!-- Alineación de esfuerzo por proyecto -->
+      <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-text-main">
+              Esfuerzo y alineación por proyecto
+            </h2>
+            <p class="text-xs text-text-muted">
+              {{ d.proyectos.length }}
+              {{ d.proyectos.length === 1 ? 'proyecto' : 'proyectos' }} activos o con movimiento en
+              el periodo
+              @if (proyectosDesalineados() > 0) {
+                ·
+                <span class="font-medium text-warning-text">
+                  {{ proyectosDesalineados() }} de prioridad alta sin avance
+                </span>
+              }
+            </p>
+          </div>
+          <a routerLink="/proyectos" class="text-xs font-medium text-primary-text hover:underline">
+            Ver proyectos
+          </a>
+        </div>
+
+        @if (d.proyectos.length === 0) {
+          <p class="py-6 text-center text-sm text-text-muted">
+            No hay proyectos activos ni actividad registrada en este periodo.
+          </p>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[540px] text-left text-sm">
+              <thead>
+                <tr class="border-b border-surface-border text-xs text-text-muted">
+                  <th class="pb-2.5 pr-4 font-medium">Proyecto</th>
+                  <th class="pb-2.5 px-3 font-medium">Prioridad</th>
+                  <th class="pb-2.5 px-3 text-right font-medium">Logs agente</th>
+                  <th class="pb-2.5 px-3 text-right font-medium">Cerradas</th>
+                  <th class="pb-2.5 px-3 text-right font-medium">Bloques</th>
+                  <th class="pb-2.5 pl-3 text-right font-medium">Abiertas</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-surface-border/60">
+                @for (p of d.proyectos; track p.proyecto_id) {
+                  <tr class="hover:bg-background/50">
+                    <td class="py-3 pr-4">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <a
+                          [routerLink]="['/proyectos', p.proyecto_id]"
+                          class="font-medium text-text-main hover:text-primary-text hover:underline"
+                        >
+                          {{ p.nombre }}
+                        </a>
+                        @if (p.desalineado) {
+                          <span
+                            class="rounded-md border border-warning-border bg-warning-surface px-1.5 py-0.5 text-[11px] font-medium text-warning-text"
+                          >
+                            Sin avance
+                          </span>
+                        }
+                      </div>
+                      <span class="text-xs text-text-muted">{{ p.estado }}</span>
+                    </td>
+                    <td class="py-3 px-3 text-xs text-text-muted">{{ p.prioridad }}</td>
+                    <td class="py-3 px-3 text-right font-mono tabular-nums text-text-main">
+                      {{ p.logs_agente_periodo }}
+                      @if (p.logs_manuales_periodo > 0) {
+                        <span class="text-xs text-text-muted">+{{ p.logs_manuales_periodo }}</span>
+                      }
+                    </td>
+                    <td class="py-3 px-3 text-right font-mono tabular-nums text-text-main">
+                      {{ p.tareas_terminadas_periodo }}
+                    </td>
+                    <td class="py-3 px-3 text-right font-mono tabular-nums text-text-muted">
+                      {{ horasTexto(p.minutos_bloques_periodo) }}
+                    </td>
+                    <td class="py-3 pl-3 text-right font-mono tabular-nums text-text-muted">
+                      {{ p.tareas_abiertas }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+
+    @if (mostrarFinanzas()) {
+      <app-finanzas-panel [datos]="d.finanzas" />
+    }
+  }
+</div>

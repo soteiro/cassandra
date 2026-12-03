@@ -61,6 +61,11 @@ export const routes: Routes = [
           import('./features/revision/revision.routes').then((m) => m.revisionRoutes),
       },
       {
+        path: 'analiticas',
+        loadChildren: () =>
+          import('./features/analiticas/analiticas.routes').then((m) => m.analiticasRoutes),
+      },
+      {
         path: 'configuracion',
         loadChildren: () =>
           import('./features/configuracion/configuracion.routes').then(

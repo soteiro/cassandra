@@ -1,0 +1,135 @@
+package models
+
+import "time"
+
+// AnaliticasResumen agrupa las métricas de tareas, proyectos, memoria del agente
+// (project_logs), capacidad y finanzas para un rango de fechas.
+type AnaliticasResumen struct {
+	Desde        string                      `json:"desde"`
+	Hasta        string                      `json:"hasta"`
+	Dias         int                         `json:"dias"`
+	Granularidad string                      `json:"granularidad"` // bloque4h | dia | semana
+	Tareas       AnaliticasTareas            `json:"tareas"`
+	LogsMemoria  AnaliticasLogsMemoria       `json:"logs_memoria"`
+	Proyectos    []EsfuerzoProyectoAnalitica `json:"proyectos"`
+	Finanzas     AnaliticasFinanzas          `json:"finanzas"`
+}
+
+type AnaliticasTareas struct {
+	Creadas         int                 `json:"creadas"`
+	Terminadas      int                 `json:"terminadas"`
+	BalanceNeto     int                 `json:"balance_neto"`
+	StockAbierto    int                 `json:"stock_abierto"`
+	EstancadasTotal int                 `json:"estancadas_total"`
+	Serie           []PuntoSerieTareas  `json:"serie"`
+	WIP             AnaliticasWIP       `json:"wip"`
+	Capacidad14d    AnaliticasCapacidad `json:"capacidad_14d"`
+}
+
+type PuntoSerieTareas struct {
+	Etiqueta     string `json:"etiqueta"`
+	Desde        string `json:"desde"`
+	Hasta        string `json:"hasta"`
+	Creadas      int    `json:"creadas"`
+	Terminadas   int    `json:"terminadas"`
+	StockAbierto int    `json:"stock_abierto"`
+}
+
+type AnaliticasWIP struct {
+	EnCurso       int               `json:"en_curso"`
+	LimiteEnCurso int               `json:"limite_en_curso"`
+	MasAntiguas   []TareaWIPAntigua `json:"mas_antiguas"`
+}
+
+type TareaWIPAntigua struct {
+	ID             int    `json:"id"`
+	Nombre         string `json:"nombre"`
+	ProyectoID     int    `json:"proyecto_id"`
+	ProyectoNombre string `json:"proyecto_nombre"`
+	Prioridad      string `json:"prioridad"`
+	DiasEnCurso    int    `json:"dias_en_curso"`
+}
+
+type AnaliticasCapacidad struct {
+	MinutosLibres              int `json:"minutos_libres"`
+	MinutosEstimadosPendientes int `json:"minutos_estimados_pendientes"`
+	TareasSinEstimacion        int `json:"tareas_sin_estimacion"`
+}
+
+type AnaliticasLogsMemoria struct {
+	TotalMovimientos       int                    `json:"total_movimientos"`
+	MovimientosAgente      int                    `json:"movimientos_agente"`
+	MovimientosManuales    int                    `json:"movimientos_manuales"`
+	ProyectosConMovimiento int                    `json:"proyectos_con_movimiento"`
+	Serie                  []PuntoSerieLogs       `json:"serie"`
+	Recientes              []LogActividadReciente `json:"recientes"`
+}
+
+type PuntoSerieLogs struct {
+	Etiqueta string `json:"etiqueta"`
+	Desde    string `json:"desde"`
+	Hasta    string `json:"hasta"`
+	Agente   int    `json:"agente"`
+	Manual   int    `json:"manual"`
+}
+
+type LogActividadReciente struct {
+	ID                 int       `json:"id"`
+	ProyectoID         int       `json:"proyecto_id"`
+	ProyectoNombre     string    `json:"proyecto_nombre"`
+	Titulo             string    `json:"titulo"`
+	Gestionado         bool      `json:"gestionado"`
+	FechaActualizacion time.Time `json:"fecha_actualizacion"`
+}
+
+type EsfuerzoProyectoAnalitica struct {
+	ProyectoID              int        `json:"proyecto_id"`
+	Nombre                  string     `json:"nombre"`
+	Estado                  string     `json:"estado"`
+	Prioridad               string     `json:"prioridad"`
+	TareasAbiertas          int        `json:"tareas_abiertas"`
+	TareasTerminadasPeriodo int        `json:"tareas_terminadas_periodo"`
+	MinutosBloquesPeriodo   int        `json:"minutos_bloques_periodo"`
+	LogsAgentePeriodo       int        `json:"logs_agente_periodo"`
+	LogsManualesPeriodo     int        `json:"logs_manuales_periodo"`
+	UltimaActividad         *time.Time `json:"ultima_actividad,omitempty"`
+	Desalineado             bool       `json:"desalineado"`
+}
+
+type AnaliticasFinanzas struct {
+	MesesEtiqueta string                   `json:"meses_etiqueta"`
+	PeriodoTotal  FinanzasResumenAnalitica `json:"periodo_total"`
+	Evolucion6m   []FinanzasMesAnalitica   `json:"evolucion_6m"`
+	PorGrupo      []FinanzasDesgloseItem   `json:"por_grupo"`
+	PorBanco      []FinanzasDesgloseItem   `json:"por_banco"`
+}
+
+type FinanzasResumenAnalitica struct {
+	TotalIngresos      int      `json:"total_ingresos"`
+	TotalEgresos       int      `json:"total_egresos"`
+	Balance            int      `json:"balance"`
+	TasaAhorroPct      *float64 `json:"tasa_ahorro_pct,omitempty"`
+	EgresosCompletados int      `json:"egresos_completados"`
+	EgresosPendientes  int      `json:"egresos_pendientes"`
+	ItemsTotal         int      `json:"items_total"`
+}
+
+type FinanzasMesAnalitica struct {
+	Anio               int    `json:"anio"`
+	Mes                int    `json:"mes"`
+	Etiqueta           string `json:"etiqueta"`
+	Ingresos           int    `json:"ingresos"`
+	Egresos            int    `json:"egresos"`
+	Balance            int    `json:"balance"`
+	EgresosCompletados int    `json:"egresos_completados"`
+	EgresosPendientes  int    `json:"egresos_pendientes"`
+}
+
+type FinanzasDesgloseItem struct {
+	ID         *int    `json:"id,omitempty"`
+	Nombre     string  `json:"nombre"`
+	Tipo       string  `json:"tipo,omitempty"`
+	Monto      int     `json:"monto"`
+	Porcentaje float64 `json:"porcentaje"`
+	Items      int     `json:"items"`
+}
