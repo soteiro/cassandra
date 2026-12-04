@@ -102,6 +102,8 @@ const MOCK_RESUMEN: AnaliticasResumen = {
     },
   ],
   finanzas: {
+    anio: 2026,
+    mes: 12,
     meses_etiqueta: 'Dic 2026',
     periodo_total: {
       total_ingresos: 1500000,

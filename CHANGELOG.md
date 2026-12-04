@@ -1,5 +1,80 @@
 # Changelog
 
+## [0.30.1](https://github.com/soteiro/cassandra/compare/v0.30.0...v0.30.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **analiticas:** evitar desbordamiento de grilla y calcular presupues… ([4a4b405](https://github.com/soteiro/cassandra/commit/4a4b4057f932811ca26838d3c8b67f3b063d2a8c))
+* **analiticas:** evitar desbordamiento de grilla y calcular presupuesto mensual por mes unico ([9593c61](https://github.com/soteiro/cassandra/commit/9593c61eeb042074c114e540a84d080912acf79f))
+
+## [0.30.0](https://github.com/soteiro/cassandra/compare/v0.29.0...v0.30.0) (2026-12-03)
+
+
+### Features
+
+* **analiticas:** agregar módulo de analíticas (/analiticas) ([f3cdea0](https://github.com/soteiro/cassandra/commit/f3cdea0774d9d0a9f03b67da68fe8e782416c513))
+* **analiticas:** agregar modulo de analiticas de tareas, logs y finanzas ([d38808e](https://github.com/soteiro/cassandra/commit/d38808ec6cd0dd2f1c5c9d96de23a47fcd3ed2fc))
+
+## [0.29.0](https://github.com/soteiro/cassandra/compare/v0.28.1...v0.29.0) (2026-12-02)
+
+
+### Features
+
+* **frontend:** agregar recarga manual a las vistas ([60e51ef](https://github.com/soteiro/cassandra/commit/60e51efdbf4d022d6b4505f9390e805ecb5b22ef))
+* **frontend:** recarga manual en Proyectos, Finanzas, CRM y Calendario ([8892061](https://github.com/soteiro/cassandra/commit/88920618f7aff9a2438f479a6ab9a526c9b49c02))
+
+## [0.28.1](https://github.com/soteiro/cassandra/compare/v0.28.0...v0.28.1) (2026-11-27)
+
+
+### Performance Improvements
+
+* **demo:** acelerar la primera carga de la demo ([1b6502b](https://github.com/soteiro/cassandra/commit/1b6502b4e4a1641399db1ee1cc834ff2cc8a3bbe))
+* **demo:** acelerar la primera carga de la demo ([d6f7256](https://github.com/soteiro/cassandra/commit/d6f72564061bf656a9da281a811d1038a9dcf9a6))
+
+## [0.28.0](https://github.com/soteiro/cassandra/compare/v0.27.1...v0.28.0) (2026-11-27)
+
+
+### Features
+
+* **demo:** demo de portafolio con API simulada en el navegador ([b60162b](https://github.com/soteiro/cassandra/commit/b60162b0ac4bbd7db6955d61b8f67edcdc8dc04d))
+* **demo:** demo de portafolio con API simulada en el navegador ([83874d6](https://github.com/soteiro/cassandra/commit/83874d6b6ea243be0b548db0c96f49977e02a0f6))
+
+## [0.27.1](https://github.com/soteiro/cassandra/compare/v0.27.0...v0.27.1) (2026-11-23)
+
+
+### Bug Fixes
+
+* **calendario:** liberar bloques de tareas terminadas ([#308](https://github.com/soteiro/cassandra/issues/308)) ([f69cd2b](https://github.com/soteiro/cassandra/commit/f69cd2b9716808261dbb04a035454a3ed3099317))
+* **calendario:** liberar bloques de tareas terminadas ([#308](https://github.com/soteiro/cassandra/issues/308)) ([e36d3c0](https://github.com/soteiro/cassandra/commit/e36d3c0a18c46bc8e0a8cbbc1240b4eba721bb7b))
+
+## [0.27.0](https://github.com/soteiro/cassandra/compare/v0.26.0...v0.27.0) (2026-11-22)
+
+
+### Features
+
+* **mcp:** leer notas de proyecto con buscar_notas ([7250391](https://github.com/soteiro/cassandra/commit/72503912089255fb514622ef9c2aad950ff5fa4b))
+* **mcp:** leer notas de proyecto con buscar_notas ([d7722d1](https://github.com/soteiro/cassandra/commit/d7722d121906b9c25a1f161d22b418edfb1624b8))
+* **proyectos:** desplegar Project logs en la misma lista ([4db0181](https://github.com/soteiro/cassandra/commit/4db0181b7ba068de607ff16fe27731925e3bfb76))
+* **proyectos:** desplegar Project logs en la misma lista con details ([e712432](https://github.com/soteiro/cassandra/commit/e71243225cbcc8aca55495b4d821c21cde41985b))
+
+
+### Bug Fixes
+
+* **proyectos:** enhance project log entry layout and button functionality ([7ef5f50](https://github.com/soteiro/cassandra/commit/7ef5f50ae2cd0e8eef109a3bfb0c04f5dd7ba98c))
+
+## [0.26.0](https://github.com/soteiro/cassandra/compare/v0.25.0...v0.26.0) (2026-11-19)
+
+
+### Features
+
+* **home:** enhance task filtering by project and add loading state for task details ([6fb8942](https://github.com/soteiro/cassandra/commit/6fb8942a27a12973c823d7e087f526c12e5f08fc))
+
+
+### Bug Fixes
+
+* **home, proyectos:** clean up HTML structure and formatting for consistency ([b4b7b52](https://github.com/soteiro/cassandra/commit/b4b7b52a9af26470b254f00e06235996450fad65))
+
 ## [0.25.0](https://github.com/soteiro/cassandra/compare/v0.24.0...v0.25.0) (2026-11-18)
 
 

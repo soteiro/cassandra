@@ -1488,6 +1488,8 @@ function analiticasResumen(req: MockRequest): MockResponse {
         };
       }),
     finanzas: {
+      anio: d1.getFullYear(),
+      mes: d1.getMonth() + 1,
       meses_etiqueta: `${meses[d1.getMonth()]} ${d1.getFullYear()}`,
       periodo_total: {
         total_ingresos: 0,

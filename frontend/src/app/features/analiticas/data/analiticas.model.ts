@@ -6,6 +6,8 @@ export interface FiltroAnaliticas {
   rango: RangoPreset;
   desde?: string;
   hasta?: string;
+  finanzasAnio?: number;
+  finanzasMes?: number;
 }
 
 export interface AnaliticasResumen {
@@ -101,6 +103,8 @@ export interface EsfuerzoProyectoAnalitica {
 }
 
 export interface AnaliticasFinanzas {
+  anio: number;
+  mes: number;
   meses_etiqueta: string;
   periodo_total: FinanzasResumenAnalitica;
   evolucion_6m: FinanzasMesAnalitica[];

@@ -1,30 +1,60 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideArrowRight } from '@lucide/angular';
+import { LucideArrowRight, LucideChevronLeft, LucideChevronRight } from '@lucide/angular';
 import { AnaliticasFinanzas } from '../../data/analiticas.model';
 
 type VistaDesglose = 'grupo' | 'banco';
 
 @Component({
   selector: 'app-finanzas-panel',
-  imports: [RouterLink, LucideArrowRight],
+  imports: [RouterLink, LucideArrowRight, LucideChevronLeft, LucideChevronRight],
   template: `
     <section class="space-y-4">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-lg font-semibold text-text-main">Finanzas</h2>
+          <h2 class="text-lg font-semibold text-text-main">Finanzas · Presupuesto mensual</h2>
           <p class="text-sm text-text-muted">
-            Plantilla mensual cubierta por el rango:
-            <span class="font-medium text-text-main">{{ datos().meses_etiqueta }}</span>
+            Plantilla de sobres del mes (independiente del rango diario)
           </p>
         </div>
-        <a
-          routerLink="/finanzas"
-          class="inline-flex items-center gap-1.5 text-sm font-medium text-primary-text hover:underline"
-        >
-          <span>Ir a finanzas</span>
-          <svg lucideArrowRight class="size-4" aria-hidden="true" />
-        </a>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <div
+            class="inline-flex items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
+            role="group"
+            aria-label="Cambiar mes del presupuesto"
+          >
+            <button
+              type="button"
+              (click)="cambiarMes(-1)"
+              class="grid size-8 cursor-pointer place-items-center rounded-lg text-text-muted transition-colors hover:bg-background hover:text-text-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+              aria-label="Mes anterior"
+              title="Mes anterior"
+            >
+              <svg lucideChevronLeft class="size-4" aria-hidden="true" />
+            </button>
+            <span class="min-w-20 px-2 text-center font-mono text-xs font-semibold text-text-main">
+              {{ datos().meses_etiqueta }}
+            </span>
+            <button
+              type="button"
+              (click)="cambiarMes(1)"
+              class="grid size-8 cursor-pointer place-items-center rounded-lg text-text-muted transition-colors hover:bg-background hover:text-text-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+              aria-label="Mes siguiente"
+              title="Mes siguiente"
+            >
+              <svg lucideChevronRight class="size-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <a
+            routerLink="/finanzas"
+            class="inline-flex items-center gap-1.5 text-sm font-medium text-primary-text hover:underline"
+          >
+            <span>Ir a finanzas</span>
+            <svg lucideArrowRight class="size-4" aria-hidden="true" />
+          </a>
+        </div>
       </div>
 
       <!-- Cinta de métricas financieras -->
@@ -54,20 +84,20 @@ type VistaDesglose = 'grupo' | 'banco';
           </p>
         </div>
         <div class="p-4">
-          <p class="text-xs text-text-muted">Ejecución de egresos</p>
+          <p class="text-xs text-text-muted">Pagado vs pendiente</p>
           <p class="mt-1 font-mono text-lg font-semibold tabular-nums text-text-main">
-            {{ pctEjecutado() }}%
+            {{ pctEjecutado() }}% pagado
           </p>
           <p class="text-xs text-text-muted tabular-nums">
-            Pendiente: {{ formatoCLP(datos().periodo_total.egresos_pendientes) }}
+            Por pagar: {{ formatoCLP(datos().periodo_total.egresos_pendientes) }}
           </p>
         </div>
       </div>
 
       <!-- Evolución 6 meses + Desglose -->
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_0.8fr]">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
         <!-- Evolución 6 meses -->
-        <div class="rounded-2xl border border-surface-border bg-surface p-5 space-y-3">
+        <div class="min-w-0 rounded-2xl border border-surface-border bg-surface p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-sm font-semibold text-text-main">Evolución últimos 6 meses</h3>
             <div class="flex items-center gap-3 text-xs text-text-muted">
@@ -182,7 +212,7 @@ type VistaDesglose = 'grupo' | 'banco';
         </div>
 
         <!-- Desglose por categoría / medio de pago -->
-        <div class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+        <div class="min-w-0 rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
           <div class="flex items-center justify-between gap-2">
             <h3 class="text-sm font-semibold text-text-main">Egresos del periodo</h3>
             <div
@@ -248,6 +278,7 @@ type VistaDesglose = 'grupo' | 'banco';
 })
 export class FinanzasPanel {
   readonly datos = input.required<AnaliticasFinanzas>();
+  readonly mesCambio = output<{ anio: number; mes: number }>();
   protected readonly Math = Math;
 
   protected readonly vista = signal<VistaDesglose>('grupo');
@@ -337,5 +368,11 @@ export class FinanzasPanel {
     if (valor >= 1_000_000) return `${(valor / 1_000_000).toFixed(1)}M`;
     if (valor >= 1_000) return `${Math.round(valor / 1_000)}k`;
     return String(valor);
+  }
+
+  protected cambiarMes(delta: number): void {
+    const { anio, mes } = this.datos();
+    const d = new Date(anio, mes - 1 + delta, 1);
+    this.mesCambio.emit({ anio: d.getFullYear(), mes: d.getMonth() + 1 });
   }
 }
