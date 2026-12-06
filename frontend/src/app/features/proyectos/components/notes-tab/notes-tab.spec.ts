@@ -350,4 +350,13 @@ describe('NotesTab', () => {
     vi.advanceTimersByTime(2000);
     expect(component.copiedNotaId()).toBeNull();
   });
+
+  it('should render note content as sanitized Markdown HTML', () => {
+    const html = component.renderNotaMarkdown(
+      makeNota({ id: 9, nota: '**Decisión**: usar `índice` <script>alert(1)</script>' }),
+    );
+    expect(html).toContain('<strong');
+    expect(html).toContain('<code');
+    expect(html).not.toContain('<script>');
+  });
 });
