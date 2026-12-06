@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.31.0](https://github.com/soteiro/cassandra/compare/v0.30.1...v0.31.0) (2026-12-06)
+
+
+### Features
+
+* **notas:** captura rápida en command bar con selector de tareas y Markdown ([70666c0](https://github.com/soteiro/cassandra/commit/70666c03c07ae6ee446d641f7211e484b1fd83ee))
+* **notas:** captura rápida en command bar con selector de tareas y Markdown ([69c3f79](https://github.com/soteiro/cassandra/commit/69c3f79ec8ca77b43fafd5677bc2c30da4ec74c9))
+* **revision:** agregar pulso del sistema, reincidencia de estancadas y alineación de proyectos ([61e3af8](https://github.com/soteiro/cassandra/commit/61e3af803f8a88b7ac98954bda45a89da5e0680a))
+* **revision:** pulso del sistema, reincidencia de estancadas y alineación de proyectos ([2c0261d](https://github.com/soteiro/cassandra/commit/2c0261d5ae0779e6a4984157b86759fa13aa5ceb))
+* **tareas:** registrar tiempo real y cruce estimado vs real en analíticas ([4252425](https://github.com/soteiro/cassandra/commit/42524253061eb2a5693cb4bd931a727a32b56ac4))
+* **tareas:** registrar tiempo real y cruce estimado vs real en analíticas ([bd86107](https://github.com/soteiro/cassandra/commit/bd861076d770ca0873697f6d93a5cb75868e81a2))
+
 ## [0.30.1](https://github.com/soteiro/cassandra/compare/v0.30.0...v0.30.1) (2026-12-03)
 
 
