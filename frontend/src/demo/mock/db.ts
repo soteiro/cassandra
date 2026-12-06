@@ -71,7 +71,7 @@ export interface DemoDB {
 }
 
 /** Subir este número descarta los datos guardados y vuelve a sembrar. */
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 const STORAGE_KEY = 'cassandra.demo.db';
 
 let db: DemoDB | null = null;

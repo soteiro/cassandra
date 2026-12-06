@@ -234,6 +234,23 @@ describe('TaskDetailModal', () => {
       expect(task.estimacion_min).toBe(90);
     });
 
+    it('loads, compares and saves tiempo_real_min', () => {
+      const task = makeTask({ estimacion_min: 60, tiempo_real_min: 75 });
+      open(task);
+      expect(component.tiempoReal()).toBe(75);
+      expect(component.comparacionTiempo()).toEqual({ diff: 15, pct: 25, tipo: 'sobre' });
+
+      component.onTiempoRealChange('50');
+      expect(component.comparacionTiempo()).toEqual({ diff: -10, pct: -17, tipo: 'bajo' });
+
+      component.saveTask();
+      expect(taskService.updateTask).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ estimacion_min: 60, tiempo_real_min: 50 }),
+      );
+      expect(task.tiempo_real_min).toBe(50);
+    });
+
     it('should update the task, mutate it locally, emit and close', () => {
       const task = makeTask();
       open(task);
@@ -251,6 +268,7 @@ describe('TaskDetailModal', () => {
         clear_fecha_inicio: true,
         clear_fecha_limite: true,
         clear_estimacion: true,
+        clear_tiempo_real: true,
       });
       expect(task.nombre).toBe('Renombrada');
       expect(task.estado).toBe('Terminado');

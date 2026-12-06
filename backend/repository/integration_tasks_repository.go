@@ -104,6 +104,7 @@ const integrationTaskColumns = `SELECT t.id,t.proyecto_id,t.nombre,
 	(COALESCE(length(t.descripcion),0)>4000 OR COALESCE(length(t.comentario),0)>4000),
 	to_char((t.fecha_inicio AT TIME ZONE 'UTC')::date,'YYYY-MM-DD'),to_char((t.fecha_limite AT TIME ZONE 'UTC')::date,'YYYY-MM-DD'),
 	t.estimacion_min,
+	t.tiempo_real_min,
 	(SELECT COALESCE(sum(extract(epoch FROM b.hora_fin-b.hora_inicio)),0)::integer/60
 	 FROM calendario_bloques b WHERE b.tarea_id=t.id AND NOT b.liberado)
 	FROM tareas_proyectos t JOIN proyectos p ON p.id=t.proyecto_id AND p.user_id=t.user_id
@@ -113,7 +114,7 @@ func scanIntegrationTask(row interface{ Scan(...any) error }) (models.Integratio
 	var t models.IntegrationTask
 	err := row.Scan(&t.ID, &t.ProyectoID, &t.Nombre, &t.Descripcion, &t.Comentario, &t.Estado, &t.Prioridad,
 		&t.TareaPadreID, &t.FechaCreacion, &t.FechaActualizacion, &t.FechaTerminado, &t.TextoTruncado,
-		&t.FechaInicio, &t.FechaLimite, &t.EstimacionMin, &t.MinutosPlanificados)
+		&t.FechaInicio, &t.FechaLimite, &t.EstimacionMin, &t.TiempoRealMin, &t.MinutosPlanificados)
 	return t, err
 }
 
@@ -168,7 +169,7 @@ func (r *IntegrationTasksRepository) Update(ctx context.Context, userID, project
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
-	upd := &models.TareaUpdateRequest{Estado: req.Estado, Prioridad: req.Prioridad, EstimacionMin: req.EstimacionMin}
+	upd := &models.TareaUpdateRequest{Estado: req.Estado, Prioridad: req.Prioridad, EstimacionMin: req.EstimacionMin, TiempoRealMin: req.TiempoRealMin}
 	for _, f := range []struct {
 		src  *string
 		dest **time.Time
@@ -187,7 +188,7 @@ func (r *IntegrationTasksRepository) Update(ctx context.Context, userID, project
 		}
 		return nil
 	}
-	upd.ClearFechaInicio, upd.ClearFechaLimite, upd.ClearEstimacion = quitar(req.QuitarFechaInicio), quitar(req.QuitarFechaLimite), quitar(req.QuitarEstimacion)
+	upd.ClearFechaInicio, upd.ClearFechaLimite, upd.ClearEstimacion, upd.ClearTiempoReal = quitar(req.QuitarFechaInicio), quitar(req.QuitarFechaLimite), quitar(req.QuitarEstimacion), quitar(req.QuitarTiempoReal)
 
 	tx, err := r.db.Begin(ctx)
 	if err != nil {

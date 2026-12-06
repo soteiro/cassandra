@@ -150,6 +150,9 @@ func (r *AnaliticasRepository) analiticasTareas(ctx context.Context, userID int,
 		WIP: models.AnaliticasWIP{
 			MasAntiguas: []models.TareaWIPAntigua{},
 		},
+		Calibracion: models.AnaliticasCalibracion{
+			Recientes: []models.TareaCalibracion{},
+		},
 	}
 
 	// 1. Traer fechas relevantes de todas las tareas no eliminadas en proyectos no eliminados
@@ -304,6 +307,52 @@ func (r *AnaliticasRepository) analiticasTareas(ctx context.Context, userID int,
 		LEFT JOIN planificados pl ON pl.tarea_id = r.id`, userID, hoy, limite14).
 		Scan(&out.Capacidad14d.MinutosEstimadosPendientes, &out.Capacidad14d.TareasSinEstimacion); err != nil {
 		return nil, err
+	}
+
+	// 6. Calibración de estimaciones: tareas terminadas en el período con estimación y tiempo real
+	calRows, err := r.db.Query(ctx, `
+		SELECT t.id, t.nombre, t.proyecto_id, COALESCE(p.nombre, ''), t.estimacion_min, t.tiempo_real_min
+		FROM tareas_proyectos t
+		JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
+		WHERE t.user_id = $1 AND t.eliminado = false AND p.eliminado = false
+		  AND t.estimacion_min IS NOT NULL
+		  AND t.tiempo_real_min IS NOT NULL
+		  AND t.fecha_terminado IS NOT NULL
+		  AND t.fecha_terminado >= $2 AND t.fecha_terminado < $3
+		ORDER BY t.fecha_terminado DESC, t.id DESC`, userID, inicioTS, finTS)
+	if err != nil {
+		return nil, err
+	}
+	defer calRows.Close()
+
+	for calRows.Next() {
+		var tc models.TareaCalibracion
+		if err := calRows.Scan(&tc.ID, &tc.Nombre, &tc.ProyectoID, &tc.ProyectoNombre, &tc.EstimacionMin, &tc.TiempoRealMin); err != nil {
+			return nil, err
+		}
+		tc.DesviacionMin = tc.TiempoRealMin - tc.EstimacionMin
+		out.Calibracion.TareasComparables++
+		out.Calibracion.MinutosEstimados += tc.EstimacionMin
+		out.Calibracion.MinutosReales += tc.TiempoRealMin
+		switch {
+		case tc.DesviacionMin > 0:
+			out.Calibracion.Subestimadas++
+		case tc.DesviacionMin < 0:
+			out.Calibracion.Sobreestimadas++
+		default:
+			out.Calibracion.Exactas++
+		}
+		if len(out.Calibracion.Recientes) < 6 {
+			out.Calibracion.Recientes = append(out.Calibracion.Recientes, tc)
+		}
+	}
+	if err := calRows.Err(); err != nil {
+		return nil, err
+	}
+	out.Calibracion.DesviacionMin = out.Calibracion.MinutosReales - out.Calibracion.MinutosEstimados
+	if out.Calibracion.MinutosEstimados > 0 {
+		ratio := math.Round(float64(out.Calibracion.MinutosReales)/float64(out.Calibracion.MinutosEstimados)*1000) / 10
+		out.Calibracion.RatioPct = &ratio
 	}
 
 	return out, nil
