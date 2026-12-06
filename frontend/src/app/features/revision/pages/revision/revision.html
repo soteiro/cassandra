@@ -66,6 +66,12 @@
       @case (0) {
         <p class="text-xs text-text-muted">Empieza por lo que sí hiciste.</p>
         <app-semana-widget [conEnlaceRevision]="false" [semana]="lunes()" />
+        <app-pulso-sistema
+          [pulso]="pulsoResource?.value()"
+          [cargando]="pulsoResource?.isLoading() ?? false"
+          [error]="!!pulsoResource?.error()"
+          (reintentar)="pulsoResource?.reload()"
+        />
       }
 
       @case (1) {
@@ -92,6 +98,16 @@
                   >
                   · {{ t.estado }} · sin cambios hace {{ t.dias_sin_cambios }} días
                 </p>
+                @if ((t.revisiones_sin_avance ?? 0) > 0) {
+                  <p class="mt-1">
+                    <span
+                      class="inline-block rounded-md border border-warning-border bg-warning-surface px-2 py-0.5 text-[11px] font-medium text-warning-text"
+                    >
+                      Reincidente: {{ t.revisiones_sin_avance }}
+                      {{ t.revisiones_sin_avance === 1 ? 'revisión' : 'revisiones' }} como «Sigue»
+                    </span>
+                  </p>
+                }
               </div>
               <div class="flex flex-wrap gap-1.5">
                 @for (a of acciones; track a.decision) {
@@ -128,21 +144,47 @@
       }
 
       @case (2) {
-        <p class="text-xs text-text-muted"
-          >¿Sigue vigente el para qué de cada proyecto en marcha? Para completarlo, ábrelo y
-          cámbialo de estado.</p
-        >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-text-muted"
+            >¿Sigue vigente el para qué de cada proyecto en marcha? Para completarlo, ábrelo y
+            cámbialo de estado.</p
+          >
+          <span
+            class="rounded-lg border border-surface-border bg-surface px-2 py-0.5 text-[11px] font-medium text-text-main"
+          >
+            {{ proyectosActivos().length }}
+            {{
+              proyectosActivos().length === 1
+                ? 'proyecto activo en paralelo'
+                : 'proyectos activos en paralelo'
+            }}
+          </span>
+        </div>
         @for (p of proyectosActivos(); track p.id) {
           <div
             class="p-3 bg-surface border border-surface-border rounded-xl space-y-2"
             [class.opacity-60]="decisionesProyectos()[p.id]"
           >
-            <div class="min-w-0 space-y-0.5">
-              <a
-                [routerLink]="['/proyectos', p.id]"
-                class="text-xs font-medium text-text-main hover:text-primary-text hover:underline"
-                >{{ p.nombre }}</a
-              >
+            <div class="min-w-0 space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <a
+                  [routerLink]="['/proyectos', p.id]"
+                  class="text-xs font-medium text-text-main hover:text-primary-text hover:underline"
+                  >{{ p.nombre }}</a
+                >
+                @if (p.prioridad) {
+                  <span
+                    class="rounded-md border px-1.5 py-0.5 text-[10px] font-medium"
+                    [class]="
+                      p.prioridad.toLowerCase() === 'alta'
+                        ? 'border-warning-border bg-warning-surface text-warning-text'
+                        : 'border-surface-border bg-background text-text-muted'
+                    "
+                  >
+                    {{ p.prioridad }}
+                  </span>
+                }
+              </div>
               @if (p.para_que) {
                 <p class="text-[11px] text-text-muted"
                   ><strong class="font-medium">Para qué:</strong> {{ p.para_que }}</p
@@ -159,7 +201,19 @@
                 @if (p.ultima_actividad) {
                   · última actividad {{ haceCuanto(p.ultima_actividad) }}
                 }
+                @if (esfuerzoDe(p.id); as esf) {
+                  · {{ esf.terminadas_semana }} cerradas · {{ esf.minutos_bloques_semana }} min
+                  planificados
+                }
               </p>
+              @if (esProyectoDesalineado(p)) {
+                <p
+                  class="rounded-lg border border-warning-border bg-warning-surface px-2.5 py-1.5 text-[11px] text-warning-text"
+                >
+                  Prioridad alta sin avance esta semana: ¿sigue vigente o conviene pausarlo para
+                  proteger el foco?
+                </p>
+              }
             </div>
             @if (decisionesProyectos()[p.id]; as d) {
               <p class="text-[11px] text-text-muted">{{

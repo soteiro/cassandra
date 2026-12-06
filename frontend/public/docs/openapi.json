@@ -5735,6 +5735,52 @@
         ]
       }
     },
+    "{base_url}/api/revision/pulso?semanas=12": {
+      "get": {
+        "tags": [
+          "Revision"
+        ],
+        "summary": "Pulso semanal",
+        "operationId": "get__base_url__api_revision_pulso_semanas_12",
+        "parameters": [
+          {
+            "name": "base_url",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Parámetro base_url"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "No autorizado / Token inválido"
+          },
+          "500": {
+            "description": "Error interno del servidor"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "{base_url}/api/revision/estancadas?dias=14": {
       "get": {
         "tags": [
