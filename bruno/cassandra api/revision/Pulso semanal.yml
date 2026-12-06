@@ -1,0 +1,19 @@
+info:
+  name: Pulso semanal
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{base_url}}/api/revision/pulso?semanas=12"
+  body:
+    type: none
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+docs: |-
+  Devuelve flujo semanal (creadas, terminadas y stock_abierto), WIP y edad, capacidad a 14 días y esfuerzo real por proyecto activo.

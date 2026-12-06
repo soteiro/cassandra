@@ -54,6 +54,27 @@ const MOCK_RESUMEN: AnaliticasResumen = {
       minutos_estimados_pendientes: 420,
       tareas_sin_estimacion: 2,
     },
+    calibracion: {
+      tareas_comparables: 2,
+      minutos_estimados: 120,
+      minutos_reales: 135,
+      desviacion_min: 15,
+      ratio_pct: 112.5,
+      subestimadas: 1,
+      exactas: 0,
+      sobreestimadas: 1,
+      recientes: [
+        {
+          id: 10,
+          nombre: 'Cerrar migración',
+          proyecto_id: 2,
+          proyecto_nombre: 'Cassandra',
+          estimacion_min: 60,
+          tiempo_real_min: 75,
+          desviacion_min: 15,
+        },
+      ],
+    },
   },
   logs_memoria: {
     total_movimientos: 14,

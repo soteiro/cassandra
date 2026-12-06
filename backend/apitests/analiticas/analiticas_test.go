@@ -111,11 +111,13 @@ func TestAnaliticasDatosYAislamiento(t *testing.T) {
 		"nombre": "Tarea de Beto", "proyect_id": projBeto, "estado": "En Curso",
 	}))
 
-	// Tareas de Ana: 1 terminada, 1 en curso con estimación, 1 en curso sin estimación
+	// Tareas de Ana: 1 terminada con estimación y tiempo real, 1 en curso con estimación, 1 en curso sin estimación
 	t1 := ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
-		"nombre": "Cerrar API", "proyect_id": projAna, "estado": "Abierto",
+		"nombre": "Cerrar API", "proyect_id": projAna, "estado": "Abierto", "estimacion_min": 60,
 	})).ID(t)
-	ok(t, api.Do(ana, http.MethodPut, apitest.Path("/api/tareas/%d", t1), map[string]any{"estado": "Terminado"}))
+	ok(t, api.Do(ana, http.MethodPut, apitest.Path("/api/tareas/%d", t1), map[string]any{
+		"estado": "Terminado", "tiempo_real_min": 75,
+	}))
 
 	ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
 		"nombre": "WIP con estimacion", "proyect_id": projAna, "estado": "En Curso", "estimacion_min": 90,
@@ -168,6 +170,13 @@ func TestAnaliticasDatosYAislamiento(t *testing.T) {
 	}
 	if res.Tareas.Capacidad14d.MinutosEstimadosPendientes != 90 || res.Tareas.Capacidad14d.TareasSinEstimacion != 1 {
 		t.Fatalf("capacidad inesperada: %+v", res.Tareas.Capacidad14d)
+	}
+	cal := res.Tareas.Calibracion
+	if cal.TareasComparables != 1 || cal.MinutosEstimados != 60 || cal.MinutosReales != 75 ||
+		cal.DesviacionMin != 15 || cal.RatioPct == nil || *cal.RatioPct != 125 ||
+		cal.Subestimadas != 1 || cal.Exactas != 0 || cal.Sobreestimadas != 0 ||
+		len(cal.Recientes) != 1 || cal.Recientes[0].ID != t1 {
+		t.Fatalf("calibracion inesperada: %+v", cal)
 	}
 	if res.LogsMemoria.TotalMovimientos != 2 || res.LogsMemoria.MovimientosAgente != 1 || res.LogsMemoria.MovimientosManuales != 1 {
 		t.Fatalf("logs_memoria inesperado: %+v", res.LogsMemoria)

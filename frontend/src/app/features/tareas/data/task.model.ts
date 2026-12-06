@@ -20,6 +20,8 @@ export interface Task {
   fecha_limite?: string | null;
   /** Minutos estimados para terminarla. */
   estimacion_min?: number | null;
+  /** Minutos reales invertidos en la tarea. */
+  tiempo_real_min?: number | null;
   subtareas?: Task[];
 }
 
@@ -39,4 +41,6 @@ export interface TaskRequest {
   clear_fecha_limite?: boolean;
   estimacion_min?: number;
   clear_estimacion?: boolean;
+  tiempo_real_min?: number;
+  clear_tiempo_real?: boolean;
 }

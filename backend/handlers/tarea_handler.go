@@ -79,6 +79,15 @@ func (h *TareasHandler) CreateTarea(w http.ResponseWriter, r *http.Request) {
 		req.Prioridad = &defaultPrioridad
 	}
 
+	if req.EstimacionMin != nil && (*req.EstimacionMin < 1 || *req.EstimacionMin > 10080) {
+		http.Error(w, "estimacion_min debe estar entre 1 y 10080", http.StatusBadRequest)
+		return
+	}
+	if req.TiempoRealMin != nil && (*req.TiempoRealMin < 1 || *req.TiempoRealMin > 10080) {
+		http.Error(w, "tiempo_real_min debe estar entre 1 y 10080", http.StatusBadRequest)
+		return
+	}
+
 	req.UserID = userID
 	if !requireOwned(w, r, h.owner, userID, repository.Ref{Recurso: repository.Proyecto, ID: req.ProjectID}, repository.Ref{Recurso: repository.Tarea, ID: idOf(req.TareaPadreID)}) {
 		return
@@ -206,6 +215,23 @@ func (h *TareasHandler) UpdateTarea(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Prioridad inválida. Debe ser: baja, normal, alta o urgente", http.StatusBadRequest)
 			return
 		}
+	}
+
+	if req.EstimacionMin != nil && (*req.EstimacionMin < 1 || *req.EstimacionMin > 10080) {
+		http.Error(w, "estimacion_min debe estar entre 1 y 10080", http.StatusBadRequest)
+		return
+	}
+	if req.TiempoRealMin != nil && (*req.TiempoRealMin < 1 || *req.TiempoRealMin > 10080) {
+		http.Error(w, "tiempo_real_min debe estar entre 1 y 10080", http.StatusBadRequest)
+		return
+	}
+	if req.EstimacionMin != nil && req.ClearEstimacion != nil && *req.ClearEstimacion {
+		http.Error(w, "no se puede fijar y quitar estimacion_min a la vez", http.StatusBadRequest)
+		return
+	}
+	if req.TiempoRealMin != nil && req.ClearTiempoReal != nil && *req.ClearTiempoReal {
+		http.Error(w, "no se puede fijar y quitar tiempo_real_min a la vez", http.StatusBadRequest)
+		return
 	}
 
 	if !requireOwned(w, r, h.owner, userID, repository.Ref{Recurso: repository.Tarea, ID: idOf(req.TareaPadreID)}) {

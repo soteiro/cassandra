@@ -58,9 +58,11 @@ type UpdateIntegrationTaskRequest struct {
 	FechaInicio       *string `json:"fecha_inicio,omitempty" jsonschema:"YYYY-MM-DD"`
 	FechaLimite       *string `json:"fecha_limite,omitempty" jsonschema:"YYYY-MM-DD; no anterior a fecha_inicio"`
 	EstimacionMin     *int    `json:"estimacion_min,omitempty" jsonschema:"Minutos estimados para terminarla, de 1 a 10080"`
+	TiempoRealMin     *int    `json:"tiempo_real_min,omitempty" jsonschema:"Minutos reales invertidos en la tarea, de 1 a 10080"`
 	QuitarFechaInicio bool    `json:"quitar_fecha_inicio,omitempty"`
 	QuitarFechaLimite bool    `json:"quitar_fecha_limite,omitempty"`
 	QuitarEstimacion  bool    `json:"quitar_estimacion,omitempty"`
+	QuitarTiempoReal  bool    `json:"quitar_tiempo_real,omitempty"`
 }
 
 // Disponibilidad: lo que necesita un asistente para repartir tareas en el tiempo libre.
@@ -156,8 +158,8 @@ func (r *PlanificarRequest) Validate() error {
 
 // Validate normaliza y comprueba el cambio; al menos un campo debe venir.
 func (r *UpdateIntegrationTaskRequest) Validate() error {
-	if r.Estado == nil && r.Prioridad == nil && r.FechaInicio == nil && r.FechaLimite == nil && r.EstimacionMin == nil &&
-		!r.QuitarFechaInicio && !r.QuitarFechaLimite && !r.QuitarEstimacion {
+	if r.Estado == nil && r.Prioridad == nil && r.FechaInicio == nil && r.FechaLimite == nil && r.EstimacionMin == nil && r.TiempoRealMin == nil &&
+		!r.QuitarFechaInicio && !r.QuitarFechaLimite && !r.QuitarEstimacion && !r.QuitarTiempoReal {
 		return invalidTask("no hay cambios")
 	}
 	if r.Estado != nil {
@@ -178,7 +180,7 @@ func (r *UpdateIntegrationTaskRequest) Validate() error {
 			return invalidTask("las fechas deben ser YYYY-MM-DD")
 		}
 	}
-	if (r.FechaInicio != nil && r.QuitarFechaInicio) || (r.FechaLimite != nil && r.QuitarFechaLimite) || (r.EstimacionMin != nil && r.QuitarEstimacion) {
+	if (r.FechaInicio != nil && r.QuitarFechaInicio) || (r.FechaLimite != nil && r.QuitarFechaLimite) || (r.EstimacionMin != nil && r.QuitarEstimacion) || (r.TiempoRealMin != nil && r.QuitarTiempoReal) {
 		return invalidTask("no se puede fijar y quitar el mismo campo")
 	}
 	if r.FechaInicio != nil && r.FechaLimite != nil && *r.FechaInicio > *r.FechaLimite {
@@ -186,6 +188,9 @@ func (r *UpdateIntegrationTaskRequest) Validate() error {
 	}
 	if r.EstimacionMin != nil && (*r.EstimacionMin < 1 || *r.EstimacionMin > 10080) {
 		return invalidTask("estimacion_min debe estar entre 1 y 10080")
+	}
+	if r.TiempoRealMin != nil && (*r.TiempoRealMin < 1 || *r.TiempoRealMin > 10080) {
+		return invalidTask("tiempo_real_min debe estar entre 1 y 10080")
 	}
 	return nil
 }

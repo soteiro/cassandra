@@ -76,7 +76,7 @@ src/app/
         └── utils/                # pure functions
 ```
 
-- Features with pages: `auth`, `calendario`, `configuracion`, `crm`, `docs`, `finanzas`, `home`, `proyectos`, `revision`, `ticktick`.
+- Features with pages: `analiticas`, `auth`, `calendario`, `configuracion`, `crm`, `docs`, `finanzas`, `home`, `proyectos`, `revision`, `ticktick`.
 - Cross-cutting features without routes: `actividad`, `notas`, `tareas`.
 
 ### Where new code goes
@@ -89,7 +89,7 @@ src/app/
 ### Dependency rules
 
 - `features → shared, core`. `shared` and `core` never import from `features/`.
-  - Only exception: `core/layout/command-bar` uses `features/proyectos/data/project-search.service`.
+  - Only exception: `core/layout/command-bar` uses `features/proyectos/data/project-search.service`, `features/notas/data/nota.service` and `features/tareas/data/task.service`.
 - A feature may import another feature's `data/` or components for composition (e.g. `home` shows widgets from `revision`, `actividad`, `tareas` and `ticktick`).
 - Never create cycles between features. If two features need each other, extract the shared part into its own feature (that is why `notas` is separate from `tareas` and `proyectos`).
 

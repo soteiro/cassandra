@@ -32,6 +32,7 @@ type IntegrationTask struct {
 	FechaInicio        *string    `json:"fecha_inicio"`
 	FechaLimite        *string    `json:"fecha_limite"`
 	EstimacionMin      *int       `json:"estimacion_min"`
+	TiempoRealMin      *int       `json:"tiempo_real_min"`
 	// Minutos ya reservados en bloques de trabajo.
 	MinutosPlanificados int `json:"minutos_planificados"`
 	// Notas del usuario vinculadas a la tarea (las más recientes). Solo con memory:read.

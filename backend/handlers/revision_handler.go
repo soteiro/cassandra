@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"cassandra/middleware"
@@ -55,6 +56,39 @@ func (h *RevisionHandler) Estancadas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, tareas)
+}
+
+// Pulso atiende GET /api/revision/pulso?semanas=12&ahora=YYYY-MM-DDTHH:MM.
+func (h *RevisionHandler) Pulso(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "Usuario no autenticado", http.StatusUnauthorized)
+		return
+	}
+	semanas := 12
+	if s := strings.TrimSpace(r.URL.Query().Get("semanas")); s != "" {
+		n, err := atoi32(s)
+		if err != nil || n < 4 || n > 26 {
+			http.Error(w, "semanas inválido (4-26)", http.StatusBadRequest)
+			return
+		}
+		semanas = n
+	}
+	ahora := time.Now()
+	if a := strings.TrimSpace(r.URL.Query().Get("ahora")); a != "" {
+		t, err := time.ParseInLocation("2006-01-02T15:04", a, time.Local)
+		if err != nil {
+			http.Error(w, "ahora inválido (YYYY-MM-DDTHH:MM)", http.StatusBadRequest)
+			return
+		}
+		ahora = t
+	}
+	pulso, err := h.repo.Pulso(r.Context(), userID, semanas, ahora)
+	if err != nil {
+		dbError(w, "Error al calcular el pulso semanal", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pulso)
 }
 
 // List atiende GET /api/revisiones?limit=10.

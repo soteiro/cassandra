@@ -155,6 +155,10 @@ export function crearSeed(): DemoDB {
       fecha_inicio: s.inicio !== undefined ? medianocheUTC(diaRelativo(s.inicio)) : null,
       fecha_limite: s.limite !== undefined ? medianocheUTC(diaRelativo(s.limite)) : null,
       estimacion_min: s.estimacion ?? null,
+      tiempo_real_min:
+        estado === 'Terminado' && s.estimacion
+          ? Math.max(15, Math.round((s.estimacion * (tid % 2 === 0 ? 1.2 : 0.9)) / 5) * 5)
+          : null,
     };
     db.tareas.push(row);
     evento({

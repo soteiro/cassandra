@@ -8,6 +8,8 @@ import { NotaProyecto } from '../../../notas/data/nota.model';
 import { Task } from '../../../tareas/data/task.model';
 import { ConfirmModal } from '../../../../shared/ui/confirm-modal/confirm-modal';
 import { TaskDetailModal } from '../../../tareas/components/task-detail-modal/task-detail-modal';
+import { MermaidDirective } from '../../../../shared/directives/mermaid.directive';
+import { parseMarkdown } from '../../../../shared/utils/markdown.util';
 import {
   LucideFileText,
   LucideSearch,
@@ -28,6 +30,7 @@ import {
     FormsModule,
     ConfirmModal,
     TaskDetailModal,
+    MermaidDirective,
     LucideFileText,
     LucideSearch,
     LucideX,
@@ -75,6 +78,14 @@ export class NotesTab {
   tareasEnCurso = computed(() => {
     return (this.tareas() || []).filter((t) => t.estado === 'En Curso');
   });
+
+  notasHtml = computed(
+    () => new Map((this.notas() || []).map((n) => [n.id, parseMarkdown(n.nota)])),
+  );
+
+  renderNotaMarkdown(nota: NotaProyecto): string {
+    return this.notasHtml().get(nota.id) ?? parseMarkdown(nota.nota);
+  }
 
   getLinkableTasks(currentSelectedId?: number | null): Task[] {
     return (this.tareas() || []).filter(

@@ -101,7 +101,7 @@ proponga horas que ya están ocupadas.
 | Herramienta | Argumentos | Permiso |
 |---|---|---|
 | `ver_disponibilidad` | opcionales: `desde`, `hasta` (`YYYY-MM-DD`, máximo 31 días; por defecto hoy y 13 días más). | `calendar:read` |
-| `actualizar_tarea` | `proyecto_id`, `tarea_id`; uno o más de: `estado`, `prioridad`, `fecha_inicio`, `fecha_limite`, `estimacion_min`, `quitar_fecha_inicio`, `quitar_fecha_limite`, `quitar_estimacion`. | `tasks:manage` |
+| `actualizar_tarea` | `proyecto_id`, `tarea_id`; uno o más de: `estado`, `prioridad`, `fecha_inicio`, `fecha_limite`, `estimacion_min`, `tiempo_real_min`, `quitar_fecha_inicio`, `quitar_fecha_limite`, `quitar_estimacion`, `quitar_tiempo_real`. | `tasks:manage` |
 | `planificar_tarea` | `proyecto_id`, `tarea_id`, `operacion_id`, `bloques` (de 1 a 20 con `fecha`, `hora_inicio` y `hora_fin`). | `tasks:manage` |
 | `quitar_bloque` | `proyecto_id`, `bloque_id`. | `tasks:manage` |
 
@@ -154,8 +154,8 @@ lo que liberan los calendarios.
   que se cierran con ella. Reabrir una tarea permite planificarla de nuevo.
 - Los cambios quedan en el historial con origen `mcp`.
 - `fecha_inicio` no puede ser posterior a `fecha_limite`.
-- `estimacion_min` admite de 1 a 10080 minutos.
-- Las tareas ahora incluyen `fecha_inicio`, `fecha_limite`, `estimacion_min` y
+- `estimacion_min` y `tiempo_real_min` admiten de 1 a 10080 minutos.
+- Las tareas incluyen `fecha_inicio`, `fecha_limite`, `estimacion_min`, `tiempo_real_min` y
   `minutos_planificados` (la suma de sus bloques vigentes) también en `listar_tareas` y
   `obtener_tarea`.
 

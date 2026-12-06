@@ -250,6 +250,7 @@ function crearTarea(req: MockRequest): MockResponse {
     fecha_inicio: (b['fecha_inicio'] as string) || null,
     fecha_limite: (b['fecha_limite'] as string) || null,
     estimacion_min: (b['estimacion_min'] as number) || null,
+    tiempo_real_min: (b['tiempo_real_min'] as number) || null,
   };
   getDB().tareas.push(t);
   registrar('tarea', t.id, t.proyect_id, 'creado');
@@ -271,6 +272,7 @@ function actualizarTarea(req: MockRequest, [id]: string[]): MockResponse {
     'fecha_inicio',
     'fecha_limite',
     'estimacion_min',
+    'tiempo_real_min',
   ] as const) {
     if (b[campo] !== undefined) (cambios as Record<string, unknown>)[campo] = b[campo];
   }
@@ -280,6 +282,7 @@ function actualizarTarea(req: MockRequest, [id]: string[]): MockResponse {
   if (b['clear_fecha_inicio']) cambios.fecha_inicio = null;
   if (b['clear_fecha_limite']) cambios.fecha_limite = null;
   if (b['clear_estimacion']) cambios.estimacion_min = null;
+  if (b['clear_tiempo_real']) cambios.tiempo_real_min = null;
   const diff = aplicar(t, cambios);
   const ahora = ahoraISO();
   if (cambios.estado !== undefined) {
@@ -669,24 +672,141 @@ function estancadas(req: MockRequest): MockResponse {
       .filter((p) => !['Idea', 'Pausado', 'Completado', 'Cancelado'].includes(p.estado))
       .map((p) => [p.id, p.nombre]),
   );
+  const revsOrdenadas = [...getDB().revisiones].sort((a, b) =>
+    b.fecha_creacion.localeCompare(a.fecha_creacion),
+  );
   const lista = tareasVivas()
     .filter((t) => !TERMINADOS.includes(t.estado) && activos.has(t.proyect_id))
     .filter((t) => new Date(t.fecha_actualizacion ?? t.fecha_creacion).getTime() < limite)
     .sort((a, b) => (a.fecha_actualizacion ?? '').localeCompare(b.fecha_actualizacion ?? ''))
-    .map((t) => ({
-      id: t.id,
-      nombre: t.nombre,
-      estado: t.estado,
-      prioridad: t.prioridad,
-      proyecto_id: t.proyect_id,
-      proyecto_nombre: activos.get(t.proyect_id)!,
-      tarea_padre_id: t.tarea_padre_id ?? undefined,
-      fecha_actualizacion: t.fecha_actualizacion!,
-      dias_sin_cambios: Math.floor(
-        (Date.now() - new Date(t.fecha_actualizacion!).getTime()) / 86_400_000,
-      ),
-    }));
+    .map((t) => {
+      const actMs = new Date(t.fecha_actualizacion ?? t.fecha_creacion).getTime();
+      let revisionesSinAvance = 0;
+      for (const rev of revsOrdenadas) {
+        if (new Date(rev.fecha_creacion).getTime() <= actMs) break;
+        const ids = rev.resumen?.tareas_siguen_ids ?? [];
+        if (ids.includes(t.id)) {
+          revisionesSinAvance++;
+        } else {
+          break;
+        }
+      }
+      return {
+        id: t.id,
+        nombre: t.nombre,
+        estado: t.estado,
+        prioridad: t.prioridad,
+        proyecto_id: t.proyect_id,
+        proyecto_nombre: activos.get(t.proyect_id)!,
+        tarea_padre_id: t.tarea_padre_id ?? undefined,
+        fecha_actualizacion: t.fecha_actualizacion!,
+        dias_sin_cambios: Math.floor((Date.now() - actMs) / 86_400_000),
+        revisiones_sin_avance: revisionesSinAvance,
+      };
+    });
   return ok(lista);
+}
+
+function pulsoRevision(req: MockRequest): MockResponse {
+  const semanas = Math.min(26, Math.max(4, Number(req.query.get('semanas') ?? 12) || 12));
+  const ahora = new Date();
+  const weekday = (ahora.getDay() + 6) % 7;
+  const lunesActual = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - weekday);
+  const finSemanaActual = new Date(lunesActual.getTime() + 7 * 86_400_000);
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  const db = getDB();
+  const proys = proyectosVivos();
+  const proyMap = new Map(proys.map((p) => [p.id, p]));
+  const tareas = tareasVivas().filter((t) => proyMap.has(t.proyect_id));
+
+  const flujo_semanal = [];
+  for (let i = semanas - 1; i >= 0; i--) {
+    const ini = new Date(lunesActual.getTime() - i * 7 * 86_400_000);
+    const fin = new Date(ini.getTime() + 7 * 86_400_000);
+    const hasta = new Date(ini.getTime() + 6 * 86_400_000);
+    const iniMs = ini.getTime();
+    const finMs = fin.getTime();
+    flujo_semanal.push({
+      desde: fmt(ini),
+      hasta: fmt(hasta),
+      creadas: tareas.filter((t) => {
+        const ms = new Date(t.fecha_creacion).getTime();
+        return ms >= iniMs && ms < finMs;
+      }).length,
+      terminadas: tareas.filter((t) => {
+        if (!t.fecha_terminado) return false;
+        const ms = new Date(t.fecha_terminado).getTime();
+        return ms >= iniMs && ms < finMs;
+      }).length,
+      stock_abierto: tareas.filter((t) => {
+        const cMs = new Date(t.fecha_creacion).getTime();
+        if (cMs >= finMs) return false;
+        const termAntes = t.fecha_terminado && new Date(t.fecha_terminado).getTime() < finMs;
+        return !termAntes && (Boolean(t.fecha_terminado) || !TERMINADOS.includes(t.estado ?? ''));
+      }).length,
+    });
+  }
+
+  const enCurso = tareas.filter((t) => t.estado === 'En Curso');
+  const desdeSemStr = fmt(lunesActual);
+  const hastaSemStr = fmt(new Date(lunesActual.getTime() + 6 * 86_400_000));
+  const minsBloque = (hIni: string, hFin: string) => {
+    const [hi, mi] = hIni.split(':').map(Number);
+    const [hf, mf] = hFin.split(':').map(Number);
+    return Math.max(0, hf * 60 + mf - (hi * 60 + mi));
+  };
+
+  const esfuerzo_proyectos = proys
+    .filter((p) => !['Idea', 'Pausado', 'Completado', 'Cancelado'].includes(p.estado))
+    .map((p) => {
+      const tp = tareas.filter((t) => t.proyect_id === p.id);
+      const tIds = new Set(tp.map((t) => t.id));
+      const terminadas_semana = tp.filter((t) => {
+        if (!t.fecha_terminado) return false;
+        const ms = new Date(t.fecha_terminado).getTime();
+        return ms >= lunesActual.getTime() && ms < finSemanaActual.getTime();
+      }).length;
+      const minutos_bloques_semana = db.bloques
+        .filter((b) => tIds.has(b.tarea_id) && b.fecha >= desdeSemStr && b.fecha <= hastaSemStr)
+        .reduce((acc, b) => acc + minsBloque(b.hora_inicio, b.hora_fin), 0);
+      return {
+        proyecto_id: p.id,
+        nombre: p.nombre,
+        prioridad: p.prioridad,
+        terminadas_semana,
+        minutos_bloques_semana,
+      };
+    });
+
+  return ok({
+    flujo_semanal,
+    wip: {
+      en_curso: enCurso.length,
+      limite_en_curso: db.preferencias.limite_en_curso,
+      mas_antiguas: enCurso.slice(0, 5).map((t) => ({
+        id: t.id,
+        nombre: t.nombre,
+        proyecto_id: t.proyect_id,
+        proyecto_nombre: proyMap.get(t.proyect_id)?.nombre ?? '',
+        prioridad: t.prioridad,
+        dias_en_curso: Math.max(
+          0,
+          Math.floor(
+            (ahora.getTime() - new Date(t.fecha_actualizacion ?? t.fecha_creacion).getTime()) /
+              86_400_000,
+          ),
+        ),
+      })),
+    },
+    capacidad_14d: {
+      minutos_libres: 1440,
+      minutos_estimados_pendientes: enCurso.reduce((a, t) => a + (t.estimacion_min ?? 0), 0),
+      tareas_sin_estimacion: enCurso.filter((t) => !t.estimacion_min).length,
+    },
+    esfuerzo_proyectos,
+  });
 }
 
 // ------------------------------------------------------------------ calendario
@@ -1173,6 +1293,7 @@ const rutas: [string, string, Handler][] = [
   ['GET', '/pronosticos/planificacion', planificacion],
 
   ['GET', '/revision/estancadas', estancadas],
+  ['GET', '/revision/pulso', pulsoRevision],
   [
     'GET',
     '/revisiones',
@@ -1414,6 +1535,18 @@ function analiticasResumen(req: MockRequest): MockResponse {
     };
   });
 
+  const comparables = tareas
+    .filter((t) => {
+      if (!t.fecha_terminado || !t.estimacion_min || !t.tiempo_real_min) return false;
+      const ms = new Date(t.fecha_terminado).getTime();
+      return ms >= inicioMs && ms < finMs;
+    })
+    .sort(
+      (a, b) => new Date(b.fecha_terminado!).getTime() - new Date(a.fecha_terminado!).getTime(),
+    );
+  const minEstCal = comparables.reduce((a, t) => a + (t.estimacion_min ?? 0), 0);
+  const minRealCal = comparables.reduce((a, t) => a + (t.tiempo_real_min ?? 0), 0);
+
   const resumen: AnaliticasResumen = {
     desde: fmtISO(d0),
     hasta: fmtISO(d1),
@@ -1448,6 +1581,25 @@ function analiticasResumen(req: MockRequest): MockResponse {
         minutos_libres: 1440,
         minutos_estimados_pendientes: enCurso.reduce((a, t) => a + (t.estimacion_min ?? 0), 0),
         tareas_sin_estimacion: enCurso.filter((t) => !t.estimacion_min).length,
+      },
+      calibracion: {
+        tareas_comparables: comparables.length,
+        minutos_estimados: minEstCal,
+        minutos_reales: minRealCal,
+        desviacion_min: minRealCal - minEstCal,
+        ...(minEstCal > 0 ? { ratio_pct: Math.round((minRealCal / minEstCal) * 1000) / 10 } : {}),
+        subestimadas: comparables.filter((t) => t.tiempo_real_min! > t.estimacion_min!).length,
+        exactas: comparables.filter((t) => t.tiempo_real_min! === t.estimacion_min!).length,
+        sobreestimadas: comparables.filter((t) => t.tiempo_real_min! < t.estimacion_min!).length,
+        recientes: comparables.slice(0, 6).map((t) => ({
+          id: t.id,
+          nombre: t.nombre,
+          proyecto_id: t.proyect_id,
+          proyecto_nombre: proyMap.get(t.proyect_id)?.nombre ?? '',
+          estimacion_min: t.estimacion_min!,
+          tiempo_real_min: t.tiempo_real_min!,
+          desviacion_min: t.tiempo_real_min! - t.estimacion_min!,
+        })),
       },
     },
     logs_memoria: {
