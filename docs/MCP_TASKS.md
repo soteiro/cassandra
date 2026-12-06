@@ -81,7 +81,7 @@ altas o borrados entre consultas pueden desplazar los resultados.
 
 El listado devuelve `{ "tareas": [], "hay_mas": false }` si no hay coincidencias.
 Cada fila contiene `proyecto_id`, datos de la tarea, fechas, `tarea_padre_id`,
-`fecha_inicio`, `fecha_limite`, `estimacion_min` y `minutos_planificados`.
+`fecha_inicio`, `fecha_limite`, `estimacion_min`, `tiempo_real_min` y `minutos_planificados`.
 Es un listado plano: omitir el filtro de padre devuelve todos los niveles; usar
 `tarea_padre_id: 0` devuelve solo principales y un ID positivo sus subtareas directas.
 El detalle no carga un árbol de subtareas. Los textos antiguos que superen 4000

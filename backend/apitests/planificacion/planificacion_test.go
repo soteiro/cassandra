@@ -302,12 +302,13 @@ func TestPlanificarBloquesYActualizarTarea(t *testing.T) {
 		t.Errorf("el calendario de la app debía mostrar los 3 bloques: %+v", rango.Bloques)
 	}
 
-	// Actualizar la tarea: estimación, fechas y cierre.
+	// Actualizar la tarea: estimación, tiempo real, fechas y cierre.
 	tarea := apitest.Path("/api/integrations/projects/%d/tasks/%d", e.p, e.tareaP)
 	var task models.IntegrationTask
-	e.api.Do(pm, http.MethodPatch, tarea, map[string]any{"estimacion_min": 180, "fecha_inicio": "2026-11-16", "prioridad": "ALTA"}).
+	e.api.Do(pm, http.MethodPatch, tarea, map[string]any{"estimacion_min": 180, "tiempo_real_min": 210, "fecha_inicio": "2026-11-16", "prioridad": "ALTA"}).
 		Expect(t, http.StatusOK).JSON(t, &task)
-	if task.EstimacionMin == nil || *task.EstimacionMin != 180 || task.FechaInicio == nil || *task.FechaInicio != "2026-11-16" ||
+	if task.EstimacionMin == nil || *task.EstimacionMin != 180 || task.TiempoRealMin == nil || *task.TiempoRealMin != 210 ||
+		task.FechaInicio == nil || *task.FechaInicio != "2026-11-16" ||
 		task.FechaLimite == nil || *task.FechaLimite != "2026-11-18" || task.Prioridad != "alta" || task.MinutosPlanificados != 150 {
 		t.Fatalf("tarea actualizada: %+v", task)
 	}
@@ -315,18 +316,21 @@ func TestPlanificarBloquesYActualizarTarea(t *testing.T) {
 		{},
 		{"estado": "Hecho"},
 		{"estimacion_min": 0},
+		{"tiempo_real_min": 0},
+		{"tiempo_real_min": 10081},
 		{"fecha_inicio": "2026-11-20"}, // posterior al límite: lo rechaza la base
 		{"fecha_limite": "18-11-2026"},
 		{"estimacion_min": 30, "quitar_estimacion": true},
+		{"tiempo_real_min": 30, "quitar_tiempo_real": true},
 		{"nombre": "Otro"},
 	} {
 		e.api.Do(pm, http.MethodPatch, tarea, mal).Expect(t, http.StatusBadRequest)
 	}
 	sub := e.api.Do(e.ana, http.MethodPost, "/api/tareas", map[string]any{"nombre": "Anexo", "proyect_id": e.p, "tarea_padre_id": e.tareaP}).
 		Expect(t, http.StatusCreated).ID(t)
-	e.api.Do(pm, http.MethodPatch, tarea, map[string]any{"estado": "Terminado", "quitar_estimacion": true}).
+	e.api.Do(pm, http.MethodPatch, tarea, map[string]any{"estado": "Terminado", "quitar_estimacion": true, "quitar_tiempo_real": true}).
 		Expect(t, http.StatusOK).JSON(t, &task)
-	if task.Estado != "Terminado" || task.FechaTerminado == nil || task.EstimacionMin != nil {
+	if task.Estado != "Terminado" || task.FechaTerminado == nil || task.EstimacionMin != nil || task.TiempoRealMin != nil {
 		t.Fatalf("cierre: %+v", task)
 	}
 	var subtarea models.IntegrationTask
@@ -410,8 +414,8 @@ func TestHerramientasDePMPorMCP(t *testing.T) {
 	call("planificar_tarea", args, true, nil) // solapa con el anterior
 
 	var task models.IntegrationTask
-	call("actualizar_tarea", map[string]any{"proyecto_id": e.p, "tarea_id": e.tareaP, "estimacion_min": 90, "estado": "En Curso"}, false, &task)
-	if task.Estado != "En Curso" || task.MinutosPlanificados != 90 {
+	call("actualizar_tarea", map[string]any{"proyecto_id": e.p, "tarea_id": e.tareaP, "estimacion_min": 90, "tiempo_real_min": 75, "estado": "En Curso"}, false, &task)
+	if task.Estado != "En Curso" || task.MinutosPlanificados != 90 || task.TiempoRealMin == nil || *task.TiempoRealMin != 75 {
 		t.Fatalf("tarea MCP: %+v", task)
 	}
 	call("actualizar_tarea", map[string]any{"proyecto_id": e.p, "tarea_id": e.tareaP}, true, nil)

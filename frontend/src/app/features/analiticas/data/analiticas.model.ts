@@ -30,6 +30,7 @@ export interface AnaliticasTareas {
   serie: PuntoSerieTareas[];
   wip: AnaliticasWIP;
   capacidad_14d: AnaliticasCapacidad;
+  calibracion: AnaliticasCalibracion;
 }
 
 export interface PuntoSerieTareas {
@@ -60,6 +61,28 @@ export interface AnaliticasCapacidad {
   minutos_libres: number;
   minutos_estimados_pendientes: number;
   tareas_sin_estimacion: number;
+}
+
+export interface AnaliticasCalibracion {
+  tareas_comparables: number;
+  minutos_estimados: number;
+  minutos_reales: number;
+  desviacion_min: number;
+  ratio_pct?: number;
+  subestimadas: number;
+  exactas: number;
+  sobreestimadas: number;
+  recientes: TareaCalibracion[];
+}
+
+export interface TareaCalibracion {
+  id: number;
+  nombre: string;
+  proyecto_id: number;
+  proyecto_nombre: string;
+  estimacion_min: number;
+  tiempo_real_min: number;
+  desviacion_min: number;
 }
 
 export interface AnaliticasLogsMemoria {

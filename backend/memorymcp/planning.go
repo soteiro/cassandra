@@ -82,7 +82,7 @@ func addPlanningTools(s *mcp.Server, c *Client, read *mcp.ToolAnnotations) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "actualizar_tarea",
-		Description: "Cambiar estado, prioridad, fecha_inicio, fecha_limite o estimacion_min de una tarea del proyecto autorizado. Requiere tasks:manage. " +
+		Description: "Cambiar estado, prioridad, fecha_inicio, fecha_limite, estimacion_min o tiempo_real_min de una tarea del proyecto autorizado. Requiere tasks:manage. " +
 			"Terminado cierra también sus subtareas pendientes. Cerrar solo con evidencia de que está hecha o cuando el usuario lo diga; los cambios quedan en el historial con origen mcp.",
 		Annotations: update,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in UpdateTaskInput) (*mcp.CallToolResult, models.IntegrationTask, error) {

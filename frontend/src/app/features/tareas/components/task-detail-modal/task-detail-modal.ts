@@ -95,6 +95,18 @@ export class TaskDetailModal {
   /** Minutos estimados; null = sin estimar. */
   estimacion = signal<number | null>(null);
   opcionesEstimacion = computed(() => opcionesEstimacion(this.estimacion()));
+  /** Minutos reales invertidos; null = sin registrar. */
+  tiempoReal = signal<number | null>(null);
+
+  comparacionTiempo = computed(() => {
+    const est = this.estimacion();
+    const real = this.tiempoReal();
+    if (!est || !real || est <= 0 || real <= 0) return null;
+    const diff = real - est;
+    const pct = Math.round((diff / est) * 100);
+    const tipo: 'exacto' | 'sobre' | 'bajo' = diff === 0 ? 'exacto' : diff > 0 ? 'sobre' : 'bajo';
+    return { diff, pct, tipo };
+  });
 
   isSaving = signal(false);
   /** Formulario para reservar un bloque de trabajo, desplegado. */
@@ -191,6 +203,7 @@ export class TaskDetailModal {
     this.fechaInicio.set(isoADia(t.fecha_inicio));
     this.fechaLimite.set(isoADia(t.fecha_limite));
     this.estimacion.set(t.estimacion_min ?? null);
+    this.tiempoReal.set(t.tiempo_real_min ?? null);
     this.nuevaSubtareaNombre.set('');
     this.isSaving.set(false);
     this.isDeleting.set(false);
@@ -230,6 +243,12 @@ export class TaskDetailModal {
       return;
     }
 
+    const real = this.tiempoReal();
+    if (real !== null && (!Number.isInteger(real) || real < 1 || real > 10080)) {
+      this.toastService.error('El tiempo real debe estar entre 1 y 10080 minutos');
+      return;
+    }
+
     this.isSaving.set(true);
 
     this.taskService
@@ -244,6 +263,7 @@ export class TaskDetailModal {
         ...(this.estimacion()
           ? { estimacion_min: this.estimacion()! }
           : { clear_estimacion: true }),
+        ...(real ? { tiempo_real_min: real } : { clear_tiempo_real: true }),
       })
       .subscribe({
         next: () => {
@@ -257,6 +277,7 @@ export class TaskDetailModal {
           t.fecha_inicio = inicio;
           t.fecha_limite = limite;
           t.estimacion_min = this.estimacion();
+          t.tiempo_real_min = real;
           this.taskUpdated.emit();
           this.onClose();
         },
@@ -266,6 +287,23 @@ export class TaskDetailModal {
           console.error('Error al actualizar tarea:', err);
         },
       });
+  }
+
+  onTiempoRealChange(value: number | string | null) {
+    if (value === null || value === '') {
+      this.tiempoReal.set(null);
+      return;
+    }
+    const parsed = Number(value);
+    this.tiempoReal.set(Number.isFinite(parsed) ? Math.trunc(parsed) : null);
+  }
+
+  formatDuracion(minutos: number): string {
+    const abs = Math.abs(minutos);
+    const h = Math.floor(abs / 60);
+    const m = abs % 60;
+    if (h === 0) return `${m} min`;
+    return m === 0 ? `${h} h` : `${h} h ${m} min`;
   }
 
   deleteCurrentTask() {

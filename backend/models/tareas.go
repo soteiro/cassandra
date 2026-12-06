@@ -18,6 +18,7 @@ type Tareas struct {
 	FechaInicio    *time.Time `json:"fecha_inicio"`
 	FechaLimite    *time.Time `json:"fecha_limite"`
 	EstimacionMin  *int       `json:"estimacion_min"`
+	TiempoRealMin  *int       `json:"tiempo_real_min"`
 }
 
 // definir que los datos que espera recibir la creacion de una tarea
@@ -35,6 +36,8 @@ type TareaRequest struct {
 	FechaLimite *time.Time `json:"fecha_limite,omitempty"`
 	// Minutos estimados para terminarla (1 a 10080).
 	EstimacionMin *int `json:"estimacion_min,omitempty"`
+	// Minutos reales invertidos en la tarea (1 a 10080).
+	TiempoRealMin *int `json:"tiempo_real_min,omitempty"`
 }
 
 // respuesta que devuelve la creacion de una tarea
@@ -55,6 +58,7 @@ type TareaResponse struct {
 	FechaInicio        *time.Time      `json:"fecha_inicio"`
 	FechaLimite        *time.Time      `json:"fecha_limite"`
 	EstimacionMin      *int            `json:"estimacion_min"`
+	TiempoRealMin      *int            `json:"tiempo_real_min"`
 	Subtareas          []TareaResponse `json:"subtareas,omitempty"`
 }
 
@@ -73,6 +77,8 @@ type TareaUpdateRequest struct {
 	ClearFechaLimite *bool `json:"clear_fecha_limite,omitempty"`
 	EstimacionMin    *int  `json:"estimacion_min,omitempty"`
 	ClearEstimacion  *bool `json:"clear_estimacion,omitempty"`
+	TiempoRealMin    *int  `json:"tiempo_real_min,omitempty"`
+	ClearTiempoReal  *bool `json:"clear_tiempo_real,omitempty"`
 }
 
 type TareaUpdateResponse struct {
@@ -88,4 +94,5 @@ type TareaUpdateResponse struct {
 	FechaInicio    *time.Time `json:"fecha_inicio"`
 	FechaLimite    *time.Time `json:"fecha_limite"`
 	EstimacionMin  *int       `json:"estimacion_min"`
+	TiempoRealMin  *int       `json:"tiempo_real_min"`
 }

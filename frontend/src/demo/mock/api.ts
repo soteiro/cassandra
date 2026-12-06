@@ -250,6 +250,7 @@ function crearTarea(req: MockRequest): MockResponse {
     fecha_inicio: (b['fecha_inicio'] as string) || null,
     fecha_limite: (b['fecha_limite'] as string) || null,
     estimacion_min: (b['estimacion_min'] as number) || null,
+    tiempo_real_min: (b['tiempo_real_min'] as number) || null,
   };
   getDB().tareas.push(t);
   registrar('tarea', t.id, t.proyect_id, 'creado');
@@ -271,6 +272,7 @@ function actualizarTarea(req: MockRequest, [id]: string[]): MockResponse {
     'fecha_inicio',
     'fecha_limite',
     'estimacion_min',
+    'tiempo_real_min',
   ] as const) {
     if (b[campo] !== undefined) (cambios as Record<string, unknown>)[campo] = b[campo];
   }
@@ -280,6 +282,7 @@ function actualizarTarea(req: MockRequest, [id]: string[]): MockResponse {
   if (b['clear_fecha_inicio']) cambios.fecha_inicio = null;
   if (b['clear_fecha_limite']) cambios.fecha_limite = null;
   if (b['clear_estimacion']) cambios.estimacion_min = null;
+  if (b['clear_tiempo_real']) cambios.tiempo_real_min = null;
   const diff = aplicar(t, cambios);
   const ahora = ahoraISO();
   if (cambios.estado !== undefined) {
@@ -1414,6 +1417,18 @@ function analiticasResumen(req: MockRequest): MockResponse {
     };
   });
 
+  const comparables = tareas
+    .filter((t) => {
+      if (!t.fecha_terminado || !t.estimacion_min || !t.tiempo_real_min) return false;
+      const ms = new Date(t.fecha_terminado).getTime();
+      return ms >= inicioMs && ms < finMs;
+    })
+    .sort(
+      (a, b) => new Date(b.fecha_terminado!).getTime() - new Date(a.fecha_terminado!).getTime(),
+    );
+  const minEstCal = comparables.reduce((a, t) => a + (t.estimacion_min ?? 0), 0);
+  const minRealCal = comparables.reduce((a, t) => a + (t.tiempo_real_min ?? 0), 0);
+
   const resumen: AnaliticasResumen = {
     desde: fmtISO(d0),
     hasta: fmtISO(d1),
@@ -1448,6 +1463,25 @@ function analiticasResumen(req: MockRequest): MockResponse {
         minutos_libres: 1440,
         minutos_estimados_pendientes: enCurso.reduce((a, t) => a + (t.estimacion_min ?? 0), 0),
         tareas_sin_estimacion: enCurso.filter((t) => !t.estimacion_min).length,
+      },
+      calibracion: {
+        tareas_comparables: comparables.length,
+        minutos_estimados: minEstCal,
+        minutos_reales: minRealCal,
+        desviacion_min: minRealCal - minEstCal,
+        ...(minEstCal > 0 ? { ratio_pct: Math.round((minRealCal / minEstCal) * 1000) / 10 } : {}),
+        subestimadas: comparables.filter((t) => t.tiempo_real_min! > t.estimacion_min!).length,
+        exactas: comparables.filter((t) => t.tiempo_real_min! === t.estimacion_min!).length,
+        sobreestimadas: comparables.filter((t) => t.tiempo_real_min! < t.estimacion_min!).length,
+        recientes: comparables.slice(0, 6).map((t) => ({
+          id: t.id,
+          nombre: t.nombre,
+          proyecto_id: t.proyect_id,
+          proyecto_nombre: proyMap.get(t.proyect_id)?.nombre ?? '',
+          estimacion_min: t.estimacion_min!,
+          tiempo_real_min: t.tiempo_real_min!,
+          desviacion_min: t.tiempo_real_min! - t.estimacion_min!,
+        })),
       },
     },
     logs_memoria: {

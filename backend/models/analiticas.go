@@ -16,14 +16,15 @@ type AnaliticasResumen struct {
 }
 
 type AnaliticasTareas struct {
-	Creadas         int                 `json:"creadas"`
-	Terminadas      int                 `json:"terminadas"`
-	BalanceNeto     int                 `json:"balance_neto"`
-	StockAbierto    int                 `json:"stock_abierto"`
-	EstancadasTotal int                 `json:"estancadas_total"`
-	Serie           []PuntoSerieTareas  `json:"serie"`
-	WIP             AnaliticasWIP       `json:"wip"`
-	Capacidad14d    AnaliticasCapacidad `json:"capacidad_14d"`
+	Creadas         int                   `json:"creadas"`
+	Terminadas      int                   `json:"terminadas"`
+	BalanceNeto     int                   `json:"balance_neto"`
+	StockAbierto    int                   `json:"stock_abierto"`
+	EstancadasTotal int                   `json:"estancadas_total"`
+	Serie           []PuntoSerieTareas    `json:"serie"`
+	WIP             AnaliticasWIP         `json:"wip"`
+	Capacidad14d    AnaliticasCapacidad   `json:"capacidad_14d"`
+	Calibracion     AnaliticasCalibracion `json:"calibracion"`
 }
 
 type PuntoSerieTareas struct {
@@ -54,6 +55,29 @@ type AnaliticasCapacidad struct {
 	MinutosLibres              int `json:"minutos_libres"`
 	MinutosEstimadosPendientes int `json:"minutos_estimados_pendientes"`
 	TareasSinEstimacion        int `json:"tareas_sin_estimacion"`
+}
+
+// AnaliticasCalibracion cruza tiempo estimado frente a tiempo real en tareas terminadas del período.
+type AnaliticasCalibracion struct {
+	TareasComparables int                `json:"tareas_comparables"`
+	MinutosEstimados  int                `json:"minutos_estimados"`
+	MinutosReales     int                `json:"minutos_reales"`
+	DesviacionMin     int                `json:"desviacion_min"`
+	RatioPct          *float64           `json:"ratio_pct,omitempty"`
+	Subestimadas      int                `json:"subestimadas"`
+	Exactas           int                `json:"exactas"`
+	Sobreestimadas    int                `json:"sobreestimadas"`
+	Recientes         []TareaCalibracion `json:"recientes"`
+}
+
+type TareaCalibracion struct {
+	ID             int    `json:"id"`
+	Nombre         string `json:"nombre"`
+	ProyectoID     int    `json:"proyecto_id"`
+	ProyectoNombre string `json:"proyecto_nombre"`
+	EstimacionMin  int    `json:"estimacion_min"`
+	TiempoRealMin  int    `json:"tiempo_real_min"`
+	DesviacionMin  int    `json:"desviacion_min"`
 }
 
 type AnaliticasLogsMemoria struct {

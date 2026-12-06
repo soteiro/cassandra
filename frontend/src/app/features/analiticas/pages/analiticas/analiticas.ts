@@ -206,6 +206,19 @@ export class Analiticas implements OnInit {
     return h >= 10 ? `${Math.round(h)} h` : `${h.toFixed(1).replace(/\.0$/, '')} h`;
   }
 
+  protected duracionCorta(minutos: number): string {
+    const abs = Math.abs(minutos);
+    const h = Math.floor(abs / 60);
+    const m = abs % 60;
+    if (h === 0) return `${m}m`;
+    return m === 0 ? `${h}h` : `${h}h ${m}m`;
+  }
+
+  protected desviacionTexto(minutos: number): string {
+    if (minutos === 0) return 'Exacto';
+    return `${minutos > 0 ? '+' : '-'}${this.duracionCorta(minutos)}`;
+  }
+
   protected fechaCorta(iso: string): string {
     if (!iso) return '';
     const d = new Date(iso);
