@@ -49,6 +49,10 @@ export class TaskService {
     return this.http.get<Task>(`${this.apiUrl}/tareas/${id}`);
   }
 
+  fetchTasksByProyectoId(proyectoId: number): Observable<Task[]> {
+    return this.http.get<Task[]>(`${this.apiUrl}/proyects/${proyectoId}/tareas`);
+  }
+
   createTask(req: TaskRequest): Observable<Task> {
     return this.http
       .post<Task>(`${this.apiUrl}/tareas`, req)

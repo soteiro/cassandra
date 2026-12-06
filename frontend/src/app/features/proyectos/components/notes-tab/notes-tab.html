@@ -65,7 +65,7 @@
           "
           class="px-3 py-1 rounded-lg border transition-colors cursor-pointer"
         >
-          Generales ({{ getGeneralesCount() }})
+          Negocio / Generales ({{ getGeneralesCount() }})
         </button>
         <button
           type="button"
@@ -283,9 +283,11 @@
                   </div>
                 </div>
               } @else {
-                <p class="text-text-main text-sm whitespace-pre-wrap leading-relaxed">
-                  {{ n.nota }}
-                </p>
+                <div
+                  class="text-text-main text-sm leading-relaxed space-y-2 break-words"
+                  [innerHTML]="renderNotaMarkdown(n)"
+                  appMermaid
+                ></div>
               }
             </div>
           }
