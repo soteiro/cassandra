@@ -195,3 +195,106 @@ func TestPreferencias(t *testing.T) {
 		api.Do(ana, http.MethodPut, "/api/preferencias", body).Expect(t, http.StatusBadRequest)
 	}
 }
+
+func TestReincidenciaEstancadas(t *testing.T) {
+	api, ana, _ := setup(t)
+	activo := proyecto(t, api, ana, "Activo", "En Proceso")
+	estancada := tarea(t, api, ana, activo, "Estancada persistente", "Abierto", 20)
+	otra := tarea(t, api, ana, activo, "Otra estancada", "Abierto", 18)
+
+	// Revisión antigua sin tareas_siguen_ids: debe ser compatible y devolver 0.
+	ok(t, api.Do(ana, http.MethodPost, "/api/revisiones", map[string]any{
+		"nota": "Revisión legacy", "resumen": map[string]any{"terminadas": 1},
+	}))
+
+	// Dos revisiones consecutivas marcando estancada como "Sigue".
+	for _, nota := range []string{"Rev 1", "Rev 2"} {
+		ok(t, api.Do(ana, http.MethodPost, "/api/revisiones", map[string]any{
+			"nota": nota,
+			"resumen": map[string]any{
+				"decisiones":        map[string]int{"sigue": 1},
+				"tareas_siguen_ids": []int{estancada},
+			},
+		}))
+	}
+
+	var got []models.TareaEstancada
+	api.Do(ana, http.MethodGet, "/api/revision/estancadas", nil).Expect(t, http.StatusOK).JSON(t, &got)
+	if len(got) != 2 {
+		t.Fatalf("se esperaban 2 estancadas, hay %+v", got)
+	}
+	byID := map[int]models.TareaEstancada{}
+	for _, item := range got {
+		byID[item.ID] = item
+	}
+	if byID[estancada].RevisionesSinAvance != 2 {
+		t.Fatalf("se esperaba revisiones_sin_avance=2 para %d, fue %d", estancada, byID[estancada].RevisionesSinAvance)
+	}
+	if byID[otra].RevisionesSinAvance != 0 {
+		t.Fatalf("se esperaba revisiones_sin_avance=0 para %d, fue %d", otra, byID[otra].RevisionesSinAvance)
+	}
+
+	// Si se actualiza la tarea y vuelve a envejecer (aunque sea solo 15 días después), la reincidencia se reinicia.
+	ok(t, api.Do(ana, http.MethodPut, apitest.Path("/api/tareas/%d", estancada), map[string]any{"comentario": "Avance real"}))
+	api.Do(ana, http.MethodGet, "/api/revision/estancadas", nil).Expect(t, http.StatusOK).JSON(t, &got)
+	if len(got) != 1 || got[0].ID != otra {
+		t.Fatalf("tras tocar la tarea no debería seguir estancada: %+v", got)
+	}
+}
+
+func TestPulsoRevision(t *testing.T) {
+	api, ana, beto := setup(t)
+
+	// Usuario vacío: devuelve arrays vacíos (no null) y 12 semanas por defecto.
+	var vacio models.PulsoRevision
+	api.Do(beto, http.MethodGet, "/api/revision/pulso", nil).Expect(t, http.StatusOK).JSON(t, &vacio)
+	if len(vacio.FlujoSemanal) != 12 || vacio.WIP.MasAntiguas == nil || vacio.EsfuerzoProyectos == nil {
+		t.Fatalf("pulso vacío inesperado: %+v", vacio)
+	}
+
+	// Validación de parámetros
+	for _, q := range []string{"?semanas=3", "?semanas=27", "?semanas=abc", "?ahora=2026-12-06"} {
+		api.Do(ana, http.MethodGet, "/api/revision/pulso"+q, nil).Expect(t, http.StatusBadRequest)
+	}
+
+	// Datos de Ana y Beto (para validar aislamiento)
+	pAna := proyecto(t, api, ana, "Cassandra", "En Proceso")
+	pPausa := proyecto(t, api, ana, "Pausado", "Pausado")
+	pBeto := proyecto(t, api, beto, "BetoProj", "En Proceso")
+
+	ok(t, api.Do(beto, http.MethodPost, "/api/tareas", map[string]any{
+		"nombre": "Ajena", "proyect_id": pBeto, "estado": "En Curso", "estimacion_min": 120,
+	}))
+	ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
+		"nombre": "WIP estimada", "proyect_id": pAna, "estado": "En Curso", "estimacion_min": 90,
+	}))
+	ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
+		"nombre": "WIP sin estimacion", "proyect_id": pAna, "estado": "En Curso",
+	}))
+	tDone := ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
+		"nombre": "Hecha esta semana", "proyect_id": pAna, "estado": "Terminado",
+	})).ID(t)
+	_ = tDone
+	ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
+		"nombre": "En pausa", "proyect_id": pPausa, "estado": "Abierto",
+	}))
+
+	var pulso models.PulsoRevision
+	api.Do(ana, http.MethodGet, "/api/revision/pulso?semanas=8", nil).Expect(t, http.StatusOK).JSON(t, &pulso)
+	if len(pulso.FlujoSemanal) != 8 {
+		t.Fatalf("se esperaban 8 semanas, hubo %d", len(pulso.FlujoSemanal))
+	}
+	ult := pulso.FlujoSemanal[len(pulso.FlujoSemanal)-1]
+	if ult.Creadas != 4 || ult.Terminadas != 1 || ult.StockAbierto != 3 {
+		t.Fatalf("última semana inesperada: %+v", ult)
+	}
+	if pulso.WIP.EnCurso != 2 || pulso.WIP.LimiteEnCurso != 5 || len(pulso.WIP.MasAntiguas) != 2 {
+		t.Fatalf("wip inesperado: %+v", pulso.WIP)
+	}
+	if pulso.Capacidad14d.MinutosEstimadosPendientes != 90 || pulso.Capacidad14d.TareasSinEstimacion != 1 {
+		t.Fatalf("capacidad inesperada: %+v", pulso.Capacidad14d)
+	}
+	if len(pulso.EsfuerzoProyectos) != 1 || pulso.EsfuerzoProyectos[0].ProyectoID != pAna || pulso.EsfuerzoProyectos[0].TerminadasSemana != 1 {
+		t.Fatalf("esfuerzo_proyectos inesperado: %+v", pulso.EsfuerzoProyectos)
+	}
+}

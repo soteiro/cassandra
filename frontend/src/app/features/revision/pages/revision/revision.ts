@@ -9,7 +9,8 @@ import { ProjectService } from '../../../proyectos/data/project.service';
 import { ActividadService } from '../../../actividad/data/actividad.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { SemanaWidget } from '../../../actividad/components/semana-widget/semana-widget';
-import { TareaEstancada } from '../../data/revision.model';
+import { PulsoSistema } from '../../components/pulso-sistema/pulso-sistema';
+import { EsfuerzoProyectoSem, TareaEstancada } from '../../data/revision.model';
 import { ProjectResponse } from '../../../proyectos/data/project.model';
 import { haceCuanto, inicioDeSemana, sumarSemanas } from '../../../../shared/utils/fecha.util';
 import { DIAS_SEMANA, semanaARevisar } from '../../utils/revision.util';
@@ -43,7 +44,7 @@ const ESTADO_POR_DECISION: Partial<Record<DecisionTarea, string>> = {
  */
 @Component({
   selector: 'app-revision',
-  imports: [DatePipe, FormsModule, RouterLink, SemanaWidget],
+  imports: [DatePipe, FormsModule, RouterLink, SemanaWidget, PulsoSistema],
   templateUrl: './revision.html',
 })
 export class Revision {
@@ -63,6 +64,7 @@ export class Revision {
   protected readonly preferencias = this.revisionService.preferenciasResource;
   protected readonly revisiones = this.revisionService.revisionesResource;
   protected readonly estancadasResource = this.revisionService.getEstancadas(() => DIAS_ESTANCADA);
+  protected readonly pulsoResource = this.revisionService.getPulso(() => 12);
   /** Semana que se revisa; hasta conocer el día elegido, la semana en curso. */
   protected readonly lunes = computed(() => {
     const dia = this.preferencias.value()?.dia_revision;
@@ -91,6 +93,27 @@ export class Revision {
       ESTADOS_ACTIVOS.has(p.estado),
     ),
   );
+
+  readonly esfuerzoPorProyecto = computed(() => {
+    const mapa = new Map<number, EsfuerzoProyectoSem>();
+    for (const e of this.pulsoResource?.value()?.esfuerzo_proyectos ?? []) {
+      mapa.set(e.proyecto_id, e);
+    }
+    return mapa;
+  });
+
+  esfuerzoDe(proyectoId: number): EsfuerzoProyectoSem | undefined {
+    return this.esfuerzoPorProyecto().get(proyectoId);
+  }
+
+  esProyectoDesalineado(p: ProjectResponse): boolean {
+    if (p.prioridad?.toLowerCase() !== 'alta') return false;
+    const esf = this.esfuerzoDe(p.id);
+    if (!esf || esf.terminadas_semana > 0 || esf.minutos_bloques_semana > 0) return false;
+    if (!p.ultima_actividad) return true;
+    const dias = (Date.now() - new Date(p.ultima_actividad).getTime()) / 86_400_000;
+    return dias >= 7;
+  }
 
   siguiente(): void {
     this.paso.update((p) => Math.min(p + 1, this.pasos.length - 1));
@@ -173,8 +196,12 @@ export class Revision {
   /** Números de esta revisión, para verlas a lo largo del tiempo. */
   readonly resumen = computed(() => {
     const decisiones: Record<string, number> = {};
-    for (const d of Object.values(this.decisionesTareas())) {
+    const tareasSiguenIds: number[] = [];
+    for (const [id, d] of Object.entries(this.decisionesTareas())) {
       decisiones[d] = (decisiones[d] ?? 0) + 1;
+      if (d === 'sigue') {
+        tareasSiguenIds.push(Number(id));
+      }
     }
     const proyectos = Object.values(this.decisionesProyectos());
     const s = this.semana?.value();
@@ -183,6 +210,7 @@ export class Revision {
       creadas: s?.flujo.creadas ?? 0,
       estancadas: this.estancadasResource?.value()?.length ?? 0,
       decisiones,
+      ...(tareasSiguenIds.length > 0 ? { tareas_siguen_ids: tareasSiguenIds } : {}),
       proyectos_revisados: proyectos.length,
       proyectos_pausados: proyectos.filter((d) => d === 'pausado').length,
     };

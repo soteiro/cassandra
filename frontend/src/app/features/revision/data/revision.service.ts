@@ -3,7 +3,7 @@ import { HttpClient, httpResource } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ServerConfigService } from '../../../core/server/server-config.service';
-import { ResumenRevision, Revision, TareaEstancada } from './revision.model';
+import { PulsoRevision, ResumenRevision, Revision, TareaEstancada } from './revision.model';
 import { Preferencias } from '../../../shared/models/preferencias.model';
 
 /** Revisión semanal: tareas estancadas, revisiones guardadas y preferencias. */
@@ -37,6 +37,16 @@ export class RevisionService {
     return httpResource<TareaEstancada[]>(() => ({
       url: `${this.apiUrl}/revision/estancadas`,
       params: { dias: dias() },
+    }));
+  }
+
+  getPulso(semanas: () => number = () => 12) {
+    if (!this.authService.isLoggedIn()) {
+      return undefined;
+    }
+    return httpResource<PulsoRevision>(() => ({
+      url: `${this.apiUrl}/revision/pulso`,
+      params: { semanas: semanas() },
     }));
   }
 
