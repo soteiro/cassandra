@@ -220,31 +220,39 @@
 
         <!-- DESCRIPCIÓN -->
         <div class="space-y-1.5">
-          <label class="block text-xs font-semibold text-text-muted uppercase tracking-wider">
+          <label
+            for="taskDescripcion"
+            class="block text-xs font-semibold text-text-muted uppercase tracking-wider"
+          >
             Descripción
           </label>
           <textarea
+            id="taskDescripcion"
             [ngModel]="descripcion()"
             (ngModelChange)="descripcion.set($event)"
             name="taskDescripcion"
             rows="3"
             placeholder="Añade detalles, requerimientos o contexto sobre la tarea..."
-            class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-3.5 text-xs outline-none transition-all focus:ring-1 focus:ring-primary/30 resize-y"
+            class="w-full h-auto field-sizing-content min-h-20 max-h-80 overflow-y-auto leading-relaxed bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-3.5 text-xs outline-none transition-colors focus:ring-1 focus:ring-primary/30 resize-y"
           ></textarea>
         </div>
 
         <!-- COMENTARIOS / NOTAS -->
         <div class="space-y-1.5">
-          <label class="block text-xs font-semibold text-text-muted uppercase tracking-wider">
+          <label
+            for="taskComentario"
+            class="block text-xs font-semibold text-text-muted uppercase tracking-wider"
+          >
             Notas / Comentario
           </label>
           <textarea
+            id="taskComentario"
             [ngModel]="comentario()"
             (ngModelChange)="comentario.set($event)"
             name="taskComentario"
             rows="2"
             placeholder="Observaciones rápidas o notas adicionales..."
-            class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-3.5 text-xs outline-none transition-all focus:ring-1 focus:ring-primary/30 resize-y"
+            class="w-full h-auto field-sizing-content min-h-16 max-h-60 overflow-y-auto leading-relaxed bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-3.5 text-xs outline-none transition-colors focus:ring-1 focus:ring-primary/30 resize-y"
           ></textarea>
         </div>
 
@@ -377,9 +385,10 @@
               [ngModel]="newNotaTexto()"
               (ngModelChange)="newNotaTexto.set($event)"
               name="taskNotaNueva"
+              aria-label="Nueva nota o solución"
               rows="2"
               placeholder="Documenta cómo lo solucionaste o detalles técnicos..."
-              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-lg p-2.5 text-xs outline-none transition-all focus:ring-1 focus:ring-primary/30 resize-y"
+              class="w-full h-auto field-sizing-content min-h-16 max-h-60 overflow-y-auto leading-relaxed bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-lg p-2.5 text-xs outline-none transition-colors focus:ring-1 focus:ring-primary/30 resize-y"
             ></textarea>
             <div class="flex justify-end">
               <button

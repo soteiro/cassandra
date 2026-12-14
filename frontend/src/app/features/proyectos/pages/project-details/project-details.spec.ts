@@ -1,5 +1,6 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 
 import { ProjectDetails } from './project-details';
@@ -7,6 +8,8 @@ import { ProjectService } from '../../data/project.service';
 import { ProjectResponse } from '../../data/project.model';
 import { DocumentoService } from '../../data/documento.service';
 import { DocumentoProyecto } from '../../data/documento.model';
+import { TAREAS_AUTOFETCH_MS, TaskService } from '../../../tareas/data/task.service';
+import { PronosticoService } from '../../data/pronostico.service';
 
 describe('ProjectDetails', () => {
   let component: ProjectDetails;
@@ -98,6 +101,78 @@ describe('ProjectDetails', () => {
       const crear = vi.spyOn(TestBed.inject(DocumentoService), 'createDocumento');
       component.saveEditProject({ estado: 'Completado' });
       expect(crear).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('autofetch de tareas cada 5 min', () => {
+    let tasksReload: ReturnType<typeof vi.fn>;
+    let tasksLoading: ReturnType<typeof signal<boolean>>;
+    let pronosticoReload: ReturnType<typeof vi.fn>;
+
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      tasksReload = vi.fn();
+      tasksLoading = signal(false);
+      pronosticoReload = vi.fn();
+
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [ProjectDetails],
+        providers: [
+          provideRouter([]),
+          {
+            provide: ActivatedRoute,
+            useValue: { paramMap: of(convertToParamMap({ id: '7' })) },
+          },
+          {
+            provide: TaskService,
+            useValue: {
+              getTasksByProyectoId: () => ({
+                value: signal([]),
+                hasValue: () => true,
+                isLoading: tasksLoading,
+                error: signal(undefined),
+                reload: tasksReload,
+              }),
+            },
+          },
+          {
+            provide: PronosticoService,
+            useValue: {
+              getPronosticoProyecto: () => ({
+                value: signal(undefined),
+                hasValue: () => false,
+                isLoading: signal(false),
+                error: signal(undefined),
+                reload: pronosticoReload,
+              }),
+              planificacionResource: { reload: vi.fn() },
+            },
+          },
+        ],
+      }).compileComponents();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('recarga las tareas y el pronóstico cada 5 minutos y se detiene al destruir', () => {
+      const detailsFixture = TestBed.createComponent(ProjectDetails);
+      detailsFixture.detectChanges();
+
+      vi.advanceTimersByTime(TAREAS_AUTOFETCH_MS);
+      expect(tasksReload).toHaveBeenCalledTimes(1);
+      expect(pronosticoReload).toHaveBeenCalledTimes(1);
+
+      tasksLoading.set(true);
+      vi.advanceTimersByTime(TAREAS_AUTOFETCH_MS);
+      expect(tasksReload).toHaveBeenCalledTimes(1);
+
+      tasksLoading.set(false);
+      detailsFixture.destroy();
+      vi.advanceTimersByTime(TAREAS_AUTOFETCH_MS);
+      expect(tasksReload).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -459,4 +459,29 @@ describe('TaskDetailModal', () => {
       expect(component.copiedNotaId()).toBeNull();
     });
   });
+
+  describe('autoajuste de textareas', () => {
+    it('aplica field-sizing-content, límites de altura y fallback con rows en todos los textareas', () => {
+      open(makeTask());
+
+      const textareas = [
+        { name: 'taskDescripcion', min: 'min-h-20', max: 'max-h-80', rows: '3' },
+        { name: 'taskComentario', min: 'min-h-16', max: 'max-h-60', rows: '2' },
+        { name: 'taskNotaNueva', min: 'min-h-16', max: 'max-h-60', rows: '2' },
+      ];
+
+      for (const expected of textareas) {
+        const textarea = el.querySelector<HTMLTextAreaElement>(`textarea[name="${expected.name}"]`);
+        expect(textarea, `textarea ${expected.name}`).not.toBeNull();
+        expect(textarea!.classList.contains('field-sizing-content')).toBe(true);
+        expect(textarea!.classList.contains('h-auto')).toBe(true);
+        expect(textarea!.classList.contains('w-full')).toBe(true);
+        expect(textarea!.classList.contains(expected.min)).toBe(true);
+        expect(textarea!.classList.contains(expected.max)).toBe(true);
+        expect(textarea!.classList.contains('overflow-y-auto')).toBe(true);
+        expect(textarea!.classList.contains('resize-y')).toBe(true);
+        expect(textarea!.getAttribute('rows')).toBe(expected.rows);
+      }
+    });
+  });
 });
