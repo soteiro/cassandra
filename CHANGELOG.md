@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.32.0](https://github.com/soteiro/cassandra/compare/v0.31.0...v0.32.0) (2026-12-14)
+
+
+### Features
+
+* **tareas:** agregar autofetch cada 5 min en vistas de tareas ([8482b61](https://github.com/soteiro/cassandra/commit/8482b61a8002244dfb6a96c9122c579dd4870ed4))
+* **tareas:** autoajustar altura de textareas en modal con field-sizing-content ([c4c6da9](https://github.com/soteiro/cassandra/commit/c4c6da9937547883dcf09377a0b3f3643c57fa6a))
+* **tareas:** autofetch cada 5 min y autoajuste de textareas en modal ([a70bf8c](https://github.com/soteiro/cassandra/commit/a70bf8cca7ff0e19525e25ef12fa144216ecf46f))
+
 ## [0.31.0](https://github.com/soteiro/cassandra/compare/v0.30.1...v0.31.0) (2026-12-06)
 
 
