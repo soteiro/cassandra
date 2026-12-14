@@ -6,6 +6,9 @@ import { Observable, tap } from 'rxjs';
 import { ServerConfigService } from '../../../core/server/server-config.service';
 import { LimiteEnCursoService } from './limite-en-curso.service';
 
+/** Intervalo de recarga automática de tareas (5 minutos). */
+export const TAREAS_AUTOFETCH_MS = 5 * 60 * 1000;
+
 @Injectable({
   providedIn: 'root',
 })

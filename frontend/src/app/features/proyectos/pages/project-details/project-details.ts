@@ -1,10 +1,10 @@
 import { LoadingDirective } from '../../../../shared/directives/loading.directive';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ProjectService } from '../../data/project.service';
-import { TaskService } from '../../../tareas/data/task.service';
+import { TAREAS_AUTOFETCH_MS, TaskService } from '../../../tareas/data/task.service';
 import { NotaService } from '../../../notas/data/nota.service';
 import { DocumentoService } from '../../data/documento.service';
 import { ActividadService } from '../../../actividad/data/actividad.service';
@@ -27,6 +27,7 @@ import {
   LucideHistory,
 } from '@lucide/angular';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
+import { registrarAutorefresco } from '../../../../shared/utils/auto-refresh.util';
 import { contenidoRetrospectiva, RespuestasRetrospectiva } from '../../utils/retrospectiva.util';
 
 interface Tab {
@@ -81,6 +82,17 @@ export class ProjectDetails {
   protected readonly isReloadingTasks = computed(
     () => !!(this.tasksResource?.isLoading() || this.pronosticoResource?.isLoading()),
   );
+  private readonly autofetchTareas = registrarAutorefresco(
+    () => this.refrescarTareas(),
+    TAREAS_AUTOFETCH_MS,
+    {
+      puedeRefrescar: () => !!this.id() && !!this.tasksResource && !this.tasksResource.isLoading(),
+    },
+  );
+  private readonly _reiniciarAutofetchPorProyecto = effect(() => {
+    this.id();
+    this.autofetchTareas.reiniciar();
+  });
   protected readonly actividadLimit = signal(30);
   protected readonly actividadResource = this.actividadService.getActividadProyecto(
     this.id,
@@ -300,9 +312,14 @@ export class ProjectDetails {
     });
   }
 
-  reloadTasks() {
+  private refrescarTareas() {
     this.tasksResource?.reload();
     this.pronosticoResource?.reload();
+  }
+
+  reloadTasks() {
+    this.refrescarTareas();
+    this.autofetchTareas.reiniciar();
   }
 
   reloadNotas() {

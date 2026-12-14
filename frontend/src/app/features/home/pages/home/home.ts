@@ -13,9 +13,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
-import { TaskService } from '../../../tareas/data/task.service';
+import { TAREAS_AUTOFETCH_MS, TaskService } from '../../../tareas/data/task.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
+import { registrarAutorefresco } from '../../../../shared/utils/auto-refresh.util';
 import { Task } from '../../../tareas/data/task.model';
 import { ProjectService } from '../../../proyectos/data/project.service';
 import { TaskDetailModal } from '../../../tareas/components/task-detail-modal/task-detail-modal';
@@ -90,6 +91,14 @@ export class Home {
   // Task resource
   protected readonly tasksResource = this.taskService.getAllTasks(this.selectedEstado);
 
+  private readonly autofetchTareas = registrarAutorefresco(
+    () => this.tasksResource?.reload(),
+    TAREAS_AUTOFETCH_MS,
+    {
+      puedeRefrescar: () => !!this.tasksResource && !this.tasksResource.isLoading(),
+    },
+  );
+
   private readonly semana = viewChild(SemanaWidget);
   protected readonly isRefreshing = computed(
     () =>
@@ -102,6 +111,7 @@ export class Home {
   recargarTareas() {
     this.tasksResource?.reload();
     this.semana()?.recargar();
+    this.autofetchTareas.reiniciar();
   }
 
   reload() {
@@ -111,6 +121,7 @@ export class Home {
 
   setEstado(estado: string) {
     this.selectedEstado.set(estado);
+    this.autofetchTareas.reiniciar();
   }
 
   protected abrirTarea(tareaId: number) {
