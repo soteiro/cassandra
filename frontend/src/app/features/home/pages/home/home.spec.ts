@@ -6,7 +6,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, Subject, throwError } from 'rxjs';
 
 import { Home } from './home';
-import { TaskService } from '../../../tareas/data/task.service';
+import { TAREAS_AUTOFETCH_MS, TaskService } from '../../../tareas/data/task.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { Task } from '../../../tareas/data/task.model';
 import { ProjectResponse } from '../../../proyectos/data/project.model';
@@ -310,5 +310,51 @@ describe('Home', () => {
   it('priority class helpers return strings', () => {
     expect(typeof component.getPriorityBorderClass('alta')).toBe('string');
     expect(typeof component.getPriorityBadgeClass(undefined)).toBe('string');
+  });
+
+  describe('autofetch cada 5 min', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('recarga las tareas automáticamente cada 5 minutos cuando no están cargando', () => {
+      const pollingFixture = TestBed.createComponent(Home);
+      resource.reload.mockClear();
+
+      vi.advanceTimersByTime(TAREAS_AUTOFETCH_MS);
+      expect(resource.reload).toHaveBeenCalledTimes(1);
+
+      resource.isLoading.set(true);
+      vi.advanceTimersByTime(TAREAS_AUTOFETCH_MS);
+      expect(resource.reload).toHaveBeenCalledTimes(1);
+
+      resource.isLoading.set(false);
+      vi.advanceTimersByTime(TAREAS_AUTOFETCH_MS);
+      expect(resource.reload).toHaveBeenCalledTimes(2);
+
+      pollingFixture.destroy();
+      vi.advanceTimersByTime(TAREAS_AUTOFETCH_MS);
+      expect(resource.reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('reinicia la cuenta regresiva al recargar manualmente o cambiar de estado', () => {
+      const pollingFixture = TestBed.createComponent(Home);
+      const pollingHome = pollingFixture.componentInstance;
+      resource.reload.mockClear();
+
+      vi.advanceTimersByTime(TAREAS_AUTOFETCH_MS - 60_000);
+      pollingHome.setEstado('Abierto');
+      vi.advanceTimersByTime(60_000);
+      expect(resource.reload).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(TAREAS_AUTOFETCH_MS - 60_000);
+      expect(resource.reload).toHaveBeenCalledTimes(1);
+
+      pollingFixture.destroy();
+    });
   });
 });
