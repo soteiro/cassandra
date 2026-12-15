@@ -22,6 +22,7 @@ import (
 
 	"cassandra/config"
 	"cassandra/internal/admin"
+	"cassandra/internal/crmcrypto"
 	"cassandra/internal/testdb"
 	"cassandra/repository"
 	"cassandra/server"
@@ -33,11 +34,25 @@ import (
 // JWTSecret es el secreto de los tokens de test.
 const JWTSecret = "apitest-jwt-secret-de-al-menos-32-caracteres"
 
+// CRMKeysSpec es un anillo de llaves determinista exclusivo para tests de integración.
+const CRMKeysSpec = "test-k1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+
+// DefaultCRMCipher devuelve el cifrador de test por defecto.
+func DefaultCRMCipher(t *testing.T) *crmcrypto.Cipher {
+	t.Helper()
+	c, err := crmcrypto.ParseKeyRing(CRMKeysSpec, "test-k1")
+	if err != nil {
+		t.Fatalf("apitest: cifrador CRM inválido: %v", err)
+	}
+	return c
+}
+
 // API es un servidor de test con la base vacía.
 type API struct {
-	DB     *pgxpool.Pool
-	Server *httptest.Server
-	t      *testing.T
+	DB        *pgxpool.Pool
+	Server    *httptest.Server
+	CRMCipher *crmcrypto.Cipher
+	t         *testing.T
 }
 
 // User es un usuario creado en la base de test, con su token de acceso.
@@ -68,10 +83,13 @@ func NewWithOptions(t *testing.T, name string, options server.Options) *API {
 	cfg.JwtSecret = defaults.JwtSecret
 	cfg.RateLimitPerMin = defaults.RateLimitPerMin
 	cfg.AllowedOrigins = defaults.AllowedOrigins
+	if cfg.CRMCipher == nil {
+		cfg.CRMCipher = DefaultCRMCipher(t)
+	}
 	options.Config, options.DB, options.Version = cfg, db, "vtest"
 	srv := httptest.NewServer(server.NewRouter(options))
 	t.Cleanup(srv.Close)
-	return &API{DB: db, Server: srv, t: t}
+	return &API{DB: db, Server: srv, CRMCipher: cfg.CRMCipher, t: t}
 }
 
 // User crea un usuario (con su persona "yo", igual que el CLI) y devuelve su token.
