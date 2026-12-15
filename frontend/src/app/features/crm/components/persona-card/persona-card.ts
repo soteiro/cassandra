@@ -13,6 +13,6 @@ export class PersonaCard {
   persona = input.required<PersonaResponse>();
 
   get avatarUrl(): string {
-    return `https://robohash.org/${this.persona().id}?size=140x140`;
+    return `https://robohash.org/${this.persona().id}`;
   }
 }

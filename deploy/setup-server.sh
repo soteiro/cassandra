@@ -84,6 +84,10 @@ if (( ${#jwt} < 32 )); then
   warn "JWT_SECRET de producción tiene ${#jwt} caracteres; las versiones nuevas exigen 32 o más."
   warn "Reemplázalo en $prod_env (se cierran las sesiones abiertas) antes del próximo deploy."
 fi
+if ! grep -q '^CRM_ENCRYPTION_KEYS=' "$prod_env"; then
+  warn "Falta CRM_ENCRYPTION_KEYS en $prod_env (obligatorio para cifrado del CRM)."
+  warn "Genera una con: echo \"CRM_ENCRYPTION_KEYS=k1:\$(openssl rand -base64 32)\" y guárdala también en tu custodia externa."
+fi
 
 if [[ ! -e /opt/cassandra-prod/current ]]; then
   [[ -x $LEGACY_DIR/cassandra-app ]] || die "no encuentro el binario actual $LEGACY_DIR/cassandra-app"
@@ -136,6 +140,7 @@ if [[ ! -e $qa_env ]]; then
   {
     echo "DATABASE_URL_LOCAL=postgres://cassandra_qa:$qa_db_password@localhost:5432/cassandra_qa?sslmode=disable"
     echo "JWT_SECRET=$(random_secret)"
+    echo "CRM_ENCRYPTION_KEYS=qa-k1:$(openssl rand -base64 32)"
     echo "PORT=8081"
     echo "DEMO_EMAIL=qa@cassandra.local"
     echo "DEMO_PASSWORD=$(random_secret | cut -c1-20)"

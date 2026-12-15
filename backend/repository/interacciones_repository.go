@@ -5,21 +5,44 @@ import (
 	"fmt"
 	"log"
 
+	"cassandra/internal/crmcrypto"
 	"cassandra/models"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type InteraccionesRepository struct {
-	db *pgxpool.Pool
+	db     *pgxpool.Pool
+	cipher *crmcrypto.Cipher
 }
 
-func NewInteraccionesRepository(db *pgxpool.Pool) *InteraccionesRepository {
-	return &InteraccionesRepository{db: db}
+func NewInteraccionesRepository(db *pgxpool.Pool, cipher *crmcrypto.Cipher) *InteraccionesRepository {
+	return &InteraccionesRepository{db: db, cipher: cipher}
 }
 
-// Create inserta una nueva interacción
+func (r *InteraccionesRepository) decryptInteraccion(item *models.InteraccionResponse) error {
+	if r.cipher == nil {
+		return crmcrypto.ErrCipherNotConfigured
+	}
+	plain, err := r.cipher.Decrypt(crmcrypto.FieldContext("interacciones", "interaccion", item.UserID), item.Interaccion)
+	if err != nil {
+		return fmt.Errorf("descifrando interaccion: %w", err)
+	}
+	item.Interaccion = plain
+	return nil
+}
+
+// Create inserta una nueva interacción con su texto cifrado.
 func (r *InteraccionesRepository) Create(ctx context.Context, req *models.InteraccionRequest) (*models.InteraccionResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
+	encTexto, err := r.cipher.Encrypt(crmcrypto.FieldContext("interacciones", "interaccion", req.UserID), req.Interaccion)
+	if err != nil {
+		log.Printf("[REPO:Interacciones.Create] Error de cifrado: %v | user_id=%d persona_id=%d", err, req.UserID, req.PersonaID)
+		return nil, err
+	}
+
 	var interaccion models.InteraccionResponse
 	query := `
 	INSERT INTO interacciones (user_id, persona_id, interaccion)
@@ -27,12 +50,12 @@ func (r *InteraccionesRepository) Create(ctx context.Context, req *models.Intera
 	RETURNING id, user_id, persona_id, interaccion, fecha_creacion, fecha_actualizacion, eliminado
 	`
 
-	err := r.db.QueryRow(
+	err = r.db.QueryRow(
 		ctx,
 		query,
 		req.UserID,
 		req.PersonaID,
-		req.Interaccion,
+		encTexto,
 	).Scan(
 		&interaccion.ID,
 		&interaccion.UserID,
@@ -48,11 +71,19 @@ func (r *InteraccionesRepository) Create(ctx context.Context, req *models.Intera
 		return nil, fmt.Errorf("error al crear la interacción: %w", err)
 	}
 
+	if err := r.decryptInteraccion(&interaccion); err != nil {
+		log.Printf("[REPO:Interacciones.Create] Error de descifrado: %v | id=%d user_id=%d", err, interaccion.ID, req.UserID)
+		return nil, err
+	}
+
 	return &interaccion, nil
 }
 
-// GetAll obtiene todas las interacciones activas de un usuario
+// GetAll obtiene todas las interacciones activas de un usuario.
 func (r *InteraccionesRepository) GetAll(ctx context.Context, userID int) ([]*models.InteraccionResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
 	query := `
 	SELECT 
 		id,
@@ -92,6 +123,10 @@ func (r *InteraccionesRepository) GetAll(ctx context.Context, userID int) ([]*mo
 			log.Printf("[REPO:Interacciones.GetAll] Error al escanear fila: %v | user_id=%d", err, userID)
 			return nil, fmt.Errorf("error al escanear la interacción: %w", err)
 		}
+		if err := r.decryptInteraccion(&interaccion); err != nil {
+			log.Printf("[REPO:Interacciones.GetAll] Error de descifrado: %v | id=%d user_id=%d", err, interaccion.ID, userID)
+			return nil, err
+		}
 		interacciones = append(interacciones, &interaccion)
 	}
 	if err = rows.Err(); err != nil {
@@ -102,8 +137,11 @@ func (r *InteraccionesRepository) GetAll(ctx context.Context, userID int) ([]*mo
 	return interacciones, nil
 }
 
-// GetByID obtiene una interacción por ID
+// GetByID obtiene una interacción por ID.
 func (r *InteraccionesRepository) GetByID(ctx context.Context, id int, userID int) (*models.InteraccionResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
 	var interaccion models.InteraccionResponse
 	query := `
 	SELECT 
@@ -135,11 +173,19 @@ func (r *InteraccionesRepository) GetByID(ctx context.Context, id int, userID in
 		return nil, err
 	}
 
+	if err := r.decryptInteraccion(&interaccion); err != nil {
+		log.Printf("[REPO:Interacciones.GetByID] Error de descifrado: %v | id=%d user_id=%d", err, id, userID)
+		return nil, err
+	}
+
 	return &interaccion, nil
 }
 
-// GetByPersonaID obtiene todas las interacciones activas asociadas a una persona
+// GetByPersonaID obtiene todas las interacciones activas asociadas a una persona.
 func (r *InteraccionesRepository) GetByPersonaID(ctx context.Context, personaID int, userID int) ([]*models.InteraccionResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
 	query := `
 	SELECT 
 		id,
@@ -180,6 +226,10 @@ func (r *InteraccionesRepository) GetByPersonaID(ctx context.Context, personaID 
 			log.Printf("[REPO:Interacciones.GetByPersonaID] Error al escanear fila: %v | persona_id=%d user_id=%d", err, personaID, userID)
 			return nil, fmt.Errorf("error al escanear interacción: %w", err)
 		}
+		if err := r.decryptInteraccion(&interaccion); err != nil {
+			log.Printf("[REPO:Interacciones.GetByPersonaID] Error de descifrado: %v | id=%d persona_id=%d user_id=%d", err, interaccion.ID, personaID, userID)
+			return nil, err
+		}
 		interacciones = append(interacciones, &interaccion)
 	}
 	if err = rows.Err(); err != nil {
@@ -190,8 +240,22 @@ func (r *InteraccionesRepository) GetByPersonaID(ctx context.Context, personaID 
 	return interacciones, nil
 }
 
-// Update actualiza el contenido o estado de una interacción
+// Update actualiza el contenido o estado de una interacción.
 func (r *InteraccionesRepository) Update(ctx context.Context, id int, userID int, req *models.InteraccionUpdateRequest) (*models.InteraccionResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
+
+	var encTexto *string
+	if req.Interaccion != nil {
+		v, err := r.cipher.Encrypt(crmcrypto.FieldContext("interacciones", "interaccion", userID), *req.Interaccion)
+		if err != nil {
+			log.Printf("[REPO:Interacciones.Update] Error de cifrado: %v | id=%d user_id=%d", err, id, userID)
+			return nil, err
+		}
+		encTexto = &v
+	}
+
 	var interaccion models.InteraccionResponse
 
 	query := `
@@ -206,7 +270,7 @@ func (r *InteraccionesRepository) Update(ctx context.Context, id int, userID int
 	RETURNING id, user_id, persona_id, interaccion, fecha_creacion, fecha_actualizacion, eliminado
 	`
 
-	err := r.db.QueryRow(ctx, query, req.Interaccion, req.Eliminado, id, userID).Scan(
+	err := r.db.QueryRow(ctx, query, encTexto, req.Eliminado, id, userID).Scan(
 		&interaccion.ID,
 		&interaccion.UserID,
 		&interaccion.PersonaID,
@@ -221,10 +285,15 @@ func (r *InteraccionesRepository) Update(ctx context.Context, id int, userID int
 		return nil, err
 	}
 
+	if err := r.decryptInteraccion(&interaccion); err != nil {
+		log.Printf("[REPO:Interacciones.Update] Error de descifrado: %v | id=%d user_id=%d", err, id, userID)
+		return nil, err
+	}
+
 	return &interaccion, nil
 }
 
-// Delete realiza un soft-delete de una interacción
+// Delete realiza un soft-delete de una interacción.
 func (r *InteraccionesRepository) Delete(ctx context.Context, id int, userID int) error {
 	query := `
 	UPDATE interacciones

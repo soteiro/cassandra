@@ -44,9 +44,10 @@ Requisitos: `psql`, `pg_dump`, `curl`, `openssl` y que PostgreSQL acepte contras
 Revisa después:
 
 - `/etc/cassandra/prod.env`: copia de `/opt/cassandra/.env` más `PORT=8080`. Su `JWT_SECRET`
-  debe tener **32 caracteres o más** (el script avisa si no).
-- `/etc/cassandra/qa.env`: generado con secretos aleatorios; el usuario demo es
-  `DEMO_EMAIL` / `DEMO_PASSWORD` (cámbialos si quieres).
+  debe tener **32 caracteres o más** y debe incluir `CRM_ENCRYPTION_KEYS` (llave exclusiva
+  del CRM respaldada también fuera del servidor; ver [`docs/CRM_ENCRYPTION.md`](../docs/CRM_ENCRYPTION.md)).
+- `/etc/cassandra/qa.env`: generado con secretos aleatorios (`JWT_SECRET`, `CRM_ENCRYPTION_KEYS`);
+  el usuario demo es `DEMO_EMAIL` / `DEMO_PASSWORD` (cámbialos si quieres).
 - Que la clave no da shell: `ssh -i cassandra-deploy cassandra-deploy@servidor` debe
   responder `uso: <qa|prod> <sha256> <versión>` y cerrar.
 
@@ -82,4 +83,8 @@ Después borra la clave privada de tu máquina (o guárdala en tu gestor de cont
   base en la versión previa. Por eso las migraciones deben ser **aditivas**: no borrar
   ni renombrar tablas o columnas que use la versión anterior (eso va en una release
   posterior), y sin `COMMIT` ni `CONCURRENTLY` (un test lo comprueba).
+  **Excepción de datos cifrados del CRM:** una vez ejecutado `cassandra-app migrate-crm-encryption`,
+  un binario anterior no puede interpretar el contenido cifrado; cualquier rollback a una
+  versión anterior al cifrado requiere restaurar también el respaldo pre-migración
+  (ver [`docs/CRM_ENCRYPTION.md`](../docs/CRM_ENCRYPTION.md)).
 - Revocar el acceso de GitHub: borra la línea de `/home/cassandra-deploy/.ssh/authorized_keys`.

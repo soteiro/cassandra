@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"cassandra/internal/admin"
+	"cassandra/internal/crmcrypto"
 	"cassandra/models"
 	"cassandra/repository"
 
@@ -28,7 +29,10 @@ type Summary struct {
 }
 
 // Seed crea un usuario demo y datos de ejemplo de cada módulo. now fija el mes de las finanzas.
-func Seed(ctx context.Context, db *pgxpool.Pool, email, password string, now time.Time) (*Summary, error) {
+func Seed(ctx context.Context, db *pgxpool.Pool, crmCipher *crmcrypto.Cipher, email, password string, now time.Time) (*Summary, error) {
+	if crmCipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
 	var users int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&users); err != nil {
 		return nil, err
@@ -43,12 +47,12 @@ func Seed(ctx context.Context, db *pgxpool.Pool, email, password string, now tim
 		tareas:    repository.NewTareasRepository(db),
 		notas:     repository.NewNotasProyectoRepository(db),
 		docs:      repository.NewDocumentosProyectoRepository(db),
-		personas:  repository.NewPersonaRepository(db),
-		inter:     repository.NewInteraccionesRepository(db),
+		personas:  repository.NewPersonaRepository(db, crmCipher),
+		inter:     repository.NewInteraccionesRepository(db, crmCipher),
 		finanzas:  repository.NewFinanzasRepository(db),
 	}
 
-	user, err := admin.CreateUser(ctx, repository.NewUserRepository(db), admin.NewUser{
+	user, err := admin.CreateUser(ctx, repository.NewUserRepository(db, crmCipher), admin.NewUser{
 		Nombre: "Usuaria Demo", Alias: "demo", Email: email, Password: password,
 	})
 	if err != nil {

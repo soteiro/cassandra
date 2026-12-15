@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"cassandra/internal/crmcrypto"
 	"cassandra/internal/testdb"
 	"cassandra/repository"
 
@@ -13,7 +14,11 @@ import (
 
 func setup(t *testing.T) *repository.UserRepository {
 	t.Helper()
-	return repository.NewUserRepository(testdb.New(t, "admin"))
+	cipher, err := crmcrypto.ParseKeyRing("admin-k1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=", "admin-k1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repository.NewUserRepository(testdb.New(t, "admin"), cipher)
 }
 
 func storedHash(t *testing.T, repo *repository.UserRepository, email string) string {

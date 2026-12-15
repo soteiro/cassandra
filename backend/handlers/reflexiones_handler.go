@@ -44,8 +44,8 @@ func (h *ReflexionesHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var req models.CreateReflexionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		log.Printf("[HANDLER:Reflexiones.Create] JSON inválido: %v | user_id=%d", err, userID)
-		http.Error(w, "JSON inválido: "+err.Error(), http.StatusBadRequest)
+		log.Printf("[HANDLER:Reflexiones.Create] JSON inválido | user_id=%d", userID)
+		http.Error(w, "JSON inválido", http.StatusBadRequest)
 		return
 	}
 
@@ -61,7 +61,7 @@ func (h *ReflexionesHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if req.Tipo == "" {
 		req.Tipo = "reflexion"
 	} else if !esTipoValido(req.Tipo) {
-		log.Printf("[HANDLER:Reflexiones.Create] Validación fallida: tipo inválido %q | user_id=%d", req.Tipo, userID)
+		log.Printf("[HANDLER:Reflexiones.Create] Validación fallida: tipo inválido | user_id=%d", userID)
 		http.Error(w, "Tipo inválido. Debe ser 'reflexion', 'evento' o 'memoria'", http.StatusBadRequest)
 		return
 	}
@@ -159,7 +159,7 @@ func (h *ReflexionesHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	var req models.UpdateReflexionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		log.Printf("[HANDLER:Reflexiones.Update] JSON inválido: %v | id=%d user_id=%d", err, id, userID)
+		log.Printf("[HANDLER:Reflexiones.Update] JSON inválido | id=%d user_id=%d", id, userID)
 		http.Error(w, "JSON inválido", http.StatusBadRequest)
 		return
 	}
@@ -177,7 +177,7 @@ func (h *ReflexionesHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if req.Tipo != nil {
 		tipoNorm := strings.ToLower(strings.TrimSpace(*req.Tipo))
 		if !esTipoValido(tipoNorm) {
-			log.Printf("[HANDLER:Reflexiones.Update] Validación fallida: tipo inválido %q | id=%d user_id=%d", tipoNorm, id, userID)
+			log.Printf("[HANDLER:Reflexiones.Update] Validación fallida: tipo inválido | id=%d user_id=%d", id, userID)
 			http.Error(w, "Tipo inválido. Debe ser 'reflexion', 'evento' o 'memoria'", http.StatusBadRequest)
 			return
 		}

@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"cassandra/internal/crmcrypto"
 	"cassandra/models"
 	"context"
 	"fmt"
@@ -11,16 +12,20 @@ import (
 
 // UserRepository se encarga de hablar con la base de datos para la tabla 'users'
 type UserRepository struct {
-	db *pgxpool.Pool
+	db     *pgxpool.Pool
+	cipher *crmcrypto.Cipher
 }
 
 // NewUserRepository es el constructor del repositorio
-func NewUserRepository(db *pgxpool.Pool) *UserRepository {
-	return &UserRepository{db: db}
+func NewUserRepository(db *pgxpool.Pool, cipher *crmcrypto.Cipher) *UserRepository {
+	return &UserRepository{db: db, cipher: cipher}
 }
 
 // Create inserta un nuevo usuario en la base de datos y crea automáticamente su perfil en persona con es_yo = true
 func (r *UserRepository) Create(ctx context.Context, req *models.UserRequest) (*models.UserResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		log.Printf("[REPO:User.Create] Error al iniciar transacción: %v", err)
@@ -56,11 +61,32 @@ func (r *UserRepository) Create(ctx context.Context, req *models.UserRequest) (*
 		return nil, err
 	}
 
+	encNombre, err := r.cipher.Encrypt(crmcrypto.FieldContext("persona", "nombre", user.ID), user.Nombre)
+	if err != nil {
+		log.Printf("[REPO:User.Create] Error al cifrar nombre de perfil personal: %v | user_id=%d", err, user.ID)
+		return nil, fmt.Errorf("error al cifrar perfil personal para el usuario: %w", err)
+	}
+	encAlias, err := r.cipher.EncryptOptional(crmcrypto.FieldContext("persona", "alias", user.ID), user.Alias)
+	if err != nil {
+		log.Printf("[REPO:User.Create] Error al cifrar alias de perfil personal: %v | user_id=%d", err, user.ID)
+		return nil, fmt.Errorf("error al cifrar perfil personal para el usuario: %w", err)
+	}
+	encEntorno, err := r.cipher.EncryptOptional(crmcrypto.FieldContext("persona", "entorno", user.ID), "Personal")
+	if err != nil {
+		log.Printf("[REPO:User.Create] Error al cifrar entorno de perfil personal: %v | user_id=%d", err, user.ID)
+		return nil, fmt.Errorf("error al cifrar perfil personal para el usuario: %w", err)
+	}
+	encInfo, err := r.cipher.EncryptOptional(crmcrypto.FieldContext("persona", "informacion", user.ID), "Mi espacio de reflexiones y notas personales")
+	if err != nil {
+		log.Printf("[REPO:User.Create] Error al cifrar informacion de perfil personal: %v | user_id=%d", err, user.ID)
+		return nil, fmt.Errorf("error al cifrar perfil personal para el usuario: %w", err)
+	}
+
 	queryPersona := `
 		INSERT INTO persona (user_id, nombre, alias, entorno, informacion, es_yo)
-		VALUES ($1, $2, $3, 'Personal', 'Mi espacio de reflexiones y notas personales', true)
+		VALUES ($1, $2, $3, $4, $5, true)
 	`
-	_, err = tx.Exec(ctx, queryPersona, user.ID, user.Nombre, user.Alias)
+	_, err = tx.Exec(ctx, queryPersona, user.ID, encNombre, encAlias, encEntorno, encInfo)
 	if err != nil {
 		log.Printf("[REPO:User.Create] Error en SQL INSERT persona para usuario: %v | user_id=%d", err, user.ID)
 		return nil, fmt.Errorf("error al crear perfil personal para el usuario: %w", err)

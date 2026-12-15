@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"log"
@@ -9,6 +10,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"cassandra/internal/crmcrypto"
 
 	"github.com/joho/godotenv"
 )
@@ -24,6 +27,8 @@ type Config struct {
 	// Proxies de los que se acepta X-Real-IP (TRUSTED_PROXIES; por defecto localhost).
 	TrustedProxies []netip.Prefix
 	TickTick       *TickTick
+	// CRMCipher cifra y descifra los campos protegidos del CRM (persona, interacciones, reflexiones).
+	CRMCipher *crmcrypto.Cipher
 }
 
 type TickTick struct {
@@ -63,6 +68,10 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	crmCipher, err := loadCRMCipher(jwtSecret, ticktick)
+	if err != nil {
+		return nil, err
+	}
 
 	return &Config{
 		DatabaseUrl:     getEnv("DATABASE_URL_LOCAL", "postgres://localhost:5432/db"),
@@ -72,7 +81,37 @@ func Load() (*Config, error) {
 		AllowedOrigins:  allowedOrigins(os.Getenv("ALLOWED_ORIGINS")),
 		TrustedProxies:  trustedProxies,
 		TickTick:        ticktick,
+		CRMCipher:       crmCipher,
 	}, nil
+}
+
+func loadCRMCipher(jwtSecret string, ticktick *TickTick) (*crmcrypto.Cipher, error) {
+	keysSpec := os.Getenv("CRM_ENCRYPTION_KEYS")
+	activeKeyID := os.Getenv("CRM_ENCRYPTION_ACTIVE_KEY_ID")
+	cipher, err := crmcrypto.ParseKeyRing(keysSpec, activeKeyID)
+	if err != nil {
+		return nil, err
+	}
+	// Verificar que ninguna llave CRM reutilice JWT_SECRET ni INTEGRATIONS_ENCRYPTION_KEY.
+	for _, entry := range strings.Split(keysSpec, ",") {
+		_, encoded, ok := strings.Cut(strings.TrimSpace(entry), ":")
+		if !ok {
+			continue
+		}
+		encoded = strings.TrimSpace(encoded)
+		if encoded == jwtSecret {
+			return nil, fmt.Errorf("CRM_ENCRYPTION_KEYS debe usar una llave independiente de JWT_SECRET")
+		}
+		if raw, err := base64.StdEncoding.DecodeString(encoded); err == nil {
+			if bytes.Equal(raw, []byte(jwtSecret)) {
+				return nil, fmt.Errorf("CRM_ENCRYPTION_KEYS debe usar una llave independiente de JWT_SECRET")
+			}
+			if ticktick != nil && bytes.Equal(raw, ticktick.EncryptionKey) {
+				return nil, fmt.Errorf("CRM_ENCRYPTION_KEYS debe usar una llave independiente de INTEGRATIONS_ENCRYPTION_KEY")
+			}
+		}
+	}
+	return cipher, nil
 }
 
 func loadTickTick() (*TickTick, error) {

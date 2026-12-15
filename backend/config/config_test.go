@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/base64"
 	"slices"
 	"strings"
 	"testing"
@@ -65,7 +67,13 @@ func TestValidateJWTSecret(t *testing.T) {
 	}
 }
 
+func testCRMKey(seed byte) string {
+	return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{seed}, 32))
+}
+
 func TestLoadRequiresJWTSecret(t *testing.T) {
+	t.Setenv("CRM_ENCRYPTION_KEYS", "k1:"+testCRMKey(0x10))
+	t.Setenv("CRM_ENCRYPTION_ACTIVE_KEY_ID", "k1")
 	t.Setenv("JWT_SECRET", "")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "JWT_SECRET") {
 		t.Errorf("Load sin JWT_SECRET: err = %v, se esperaba un error que lo mencione", err)
@@ -79,6 +87,73 @@ func TestLoadRequiresJWTSecret(t *testing.T) {
 	if cfg.JwtSecret != strings.Repeat("s", 48) {
 		t.Error("Load no usó el JWT_SECRET del entorno")
 	}
+	if cfg.CRMCipher == nil || cfg.CRMCipher.ActiveKeyID() != "k1" {
+		t.Errorf("Load no cargó CRMCipher correctamente: %v", cfg.CRMCipher)
+	}
+}
+
+func TestLoadCRMKeysConfiguration(t *testing.T) {
+	t.Setenv("JWT_SECRET", strings.Repeat("s", 48))
+	t.Setenv("TICKTICK_CLIENT_ID", "")
+	t.Setenv("TICKTICK_CLIENT_SECRET", "")
+	t.Setenv("TICKTICK_REDIRECT_URI", "")
+	t.Setenv("INTEGRATIONS_ENCRYPTION_KEY", "")
+
+	t.Run("sin CRM_ENCRYPTION_KEYS falla", func(t *testing.T) {
+		t.Setenv("CRM_ENCRYPTION_KEYS", "")
+		t.Setenv("CRM_ENCRYPTION_ACTIVE_KEY_ID", "")
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "CRM_ENCRYPTION_KEYS") {
+			t.Errorf("err = %v, se esperaba mención a CRM_ENCRYPTION_KEYS", err)
+		}
+	})
+
+	t.Run("llave inválida no filtra el secreto", func(t *testing.T) {
+		secreto := "SECRETO_QUE_NO_DEBE_SALIR_EN_ERROR"
+		t.Setenv("CRM_ENCRYPTION_KEYS", "k1:"+secreto)
+		t.Setenv("CRM_ENCRYPTION_ACTIVE_KEY_ID", "")
+		_, err := Load()
+		if err == nil {
+			t.Fatal("se esperaba error")
+		}
+		if strings.Contains(err.Error(), secreto) {
+			t.Errorf("el error filtró la llave: %v", err)
+		}
+	})
+
+	t.Run("múltiples llaves con activa explícita", func(t *testing.T) {
+		t.Setenv("CRM_ENCRYPTION_KEYS", "k1:"+testCRMKey(0x01)+",k2:"+testCRMKey(0x02))
+		t.Setenv("CRM_ENCRYPTION_ACTIVE_KEY_ID", "k2")
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if cfg.CRMCipher.ActiveKeyID() != "k2" || !cfg.CRMCipher.HasKey("k1") {
+			t.Errorf("anillo inesperado: active=%q keys=%v", cfg.CRMCipher.ActiveKeyID(), cfg.CRMCipher.KeyIDs())
+		}
+	})
+
+	t.Run("rechaza reutilizar JWT_SECRET", func(t *testing.T) {
+		k := testCRMKey(0x33)
+		t.Setenv("JWT_SECRET", k)
+		t.Setenv("CRM_ENCRYPTION_KEYS", "k1:"+k)
+		t.Setenv("CRM_ENCRYPTION_ACTIVE_KEY_ID", "k1")
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "JWT_SECRET") {
+			t.Errorf("se esperaba rechazo por reutilizar JWT_SECRET: %v", err)
+		}
+	})
+
+	t.Run("rechaza reutilizar INTEGRATIONS_ENCRYPTION_KEY", func(t *testing.T) {
+		k := testCRMKey(0x44)
+		t.Setenv("TICKTICK_CLIENT_ID", "cid")
+		t.Setenv("TICKTICK_CLIENT_SECRET", "csec")
+		t.Setenv("TICKTICK_REDIRECT_URI", "https://cassandra.test/api/connections/ticktick/callback")
+		t.Setenv("INTEGRATIONS_ENCRYPTION_KEY", k)
+		t.Setenv("CRM_ENCRYPTION_KEYS", "k1:"+k)
+		t.Setenv("CRM_ENCRYPTION_ACTIVE_KEY_ID", "k1")
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "INTEGRATIONS_ENCRYPTION_KEY") {
+			t.Errorf("se esperaba rechazo por reutilizar INTEGRATIONS_ENCRYPTION_KEY: %v", err)
+		}
+	})
 }
 
 func TestParseTrustedProxies(t *testing.T) {

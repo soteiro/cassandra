@@ -53,11 +53,12 @@ sudo install -m 0640 -g cassandra /dev/null /etc/cassandra/cassandra.env
 sudoedit /etc/cassandra/cassandra.env
 ```
 
-Con este contenido (genera el secreto con `openssl rand -base64 48` y pégalo):
+Con este contenido (genera los secretos con `openssl rand -base64 48` y `openssl rand -base64 32` y pégalos):
 
 ```ini
 DATABASE_URL_LOCAL=postgres://cassandra:cambia-esta-contraseña@localhost:5432/cassandra?sslmode=disable
-JWT_SECRET=pega-aquí-el-resultado-de-openssl-rand
+JWT_SECRET=pega-aquí-el-resultado-de-openssl-rand-48
+CRM_ENCRYPTION_KEYS=k1:pega-aquí-el-resultado-de-openssl-rand-32
 PORT=8080
 ```
 
@@ -65,6 +66,8 @@ PORT=8080
 |---|---|---|
 | `DATABASE_URL_LOCAL` | Sí | URL de conexión a PostgreSQL. |
 | `JWT_SECRET` | **Sí** | Firma las sesiones. Mínimo 32 caracteres, aleatorio y privado (`openssl rand -base64 48`). Sin él, o si es corto, el servidor no arranca. |
+| `CRM_ENCRYPTION_KEYS` | **Sí** | Llave(s) AES-256 para cifrar el CRM (`<key_id>:<base64-32B>`, separadas por comas). Independiente de `JWT_SECRET` y custodiada fuera de la BD; ver [cifrado del CRM](CRM_ENCRYPTION.md). |
+| `CRM_ENCRYPTION_ACTIVE_KEY_ID` | Si hay >1 llave | Identificador de la llave activa para escrituras nuevas al rotar llaves del CRM. |
 | `TICKTICK_CLIENT_ID`, `TICKTICK_CLIENT_SECRET`, `TICKTICK_REDIRECT_URI`, `INTEGRATIONS_ENCRYPTION_KEY` | No | Habilitan la conexión TickTick por usuario. Las cuatro son necesarias al activarla; consulta [configuración de TickTick](TICKTICK.md). |
 | `PORT` | No (8080) | Puerto HTTP local; el proxy inverso apunta aquí. |
 | `RATE_LIMIT_PER_MIN` | No (100) | Peticiones por minuto y por IP. |
@@ -209,6 +212,7 @@ anterior; por eso conviene el respaldo. Los cambios de cada versión están en e
 ## Seguridad, en resumen
 
 - `JWT_SECRET` largo, aleatorio y privado.
+- `CRM_ENCRYPTION_KEYS` independiente por entorno y respaldado fuera del servidor ([`docs/CRM_ENCRYPTION.md`](CRM_ENCRYPTION.md)).
 - PostgreSQL no expuesto a internet.
 - Solo HTTPS hacia afuera; el binario escucha en local detrás del proxy.
 - Las cuentas solo se crean desde la terminal del servidor.

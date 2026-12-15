@@ -117,8 +117,7 @@ func casos() []caso {
 		},
 		{
 			entidad: "persona", ruta: "/api/personas/%d",
-			crear:      crearCon("/api/personas", map[string]any{"nombre": "Ada", "entorno": "Trabajo"}),
-			categorico: map[string]any{"entorno": "Familia"}, campo: "entorno",
+			crear:   crearCon("/api/personas", map[string]any{"nombre": "Ada", "alias": "adita", "entorno": "Trabajo"}),
 			privado: map[string]any{"informacion": secreto}, campoPriv: "informacion",
 		},
 		{
