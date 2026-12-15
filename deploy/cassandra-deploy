@@ -45,13 +45,14 @@ reported=$("$incoming/cassandra-app" version) || die "el binario no se ejecuta"
 [[ $reported == "$version" ]] || die "el binario dice ser $reported, se esperaba $version"
 log "binario $version verificado"
 
-# Configuración del entorno (DATABASE_URL_LOCAL, PORT, DEMO_EMAIL, DEMO_PASSWORD...).
+# Configuración del entorno (DATABASE_URL_LOCAL, PORT, CRM_ENCRYPTION_KEYS, DEMO_EMAIL...).
 set -a
 # shellcheck disable=SC1090
 . "$env_file"
 set +a
 port=${PORT:-8080}
 db_name=$(basename "${DATABASE_URL_LOCAL%%\?*}")
+[[ -n ${CRM_ENCRYPTION_KEYS:-} ]] || die "falta CRM_ENCRYPTION_KEYS en $env_file (ver docs/CRM_ENCRYPTION.md)"
 
 # --- Antes de activar ---
 if [[ $env_name == prod ]]; then

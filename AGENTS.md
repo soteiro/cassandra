@@ -102,6 +102,7 @@ Este protocolo busca maximizar productividad y evitar que la memoria o las tarea
 | [`CONTEXT.md`](CONTEXT.md) | Glosario de dominio | Al introducir conceptos clave del negocio |
 | [`frontend/AGENTS.md`](frontend/AGENTS.md) | Estándares Angular, features y reglas de dependencias | Al agregar features o cambiar patrones de frontend |
 | [`docs/SELF_HOSTING.md`](docs/SELF_HOSTING.md) | Variables `.env`, despliegue y operación | Al agregar/cambiar env vars o requisitos de deploy |
+| [`docs/CRM_ENCRYPTION.md`](docs/CRM_ENCRYPTION.md) | Cifrado del CRM, llaves, migración, rotación y recuperación | Al cambiar cifrado, formato, llaves o runbook del CRM |
 | [`docs/ARQUITECTURA_Y_APK.md`](docs/ARQUITECTURA_Y_APK.md) | Entornos, CORS, binario embebido y build Android | Al cambiar CORS, build móvil o empaquetado |
 | [`docs/PROJECT_MEMORY.md`](docs/PROJECT_MEMORY.md) | Memoria de proyectos y herramientas MCP | Al cambiar tools o reglas del MCP de memoria |
 | [`docs/MCP_TASKS.md`](docs/MCP_TASKS.md) | Gestión de tareas vía MCP | Al cambiar herramientas o permisos de tareas MCP |
