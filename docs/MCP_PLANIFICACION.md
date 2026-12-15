@@ -77,7 +77,7 @@ por defecto es `contexto`; en uno de actividades es `ocupa`.
 | Permiso | Autoriza |
 |---|---|
 | `calendar:read` | Ver la disponibilidad: huecos, eventos, bloques y deadlines. |
-| `tasks:manage` | Cambiar estado, prioridad, fechas y estimación de tareas, y reservar o quitar bloques, en los proyectos de la clave. |
+| `tasks:manage` | Cambiar estado, prioridad, fechas, estimación y tiempo real de tareas, y reservar o quitar bloques, en los proyectos de la clave. |
 
 ### Privacidad
 
@@ -154,7 +154,10 @@ lo que liberan los calendarios.
   que se cierran con ella. Reabrir una tarea permite planificarla de nuevo.
 - Los cambios quedan en el historial con origen `mcp`.
 - `fecha_inicio` no puede ser posterior a `fecha_limite`.
-- `estimacion_min` y `tiempo_real_min` admiten de 1 a 10080 minutos.
+- `estimacion_min` y `tiempo_real_min` admiten de 1 a 10080 minutos. Las
+  instrucciones del conector y la skill indican fijar `estimacion_min` al pasar
+  una tarea a `En Curso` (si aún no tiene) y registrar `tiempo_real_min` al
+  marcarla `Terminado` cuando haya dato real (sin inventarlo).
 - Las tareas incluyen `fecha_inicio`, `fecha_limite`, `estimacion_min`, `tiempo_real_min` y
   `minutos_planificados` (la suma de sus bloques vigentes) también en `listar_tareas` y
   `obtener_tarea`.

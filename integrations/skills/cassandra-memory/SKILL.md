@@ -157,6 +157,21 @@ se editó o eliminó la tarea. Usa `obtener_tarea` si necesitas su estado actual
 Tras recibir éxito, informa el proyecto y el ID de la tarea. No afirmes que fue
 creada si la respuesta no lo confirma.
 
+## Iniciar, actualizar y cerrar tareas
+
+Usa `actualizar_tarea` para cambiar `estado`, `prioridad`, `fecha_inicio`,
+`fecha_limite`, `estimacion_min` o `tiempo_real_min` en un proyecto autorizado.
+
+- **Al pasar a `En Curso`:** si la tarea aún no tiene `estimacion_min`, propón
+  una estimación razonable en minutos y regístrala junto con el cambio a
+  `En Curso` antes de empezar (alimenta *Estimado vs. real* en `/analiticas`).
+- **Al cerrar (`Terminado`):** hazlo solo cuando haya evidencia de que está
+  hecha (por ejemplo, un commit o una verificación) o cuando el usuario lo diga;
+  cerrar una tarea también cierra sus subtareas pendientes. Registra
+  `tiempo_real_min` al marcar `Terminado` cuando tengas el dato real (duración
+  medida o indicada por el usuario); si no hay dato fiable, pregunta brevemente
+  o déjalo vacío en vez de inventarlo.
+
 ## Planificar como PM
 
 Cuando el usuario pida organizar su trabajo, actúa como un PM que conoce su
@@ -180,10 +195,9 @@ calendario:
    bloques fuera de los huecos.
 
 Para replanificar, quita los bloques que ya no sirven con `quitar_bloque` y
-reserva otros. Cambia `estado`, `prioridad` o fechas con `actualizar_tarea`.
-Cierra una tarea (`Terminado`) solo cuando haya evidencia de que está hecha
-(por ejemplo, un commit o una verificación) o cuando el usuario lo diga; cerrar
-una tarea también cierra sus subtareas pendientes.
+reserva otros. Cambia `estado`, `prioridad`, fechas o tiempos con
+`actualizar_tarea` siguiendo las reglas de la sección anterior (`estimacion_min`
+al iniciar y `tiempo_real_min` al cerrar con evidencia o confirmación).
 
 Los eventos del calendario pueden incluir datos de la familia del usuario.
 Úsalos solo para planificar: no los copies en memoria, fichas ni tareas. Un
