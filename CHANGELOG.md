@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.33.0](https://github.com/soteiro/cassandra/compare/v0.32.0...v0.33.0) (2026-12-15)
+
+
+### Features
+
+* **config:** agregar gestión y validación de llaves de cifrado CRM ([16e336b](https://github.com/soteiro/cassandra/commit/16e336ba354750d683bdeca4528c156f6d15228f))
+* **crm:** agregar migración reanudable y rotación de llaves del CRM ([dbf14da](https://github.com/soteiro/cassandra/commit/dbf14da0853f11cfcef24cdafe1342a36799d63b))
+* **crm:** cifrar datos del CRM en backend con migración regresiva ([#154](https://github.com/soteiro/cassandra/issues/154)) ([bdc24da](https://github.com/soteiro/cassandra/commit/bdc24da7b2cc05ffc9c65b2cd41797714dd7bc8b))
+* **crm:** cifrar personas, interacciones, reflexiones y limpiar logs ([1d46dcd](https://github.com/soteiro/cassandra/commit/1d46dcd07157e0ba19f31a27a212200eaf57c4c1))
+* **crm:** implementar cifrado autenticado AES-256-GCM versionado ([74a9d75](https://github.com/soteiro/cassandra/commit/74a9d756e063e27ac6776c646e57423f24105c2e))
+
+
+### Bug Fixes
+
+* **crm:** remove size parameter from avatar URLs in persona card and CRM page ([987fe98](https://github.com/soteiro/cassandra/commit/987fe98c16b77df232137a59306f08934295fea5))
+
 ## [0.32.0](https://github.com/soteiro/cassandra/compare/v0.31.0...v0.32.0) (2026-12-14)
 
 
