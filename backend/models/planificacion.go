@@ -57,8 +57,8 @@ type UpdateIntegrationTaskRequest struct {
 	Prioridad         *string `json:"prioridad,omitempty" jsonschema:"baja, normal, alta o urgente"`
 	FechaInicio       *string `json:"fecha_inicio,omitempty" jsonschema:"YYYY-MM-DD"`
 	FechaLimite       *string `json:"fecha_limite,omitempty" jsonschema:"YYYY-MM-DD; no anterior a fecha_inicio"`
-	EstimacionMin     *int    `json:"estimacion_min,omitempty" jsonschema:"Minutos estimados para terminarla, de 1 a 10080"`
-	TiempoRealMin     *int    `json:"tiempo_real_min,omitempty" jsonschema:"Minutos reales invertidos en la tarea, de 1 a 10080"`
+	EstimacionMin     *int    `json:"estimacion_min,omitempty" jsonschema:"Minutos estimados para terminarla, de 1 a 10080; fijar al pasar a En Curso si aún no tiene"`
+	TiempoRealMin     *int    `json:"tiempo_real_min,omitempty" jsonschema:"Minutos reales invertidos en la tarea, de 1 a 10080; registrar al marcar Terminado cuando haya dato"`
 	QuitarFechaInicio bool    `json:"quitar_fecha_inicio,omitempty"`
 	QuitarFechaLimite bool    `json:"quitar_fecha_limite,omitempty"`
 	QuitarEstimacion  bool    `json:"quitar_estimacion,omitempty"`
