@@ -3,6 +3,7 @@ package demo
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +76,23 @@ func TestSeed(t *testing.T) {
 				t.Errorf("= %d, se esperaba %d", got, c.want)
 			}
 		})
+	}
+
+	// Comprobar que el CRM sembrado (incluida la persona propia e interacciones) está cifrado en SQL.
+	if got := count(t, db, `SELECT count(*) FROM persona WHERE nombre NOT LIKE 'enc:v1:demo-k1:%'`); got != 0 {
+		t.Errorf("%d filas de persona quedaron sin cifrar en seed-demo", got)
+	}
+	if got := count(t, db, `SELECT count(*) FROM interacciones WHERE interaccion NOT LIKE 'enc:v1:demo-k1:%'`); got != 0 {
+		t.Errorf("%d filas de interacciones quedaron sin cifrar en seed-demo", got)
+	}
+	var sampleNombre string
+	if err := db.QueryRow(ctx, `SELECT string_agg(nombre || ' ' || COALESCE(informacion, ''), ' ') FROM persona`).Scan(&sampleNombre); err != nil {
+		t.Fatal(err)
+	}
+	for _, plain := range []string{"Ada Lovelace", "Alan Turing", "Usuaria Demo"} {
+		if strings.Contains(sampleNombre, plain) {
+			t.Errorf("seed-demo dejó %q en claro en persona", plain)
+		}
 	}
 }
 
