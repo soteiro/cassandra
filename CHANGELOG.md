@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.34.0](https://github.com/soteiro/cassandra/compare/v0.33.0...v0.34.0) (2026-12-15)
+
+
+### Features
+
+* **mobile:** migrar a Capacitor 9 y Android SDK 37 ([3a612cf](https://github.com/soteiro/cassandra/commit/3a612cff0d6f0fb212a211fada6a3808cd500fd2))
+* **mobile:** migrar a Capacitor 9 y Android SDK 37 ([9ec13b1](https://github.com/soteiro/cassandra/commit/9ec13b16b39ff83b0c8d72d1efff782719ff2f25))
+
+
+### Bug Fixes
+
+* **deps:** actualizar Capacitor a 8.7.1 y resolver alertas restantes ([9cb7cc4](https://github.com/soteiro/cassandra/commit/9cb7cc40cf8601c1b8bba12fdbb2daf658dec493))
+* **deps:** actualizar dependencias vulnerables en backend y frontend ([57f8857](https://github.com/soteiro/cassandra/commit/57f8857baaa8d219953b7146a533f6f5d428031f))
+* **deps:** resolver alertas de Dependabot en backend y frontend ([16a2e26](https://github.com/soteiro/cassandra/commit/16a2e26cab4ca613ac151c00a4e9fd7681f30cd5))
+
 ## [0.33.0](https://github.com/soteiro/cassandra/compare/v0.32.0...v0.33.0) (2026-12-15)
 
 
