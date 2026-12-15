@@ -18,8 +18,9 @@ permisos independientes de **Memoria** y **Tareas**:
 La opción **Leer y crear tareas** concede ambos. También se admite `tasks:create`
 sin lectura por REST. Los permisos de memoria no conceden acceso a tareas, y los
 de tareas no conceden acceso a memoria. Con `tasks:manage` se puede cambiar el
-estado (incluido cerrar), la prioridad, las fechas y la estimación, y reservar
-bloques de trabajo; ver [la planificación](MCP_PLANIFICACION.md). Las claves no
+estado (incluido cerrar), la prioridad, las fechas, la estimación
+(`estimacion_min`) y el tiempo real (`tiempo_real_min`), y reservar bloques de
+trabajo; ver [la planificación](MCP_PLANIFICACION.md). Las claves no
 permiten renombrar, eliminar o mover tareas, ni acceder al REST general.
 
 La migración 31 amplía los permisos admitidos y añade el registro de operaciones;
@@ -105,6 +106,10 @@ La autenticación y los permisos se comprueban en cada petición, incluidos
 reintentos. Una clave revocada o vencida deja de poder recuperar resultados.
 Las instrucciones del MCP piden crear tareas solo por solicitud del usuario;
 los próximos pasos de la memoria no se convierten automáticamente en tareas.
+También indican al asistente proponer o registrar `estimacion_min` al pasar una
+tarea a `En Curso` (si aún no tiene estimación) y registrar `tiempo_real_min`
+al marcarla `Terminado` cuando haya dato real, para alimentar el cruce
+*Estimado vs. real* en `/analiticas`.
 
 | HTTP | Significado |
 |---|---|

@@ -75,7 +75,7 @@ Este protocolo busca maximizar productividad y evitar que la memoria o las tarea
 1. Leer contexto actual con `obtener_contexto(proyecto_id: 2)`.
 2. Si hay una tarea en Cassandra, leer su detalle (`obtener_tarea`) antes de proponer o codear.
    - Si la tarea es amplia o ambigua, proponer un desglose en subtareas concretas con criterio de aceptación antes de implementar.
-   - Al empezar la implementación, pasar la tarea a estado `En Curso` (`actualizar_tarea`).
+   - Al empezar la implementación, pasar la tarea a estado `En Curso` (`actualizar_tarea`); si todavía no tiene `estimacion_min`, proponer y registrar una estimación en minutos antes de empezar.
 3. Si hay dudas sobre decisiones pasadas o notas del usuario, consultar `buscar_memoria` y `buscar_notas` (las notas son solo lectura; pertenecen al usuario).
 
 ### Durante el trabajo
@@ -84,7 +84,7 @@ Este protocolo busca maximizar productividad y evitar que la memoria o las tarea
 
 ### Al cerrar un hito, PR o sesión
 1. **Actualizar la tarea en Cassandra (`actualizar_tarea`):**
-   - Marcar `Terminado` solo cuando el código y las pruebas estén listos.
+   - Marcar `Terminado` solo cuando el código y las pruebas estén listos, registrando `tiempo_real_min` cuando haya dato real (sin inventarlo) para alimentar *Estimado vs. real* en `/analiticas`.
    - Si queda pendiente o bloqueada, actualizar el comentario con qué se logró y qué falta.
 2. **Actualizar la memoria (`guardar_avance` / `registrar_decision`):**
    - **Regla de fiabilidad:** nunca declarar una ficha como `implementada` sin evidencia real (SHA de commit, PR, archivo modificado y resultado de tests).
