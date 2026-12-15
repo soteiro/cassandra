@@ -9,3 +9,4 @@ overrides:
   immutable: ^5.1.8
   css-what: ^8.1.0
   cross-spawn: ^7.1.1
+  rimraf: ^6.1.5
