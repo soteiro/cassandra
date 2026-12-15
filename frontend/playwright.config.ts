@@ -43,6 +43,8 @@ export default defineConfig({
         PORT: String(BACKEND_PORT),
         // Solo para e2e; el backend exige al menos 32 caracteres.
         JWT_SECRET: 'e2e-jwt-secret-solo-para-tests-0123456789',
+        // Solo para e2e; llave AES-256 en base64 independiente de JWT_SECRET.
+        CRM_ENCRYPTION_KEYS: 'e2e-k1:ZTJlLWNybS1rZXktMzItYnl0ZXMtc29sby10ZXN0czE=',
         RATE_LIMIT_PER_MIN: '100000',
       },
       reuseExistingServer: false,

@@ -5,21 +5,44 @@ import (
 	"fmt"
 	"log"
 
+	"cassandra/internal/crmcrypto"
 	"cassandra/models"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type ReflexionesRepository struct {
-	db *pgxpool.Pool
+	db     *pgxpool.Pool
+	cipher *crmcrypto.Cipher
 }
 
-func NewReflexionesRepository(db *pgxpool.Pool) *ReflexionesRepository {
-	return &ReflexionesRepository{db: db}
+func NewReflexionesRepository(db *pgxpool.Pool, cipher *crmcrypto.Cipher) *ReflexionesRepository {
+	return &ReflexionesRepository{db: db, cipher: cipher}
 }
 
-// Create inserta una nueva reflexión
+func (r *ReflexionesRepository) decryptReflexion(item *models.ReflexionResponse) error {
+	if r.cipher == nil {
+		return crmcrypto.ErrCipherNotConfigured
+	}
+	plain, err := r.cipher.Decrypt(crmcrypto.FieldContext("reflexiones", "reflexion", item.UserID), item.Reflexion)
+	if err != nil {
+		return fmt.Errorf("descifrando reflexion: %w", err)
+	}
+	item.Reflexion = plain
+	return nil
+}
+
+// Create inserta una nueva reflexión con su texto cifrado.
 func (r *ReflexionesRepository) Create(ctx context.Context, req *models.CreateReflexionRequest) (*models.ReflexionResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
+	encTexto, err := r.cipher.Encrypt(crmcrypto.FieldContext("reflexiones", "reflexion", req.UserID), req.Reflexion)
+	if err != nil {
+		log.Printf("[REPO:Reflexiones.Create] Error de cifrado: %v | user_id=%d", err, req.UserID)
+		return nil, err
+	}
+
 	tipo := req.Tipo
 	if tipo == "" {
 		tipo = "reflexion"
@@ -32,11 +55,11 @@ func (r *ReflexionesRepository) Create(ctx context.Context, req *models.CreateRe
 	RETURNING id, user_id, reflexion, tipo, fecha_creacion, fecha_actualizacion, eliminado
 	`
 
-	err := r.db.QueryRow(
+	err = r.db.QueryRow(
 		ctx,
 		query,
 		req.UserID,
-		req.Reflexion,
+		encTexto,
 		tipo,
 	).Scan(
 		&res.ID,
@@ -53,11 +76,19 @@ func (r *ReflexionesRepository) Create(ctx context.Context, req *models.CreateRe
 		return nil, fmt.Errorf("error al crear reflexión: %w", err)
 	}
 
+	if err := r.decryptReflexion(&res); err != nil {
+		log.Printf("[REPO:Reflexiones.Create] Error de descifrado: %v | id=%d user_id=%d", err, res.ID, req.UserID)
+		return nil, err
+	}
+
 	return &res, nil
 }
 
-// GetAll obtiene todas las reflexiones activas de un usuario (con filtro opcional de tipo)
+// GetAll obtiene todas las reflexiones activas de un usuario (con filtro opcional de tipo).
 func (r *ReflexionesRepository) GetAll(ctx context.Context, userID int, tipoFilter string) ([]*models.ReflexionResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
 	var query string
 	var args []interface{}
 
@@ -106,6 +137,10 @@ func (r *ReflexionesRepository) GetAll(ctx context.Context, userID int, tipoFilt
 			log.Printf("[REPO:Reflexiones.GetAll] Error al escanear fila: %v | user_id=%d", err, userID)
 			return nil, fmt.Errorf("error al escanear reflexión: %w", err)
 		}
+		if err := r.decryptReflexion(&item); err != nil {
+			log.Printf("[REPO:Reflexiones.GetAll] Error de descifrado: %v | id=%d user_id=%d", err, item.ID, userID)
+			return nil, err
+		}
 		reflexiones = append(reflexiones, &item)
 	}
 
@@ -117,8 +152,11 @@ func (r *ReflexionesRepository) GetAll(ctx context.Context, userID int, tipoFilt
 	return reflexiones, nil
 }
 
-// GetByID obtiene una reflexión específica por ID y UserID
+// GetByID obtiene una reflexión específica por ID y UserID.
 func (r *ReflexionesRepository) GetByID(ctx context.Context, id int, userID int) (*models.ReflexionResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
 	var res models.ReflexionResponse
 	query := `
 	SELECT id, user_id, reflexion, tipo, fecha_creacion, fecha_actualizacion, eliminado
@@ -143,11 +181,30 @@ func (r *ReflexionesRepository) GetByID(ctx context.Context, id int, userID int)
 		return nil, err
 	}
 
+	if err := r.decryptReflexion(&res); err != nil {
+		log.Printf("[REPO:Reflexiones.GetByID] Error de descifrado: %v | id=%d user_id=%d", err, id, userID)
+		return nil, err
+	}
+
 	return &res, nil
 }
 
-// Update actualiza una reflexión con COALESCE
+// Update actualiza una reflexión con COALESCE cifrando el texto si fue enviado.
 func (r *ReflexionesRepository) Update(ctx context.Context, id int, userID int, req *models.UpdateReflexionRequest) (*models.ReflexionResponse, error) {
+	if r.cipher == nil {
+		return nil, crmcrypto.ErrCipherNotConfigured
+	}
+
+	var encTexto *string
+	if req.Reflexion != nil {
+		v, err := r.cipher.Encrypt(crmcrypto.FieldContext("reflexiones", "reflexion", userID), *req.Reflexion)
+		if err != nil {
+			log.Printf("[REPO:Reflexiones.Update] Error de cifrado: %v | id=%d user_id=%d", err, id, userID)
+			return nil, err
+		}
+		encTexto = &v
+	}
+
 	var res models.ReflexionResponse
 	query := `
 	UPDATE reflexiones
@@ -165,7 +222,7 @@ func (r *ReflexionesRepository) Update(ctx context.Context, id int, userID int, 
 	err := r.db.QueryRow(
 		ctx,
 		query,
-		req.Reflexion,
+		encTexto,
 		req.Tipo,
 		req.Eliminado,
 		id,
@@ -185,10 +242,15 @@ func (r *ReflexionesRepository) Update(ctx context.Context, id int, userID int, 
 		return nil, err
 	}
 
+	if err := r.decryptReflexion(&res); err != nil {
+		log.Printf("[REPO:Reflexiones.Update] Error de descifrado: %v | id=%d user_id=%d", err, id, userID)
+		return nil, err
+	}
+
 	return &res, nil
 }
 
-// Delete realiza el borrado lógico (soft delete)
+// Delete realiza el borrado lógico (soft delete).
 func (r *ReflexionesRepository) Delete(ctx context.Context, id int, userID int) error {
 	query := `
 	UPDATE reflexiones

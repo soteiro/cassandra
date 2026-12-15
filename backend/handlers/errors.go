@@ -43,6 +43,11 @@ func dbError(w http.ResponseWriter, msg string, err error) {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
+	if errors.Is(err, repository.ErrCampoMuyLargo) {
+		log.Printf("[BAD REQUEST] %s: %v", msg, err)
+		http.Error(w, "Algún texto supera el largo permitido", http.StatusBadRequest)
+		return
+	}
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, repository.ErrNoEncontrado) {
 		notFound(w, "Recurso no encontrado", err)
 		return
