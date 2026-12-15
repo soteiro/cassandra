@@ -34,9 +34,9 @@ describe('PersonaCard', () => {
   });
 
   it('builds the avatar url from the persona id', () => {
-    expect(component.avatarUrl).toBe('https://robohash.org/42?size=140x140');
+    expect(component.avatarUrl).toBe('https://robohash.org/42');
     const img = fixture.nativeElement.querySelector('img') as HTMLImageElement;
-    expect(img.getAttribute('src')).toBe('https://robohash.org/42?size=140x140');
+    expect(img.getAttribute('src')).toBe('https://robohash.org/42');
     expect(img.alt).toBe('Avatar de Ana Pérez');
   });
 
