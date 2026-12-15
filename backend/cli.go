@@ -14,6 +14,7 @@ import (
 
 	"cassandra/internal/admin"
 	"cassandra/internal/crmcrypto"
+	"cassandra/internal/crmmigrate"
 	"cassandra/internal/demo"
 	"cassandra/repository"
 
@@ -26,6 +27,7 @@ const cliUsage = `Uso:
   cassandra-app create-user --email E --nombre N [--alias A]
   cassandra-app reset-password --email E
   cassandra-app seed-demo --email E           datos de ejemplo en una base vacía (QA)
+  cassandra-app migrate-crm-encryption [--dry-run] [--rotate] [--check] [--batch-size N]
   cassandra-app version
 
 La contraseña se pide por la terminal (sin mostrarla). En scripts puede
@@ -94,6 +96,52 @@ func runCommand(ctx context.Context, args []string, db *pgxpool.Pool, crmCipher 
 		fmt.Fprintf(out, "Datos demo creados para %s: %d proyectos, %d tareas, %d personas, %d movimientos\n",
 			sum.Email, sum.Proyectos, sum.Tareas, sum.Personas, sum.Movimientos)
 		return nil
+
+	case "migrate-crm-encryption":
+		fs := flag.NewFlagSet("migrate-crm-encryption", flag.ContinueOnError)
+		fs.SetOutput(out)
+		dryRun := fs.Bool("dry-run", false, "simular sin modificar la base de datos")
+		rotate := fs.Bool("rotate", false, "re-cifrar registros cuya llave difiera de la llave activa")
+		check := fs.Bool("check", false, "verificar en solo lectura que no queden datos del CRM sin cifrar")
+		batchSize := fs.Int("batch-size", crmmigrate.DefaultBatchSize, "tamaño de lote por transacción")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		report, err := crmmigrate.Run(ctx, db, crmCipher, crmmigrate.Options{
+			DryRun:    *dryRun,
+			Rotate:    *rotate,
+			Check:     *check,
+			BatchSize: *batchSize,
+		})
+		if report != nil {
+			modo := "migrate"
+			switch {
+			case report.Check:
+				modo = "check"
+			case report.DryRun && report.Rotate:
+				modo = "dry-run+rotate"
+			case report.DryRun:
+				modo = "dry-run"
+			case report.Rotate:
+				modo = "rotate"
+			}
+			fmt.Fprintf(out, "CRM encryption (%s) | active_key=%s | loaded_keys=%s\n",
+				modo, report.ActiveKeyID, strings.Join(report.LoadedKeyIDs, ","))
+			for _, item := range []struct {
+				name string
+				s    crmmigrate.TableStats
+			}{
+				{"persona", report.Persona},
+				{"interacciones", report.Interacciones},
+				{"reflexiones", report.Reflexiones},
+			} {
+				fmt.Fprintf(out, "  %-14s scanned=%d updated=%d encrypted=%d rotated=%d already_ok=%d plaintext=%d empty=%d\n",
+					item.name, item.s.Scanned, item.s.RowsUpdated, item.s.FieldsEncrypted,
+					item.s.FieldsRotated, item.s.FieldsAlreadyOK, item.s.FieldsPlaintext, item.s.FieldsEmptyOrNil)
+			}
+			fmt.Fprintf(out, "  eventos_persona_en_claro=%d\n", report.EventosPersonaConClaro)
+		}
+		return err
 
 	default:
 		fmt.Fprint(out, cliUsage)

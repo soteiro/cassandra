@@ -85,3 +85,43 @@ func TestRunCommandSeedDemo(t *testing.T) {
 		t.Errorf("salida = %q", out.String())
 	}
 }
+
+func TestRunCommandMigrateCRMEncryption(t *testing.T) {
+	db := testdb.New(t, "main")
+	cipher := testCLICipher(t)
+	ctx := context.Background()
+
+	var userID int
+	if err := db.QueryRow(ctx, `INSERT INTO users (nombre, email, password) VALUES ('Ana', 'ana@cli.test', 'hash') RETURNING id`).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO persona (user_id, nombre, alias, entorno, informacion, es_yo) VALUES ($1, 'SecretoPersonaCLI', 'AliasCLI', 'Trabajo', 'InfoCLI', true)`, userID); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := runCommand(ctx, []string{"migrate-crm-encryption", "--check"}, db, cipher, fixedPassword(""), &out); err == nil {
+		t.Fatal("--check debía fallar con datos en claro")
+	}
+
+	out.Reset()
+	if err := runCommand(ctx, []string{"migrate-crm-encryption", "--dry-run"}, db, cipher, fixedPassword(""), &out); err != nil {
+		t.Fatalf("--dry-run falló: %v", err)
+	}
+
+	out.Reset()
+	if err := runCommand(ctx, []string{"migrate-crm-encryption"}, db, cipher, fixedPassword(""), &out); err != nil {
+		t.Fatalf("migrate-crm-encryption falló: %v", err)
+	}
+	output := out.String()
+	for _, forbidden := range []string{"SecretoPersonaCLI", "AliasCLI", "InfoCLI", "MDEyMzQ1"} {
+		if strings.Contains(output, forbidden) {
+			t.Errorf("la salida del CLI filtró %q: %s", forbidden, output)
+		}
+	}
+
+	out.Reset()
+	if err := runCommand(ctx, []string{"migrate-crm-encryption", "--check"}, db, cipher, fixedPassword(""), &out); err != nil {
+		t.Fatalf("--check tras migrar falló: %v\n%s", err, out.String())
+	}
+}
