@@ -34,7 +34,7 @@ func newAuthEnv(t *testing.T) *authEnv {
 	db := testdb.New(t, "handlers")
 	env := &authEnv{
 		db:      db,
-		handler: NewAuthHandler(repository.NewUserRepository(db), repository.NewAuthRepository(db), testSecret),
+		handler: NewAuthHandler(repository.NewUserRepository(db, nil), repository.NewAuthRepository(db), testSecret),
 	}
 	env.userID = env.insertUser(t, testEmail, testPassword, "ada", false)
 	return env

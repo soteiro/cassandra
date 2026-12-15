@@ -38,8 +38,8 @@ func (h *InteraccionesHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var req models.InteraccionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		log.Printf("[HANDLER:Interacciones.Create] JSON inválido: %v | user_id=%d", err, userID)
-		http.Error(w, "JSON inválido: "+err.Error(), http.StatusBadRequest)
+		log.Printf("[HANDLER:Interacciones.Create] JSON inválido | user_id=%d", userID)
+		http.Error(w, "JSON inválido", http.StatusBadRequest)
 		return
 	}
 
@@ -189,7 +189,7 @@ func (h *InteraccionesHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	var req models.InteraccionUpdateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		log.Printf("[HANDLER:Interacciones.Update] JSON inválido: %v | id=%d user_id=%d", err, id, userID)
+		log.Printf("[HANDLER:Interacciones.Update] JSON inválido | id=%d user_id=%d", id, userID)
 		http.Error(w, "JSON inválido", http.StatusBadRequest)
 		return
 	}

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"cassandra/internal/crmcrypto"
 	"cassandra/internal/testdb"
 	"cassandra/repository"
 
@@ -22,12 +23,22 @@ func count(t *testing.T, db *pgxpool.Pool, q string) int {
 	return n
 }
 
+func testCipher(t *testing.T) *crmcrypto.Cipher {
+	t.Helper()
+	c, err := crmcrypto.ParseKeyRing("demo-k1:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=", "demo-k1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 func TestSeed(t *testing.T) {
 	db := testdb.New(t, "demo")
+	cipher := testCipher(t)
 	ctx := context.Background()
 	now := time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC)
 
-	sum, err := Seed(ctx, db, "QA@Cassandra.Local", "demo-segura-123", now)
+	sum, err := Seed(ctx, db, cipher, "QA@Cassandra.Local", "demo-segura-123", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +47,7 @@ func TestSeed(t *testing.T) {
 		t.Errorf("resumen = %+v, se esperaba %+v", *sum, want)
 	}
 
-	user, err := repository.NewUserRepository(db).GetByEmail(ctx, "qa@cassandra.local")
+	user, err := repository.NewUserRepository(db, cipher).GetByEmail(ctx, "qa@cassandra.local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,11 +80,12 @@ func TestSeed(t *testing.T) {
 
 func TestSeedRefusesNonEmptyDatabase(t *testing.T) {
 	db := testdb.New(t, "demo")
+	cipher := testCipher(t)
 	ctx := context.Background()
-	if _, err := Seed(ctx, db, "uno@cassandra.local", "demo-segura-123", time.Now()); err != nil {
+	if _, err := Seed(ctx, db, cipher, "uno@cassandra.local", "demo-segura-123", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Seed(ctx, db, "dos@cassandra.local", "demo-segura-123", time.Now())
+	_, err := Seed(ctx, db, cipher, "dos@cassandra.local", "demo-segura-123", time.Now())
 	if !errors.Is(err, ErrNotEmpty) {
 		t.Errorf("error = %v, se esperaba ErrNotEmpty", err)
 	}

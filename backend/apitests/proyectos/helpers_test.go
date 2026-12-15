@@ -38,7 +38,7 @@ func bug(t *testing.T, desc string) {
 func newUser(t *testing.T, api *apitest.API, email string) *apitest.User {
 	t.Helper()
 	alias := strings.Split(email, "@")[0]
-	u, err := admin.CreateUser(context.Background(), repository.NewUserRepository(api.DB),
+	u, err := admin.CreateUser(context.Background(), repository.NewUserRepository(api.DB, api.CRMCipher),
 		admin.NewUser{Nombre: alias, Alias: alias, Email: email, Password: "clave-de-test-123"})
 	if err != nil {
 		t.Fatalf("creando usuario %s: %v", email, err)

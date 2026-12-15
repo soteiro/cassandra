@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"cassandra/internal/admin"
+	"cassandra/internal/crmcrypto"
 	"cassandra/internal/demo"
 	"cassandra/repository"
 
@@ -35,8 +36,8 @@ entregarse por stdin: echo "$PASS" | cassandra-app create-user ...
 type passwordPrompt func(confirm bool) (string, error)
 
 // runCommand ejecuta un subcomando de administración.
-func runCommand(ctx context.Context, args []string, db *pgxpool.Pool, readPassword passwordPrompt, out io.Writer) error {
-	users := repository.NewUserRepository(db)
+func runCommand(ctx context.Context, args []string, db *pgxpool.Pool, crmCipher *crmcrypto.Cipher, readPassword passwordPrompt, out io.Writer) error {
+	users := repository.NewUserRepository(db, crmCipher)
 	switch args[0] {
 	case "create-user":
 		fs := flag.NewFlagSet("create-user", flag.ContinueOnError)
@@ -86,7 +87,7 @@ func runCommand(ctx context.Context, args []string, db *pgxpool.Pool, readPasswo
 		if err != nil {
 			return err
 		}
-		sum, err := demo.Seed(ctx, db, *email, password, time.Now())
+		sum, err := demo.Seed(ctx, db, crmCipher, *email, password, time.Now())
 		if err != nil {
 			return err
 		}

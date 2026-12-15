@@ -23,7 +23,7 @@ import (
 func usuario(t *testing.T, api *apitest.API, email string) *apitest.User {
 	t.Helper()
 	nombre := strings.Split(email, "@")[0]
-	u, err := admin.CreateUser(context.Background(), repository.NewUserRepository(api.DB),
+	u, err := admin.CreateUser(context.Background(), repository.NewUserRepository(api.DB, api.CRMCipher),
 		admin.NewUser{Nombre: nombre, Alias: nombre, Email: email, Password: password})
 	if err != nil {
 		t.Fatalf("creando usuario %s: %v", email, err)

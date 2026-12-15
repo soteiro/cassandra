@@ -95,7 +95,7 @@ func NewWithOptions(t *testing.T, name string, options server.Options) *API {
 // User crea un usuario (con su persona "yo", igual que el CLI) y devuelve su token.
 func (a *API) User(email string) *User {
 	a.t.Helper()
-	u, err := admin.CreateUser(context.Background(), repository.NewUserRepository(a.DB),
+	u, err := admin.CreateUser(context.Background(), repository.NewUserRepository(a.DB, a.CRMCipher),
 		admin.NewUser{Nombre: strings.Split(email, "@")[0], Email: email, Password: "clave-de-test-123"})
 	if err != nil {
 		a.t.Fatalf("apitest: creando usuario %s: %v", email, err)

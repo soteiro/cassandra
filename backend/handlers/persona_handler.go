@@ -34,8 +34,8 @@ func (h *PersonaHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	var req models.PersonaRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		log.Printf("[HANDLER:Persona.Create] JSON inválido: %v | user_id=%d", err, userID)
-		http.Error(w, "JSON inválido: "+err.Error(), http.StatusBadRequest)
+		log.Printf("[HANDLER:Persona.Create] JSON inválido | user_id=%d", userID)
+		http.Error(w, "JSON inválido", http.StatusBadRequest)
 		return
 	}
 
@@ -63,7 +63,7 @@ func (h *PersonaHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	log.Printf("[HANDLER:Persona.Create] Éxito: persona creada | id=%d user_id=%d nombre=%q", persona.ID, userID, persona.Nombre)
+	log.Printf("[HANDLER:Persona.Create] Éxito: persona creada | id=%d user_id=%d", persona.ID, userID)
 	json.NewEncoder(w).Encode(persona)
 }
 
@@ -143,7 +143,7 @@ func (h *PersonaHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	var req models.PersonaUpdateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		log.Printf("[HANDLER:Persona.Update] JSON inválido: %v | id=%d user_id=%d", err, id, userID)
+		log.Printf("[HANDLER:Persona.Update] JSON inválido | id=%d user_id=%d", id, userID)
 		http.Error(w, "JSON inválido", http.StatusBadRequest)
 		return
 	}

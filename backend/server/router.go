@@ -39,7 +39,7 @@ func NewRouter(opts Options) http.Handler {
 	cfg, db := opts.Config, opts.DB
 
 	// Inicializar Capas (Inyección de Dependencias)
-	userRepo := repository.NewUserRepository(db)
+	userRepo := repository.NewUserRepository(db, cfg.CRMCipher)
 	userHandler := handlers.NewUserHandler(userRepo)
 	authRepo := repository.NewAuthRepository(db)
 	authHandler := handlers.NewAuthHandler(userRepo, authRepo, cfg.JwtSecret)
@@ -52,9 +52,9 @@ func NewRouter(opts Options) http.Handler {
 	tareasHandler := handlers.NewTareasHandler(repository.NewTareasRepository(db), owner)
 	logsHandler := handlers.NewLogsHandler(repository.NewLogsRepository(db), owner)
 	notasProyectoHandler := handlers.NewNotasProyectoHandler(repository.NewNotasProyectoRepository(db), owner)
-	personaHandler := handlers.NewPersonaHandler(repository.NewPersonaRepository(db))
-	interaccionesHandler := handlers.NewInteraccionesHandler(repository.NewInteraccionesRepository(db), owner)
-	reflexionesHandler := handlers.NewReflexionesHandler(repository.NewReflexionesRepository(db))
+	personaHandler := handlers.NewPersonaHandler(repository.NewPersonaRepository(db, cfg.CRMCipher))
+	interaccionesHandler := handlers.NewInteraccionesHandler(repository.NewInteraccionesRepository(db, cfg.CRMCipher), owner)
+	reflexionesHandler := handlers.NewReflexionesHandler(repository.NewReflexionesRepository(db, cfg.CRMCipher))
 	finanzasHandler := handlers.NewFinanzasHandler(repository.NewFinanzasRepository(db), owner)
 	listaDeseosHandler := handlers.NewListaDeseosHandler(repository.NewListaDeseosRepository(db), owner)
 	documentosProyectoHandler := handlers.NewDocumentosProyectoHandler(repository.NewDocumentosProyectoRepository(db), owner)

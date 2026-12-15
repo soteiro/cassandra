@@ -44,9 +44,9 @@ func main() {
 		log.Fatalf("error al ejecutar las migraciones: %v", err)
 	}
 
-	// Subcomandos de administración (create-user, reset-password): se ejecutan y salen.
+	// Subcomandos de administración (create-user, reset-password, seed-demo, ...): se ejecutan y salen.
 	if len(os.Args) > 1 {
-		err := runCommand(context.Background(), os.Args[1:], dbPool, terminalPassword, os.Stdout)
+		err := runCommand(context.Background(), os.Args[1:], dbPool, cfg.CRMCipher, terminalPassword, os.Stdout)
 		dbPool.Close()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
