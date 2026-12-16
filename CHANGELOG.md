@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.35.0](https://github.com/soteiro/cassandra/compare/v0.34.0...v0.35.0) (2026-12-16)
+
+
+### Features
+
+* **demo:** agente MCP interactivo para la demo en Cloudflare Pages ([5238703](https://github.com/soteiro/cassandra/commit/5238703409de0dc318c7bd9948356822d46f3554))
+* **demo:** agregar motor MCP en navegador y escenarios guiados ([a9d5938](https://github.com/soteiro/cassandra/commit/a9d59387237b2cc3d3e5cad83ba6effa0875217b))
+* **demo:** agregar Pages Function /demo-agent con Gemini Flash y fallback Workers AI ([cf7994b](https://github.com/soteiro/cassandra/commit/cf7994b92be203b853f5efb0adbf4e0ec2cf6f5a))
+* **demo:** agregar panel UI Agente MCP con confirmacion y refresco en vivo ([6087854](https://github.com/soteiro/cassandra/commit/608785420dd9b2e63b2e0aa25678bf4b9d1e53fd))
+
 ## [0.34.0](https://github.com/soteiro/cassandra/compare/v0.33.0...v0.34.0) (2026-12-15)
 
 
