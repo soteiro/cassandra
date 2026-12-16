@@ -25,7 +25,8 @@
 }
 
 .mcp-drawer::backdrop {
-  background: var(--color-overlay, rgb(0 0 0 / 0.55));
+  background: color-mix(in srgb, var(--color-overlay, #000000) 55%, transparent);
+  backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
 }
