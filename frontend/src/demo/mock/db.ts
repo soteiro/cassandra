@@ -17,6 +17,7 @@ import type {
 } from '../../app/features/calendario/data/calendario.model';
 import type { APIKey } from '../../app/features/configuracion/data/api-key.model';
 import type { TickTickTask } from '../../app/features/ticktick/data/ticktick.model';
+import type { MemoryEntry, ProjectMemory } from '../mcp/types';
 import { crearSeed } from './seed';
 
 export type ProyectoRow = Omit<
@@ -50,6 +51,24 @@ export interface BloqueRow {
   liberado: boolean;
 }
 
+export interface MemoryEntryRow extends MemoryEntry {
+  sustituida_por_id?: number | null;
+}
+
+export interface ProyectoMemoriaRow {
+  revision: number;
+  memoria: ProjectMemory | null;
+  documento_id: number | null;
+  log_id: number | null;
+  fecha_actualizacion: string | null;
+  fichas: MemoryEntryRow[];
+}
+
+export interface McpOperacionRow {
+  huella: string;
+  resultado: unknown;
+}
+
 export interface DemoDB {
   version: number;
   seq: number;
@@ -58,6 +77,8 @@ export interface DemoDB {
   notas: NotaRow[];
   documentos: DocumentoProyecto[];
   logs: ProjectLog[];
+  memorias: Record<number, ProyectoMemoriaRow>;
+  mcpOperaciones: Record<string, McpOperacionRow>;
   eventos: EventoRow[];
   revisiones: Revision[];
   preferencias: Required<Preferencias>;
@@ -71,7 +92,7 @@ export interface DemoDB {
 }
 
 /** Subir este número descarta los datos guardados y vuelve a sembrar. */
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 const STORAGE_KEY = 'cassandra.demo.db';
 
 let db: DemoDB | null = null;

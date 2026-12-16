@@ -1,7 +1,9 @@
 name: Deploy demo
 
-# Demo de portafolio en Cloudflare Pages: solo el frontend, con la API simulada en el
-# navegador (frontend/src/demo). No toca el servidor ni ninguna base de datos.
+# Demo de portafolio en Cloudflare Pages: frontend con API simulada en el navegador
+# (frontend/src/demo) + Pages Function stateless /demo-agent (frontend/functions/demo-agent.ts)
+# para el Agente MCP (Gemini Flash con fallback a Cloudflare Workers AI).
+# No toca el servidor real ni ninguna base de datos.
 on:
   push:
     branches: [main]
@@ -64,6 +66,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       # Sin 404.html en la raíz, Pages sirve index.html en cualquier ruta (SPA).
+      # Al ejecutarse desde frontend/, Wrangler v4 detecta automáticamente wrangler.toml
+      # (binding AI de Workers AI) y compila functions/demo-agent.ts como ruta /demo-agent.
+      # El secreto GEMINI_API_KEY se configura directamente en Cloudflare Pages (Settings -> Variables and Secrets).
       - name: Deploy
         run: npx --yes wrangler@4 pages deploy dist/frontend/browser --project-name="$PAGES_PROJECT" --branch=main --commit-dirty=true
         env:

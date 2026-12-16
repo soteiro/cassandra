@@ -36,6 +36,17 @@ configuración `demo` de `angular.json`).
 - **Deploy:** `.github/workflows/deploy-demo.yml` la publica en Cloudflare Pages con cada push a
   `main` que toque el frontend. Necesita los secrets `CLOUDFLARE_API_TOKEN` (permiso
   *Account → Cloudflare Pages → Edit*) y `CLOUDFLARE_ACCOUNT_ID`.
+- **Agente MCP en la demo:** el botón *Agente MCP* (aislado en `build:demo`) ejecuta las 13
+  herramientas de `cassandra-memory` sobre `DemoDB` en el navegador con confirmación obligatoria
+  antes de escribir, e incluye 4 escenarios guiados que funcionan sin API externa. Para consultas
+  de texto libre, `frontend/functions/demo-agent.ts` expone `POST /demo-agent` en Cloudflare Pages:
+  - **Proveedor principal:** Gemini Flash — configurar el secret `GEMINI_API_KEY` en Cloudflare
+    Pages (*Settings → Variables and Secrets*; opcional `GEMINI_MODEL`, defecto `gemini-2.5-flash`).
+  - **Fallback secundario:** Cloudflare Workers AI — enlazado vía `[ai] binding = "AI"` en
+    `frontend/wrangler.toml` (opcional `CF_AI_MODEL`, defecto `@cf/meta/llama-3.3-70b-instruct-fp8-fast`).
+  - **Fallback final y límites:** si ambos proveedores fallan o se alcanza el rate-limit por IP
+    (opcionalmente persistido en un binding KV `DEMO_RATE_LIMIT`, y orígenes extra en
+    `DEMO_ALLOWED_ORIGINS`), la UI avisa de disponibilidad y degrada a escenarios guiados.
 - **Mantenerla al día:** si cambia un endpoint, actualiza `src/demo/mock/api.ts`; los datos de
   ejemplo están en `src/demo/mock/seed.ts`. Si cambia la forma de los datos guardados, sube
   `DB_VERSION` en `src/demo/mock/db.ts` para que los visitantes reciban el seed nuevo. CI compila

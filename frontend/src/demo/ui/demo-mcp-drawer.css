@@ -1,0 +1,90 @@
+/* Solo reglas nativas de <dialog> y <details> que Tailwind no expresa directamente. */
+
+.mcp-drawer {
+  margin: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  width: min(36rem, 100vw);
+  max-width: 100vw;
+  height: 100svh;
+  max-height: 100dvh;
+  border: 0;
+  border-inline-start-width: 1px;
+  border-inline-start-style: solid;
+  box-shadow: -12px 0 40px rgb(0 0 0 / 0.45);
+}
+
+/* Regla dialog: acotar display a [open] para no romper el estado cerrado. */
+.mcp-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.mcp-drawer:modal {
+  overscroll-behavior: contain;
+}
+
+.mcp-drawer::backdrop {
+  background: var(--color-overlay, rgb(0 0 0 / 0.55));
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 640px) {
+  .mcp-drawer {
+    width: 100vw;
+    border-inline-start-width: 0;
+  }
+}
+
+.mcp-focus:focus-visible {
+  outline: 2px solid var(--color-primary, #58a6ff);
+  outline-offset: 2px;
+}
+
+.mcp-trace-summary {
+  list-style: none;
+}
+
+.mcp-trace-summary::-webkit-details-marker {
+  display: none;
+}
+
+.mcp-trace-summary::before {
+  content: '▾';
+  display: inline-block;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  rotate: -90deg;
+}
+
+.mcp-trace[open] > .mcp-trace-summary::before {
+  rotate: 0deg;
+}
+
+.mcp-trace::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.mcp-trace:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mcp-trace-summary::before {
+    transition: rotate 0.18s ease;
+  }
+
+  .mcp-trace::details-content {
+    transition:
+      block-size 0.22s ease,
+      content-visibility 0.22s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
+.mcp-composer {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+}

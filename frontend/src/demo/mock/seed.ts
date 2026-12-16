@@ -62,6 +62,8 @@ export function crearSeed(): DemoDB {
     notas: [],
     documentos: [],
     logs: [],
+    memorias: {},
+    mcpOperaciones: {},
     eventos: [],
     revisiones: [],
     preferencias: { dia_revision: 0, limite_en_curso: 3, ocultar_deadlines: false },
@@ -857,7 +859,13 @@ Terminamos 6 días tarde. El cuello de botella fue el embalaje: lo empezamos una
 
   // ---------------------------------------------------------------- logs del agente
 
-  const log = (pid: number, titulo: string, contenido: string, dias: number, gestionado = true) => {
+  const log = (
+    pid: number,
+    titulo: string,
+    contenido: string,
+    dias: number,
+    gestionado = true,
+  ): number => {
     const lid = id();
     db.logs.push({
       id: lid,
@@ -879,57 +887,58 @@ Terminamos 6 días tarde. El cuello de botella fue el embalaje: lo empezamos una
       origen: gestionado ? 'mcp' : 'app',
       ocurrido_en: haceDias(dias, 22, 5),
     });
+    return lid;
   };
 
-  log(
+  const lMcpChoques = log(
     pMcp,
     'Sesión: choques por dueño',
     'Implementé la detección de solapes con turnos de noche. Falta el mensaje para el asistente y tests de medianoche. Decisión: calcular en minutos absolutos desde el inicio del rango.',
     1,
   );
-  log(
+  const lMcpDecision = log(
     pMcp,
     'Sesión: registrar_decision',
     'Nueva tool para guardar decisiones como fichas separadas de las ideas. Probada desde Claude Code con operacion_id repetido: no duplica.',
     5,
   );
-  log(
+  const lMcpDisp = log(
     pMcp,
     'Sesión: ver_disponibilidad',
     'La disponibilidad ahora respeta el alcance de la clave: calendarios fuera del alcance aparecen como "Ocupado" sin título.',
     8,
   );
-  log(
+  const lMcpPlan = log(
     pMcp,
     'Sesión: planificar_tarea',
     'Bloques idempotentes por operacion_id. Los bloques que no caen enteros en un hueco se guardan igual, con aviso.',
     12,
   );
-  log(
+  const lPortAstro = log(
     pPortafolio,
     'Sesión: maquetación',
     'Hero y grilla de proyectos listos en Astro. Pendiente: modo oscuro y página de caso de estudio.',
     0,
   );
-  log(
+  const lPortDominio = log(
     pPortafolio,
     'Sesión: dominio',
     'DNS en Cloudflare, HTTPS activo. Redirección www → raíz configurada.',
     5,
   );
-  log(
+  const lHomelabGraf = log(
     pHomelab,
     'Sesión: Grafana',
     'Grafana levantado como quadlet. Prometheus scrapea node_exporter; falta el dashboard de contenedores.',
     16,
   );
-  log(
+  const lBackupsRestic = log(
     pBackups,
     'Sesión: restic',
     'Timer de systemd a las 03:00. Primer snapshot: 2,1 GB. Retención configurada.',
     6,
   );
-  log(
+  const lKotlinLista = log(
     pKotlin,
     'Sesión: lista de hábitos',
     'LazyColumn con hábitos de ejemplo y checkbox. Siguiente: ViewModel y Room.',
@@ -942,6 +951,193 @@ Terminamos 6 días tarde. El cuello de botella fue el embalaje: lo empezamos una
     9,
     false,
   );
+
+  // ---------------------------------------------------------------- memoria estructurada MCP
+
+  db.memorias[pMcp] = {
+    revision: 4,
+    documento_id: null,
+    log_id: lMcpChoques,
+    fecha_actualizacion: haceDias(1, 22, 5),
+    memoria: {
+      de_que_trata:
+        'Servidor MCP de Cassandra para exponer memoria estructurada, tareas, notas de usuario y planificación por calendario a asistentes externos (Claude Code, Codex, OpenCode).',
+      en_que_quede:
+        'Detección de solapes con turnos de noche implementada en minutos absolutos. Quedan pendientes el mensaje de aviso al asistente, los tests de borde en medianoche y la guía de setup.',
+      por_que_asi:
+        'Keys con scopes granulares por proyecto y calendario; operacion_id garantiza idempotencia en reintentos; memoria acotada a 400 palabras y fichas a 150 para evitar ruido.',
+      que_sigue: [
+        'Cerrar subtareas restantes de choques de calendario (mensaje de aviso y tests de medianoche).',
+        'Documentar setup de Claude Code y Codex en el repo.',
+        'Completar pruebas e2e del servidor MCP.',
+      ],
+      fuentes: [
+        { tipo: 'archivo', referencia: 'backend/memorymcp/planning.go' },
+        { tipo: 'archivo', referencia: 'backend/internal/calendario' },
+      ],
+    },
+    fichas: [
+      {
+        id: id(),
+        titulo: 'Cálculo de choques en minutos absolutos desde inicio del rango',
+        contenido:
+          'Los turnos de noche cruzan medianoche hasta las 08:00 del día siguiente. Se eligió normalizar cada intervalo en minutos absolutos respecto al inicio del rango en lugar de comparar por día calendario.',
+        tipo: 'decision',
+        estado: 'implementada',
+        fuentes: [
+          { tipo: 'archivo', referencia: 'backend/internal/calendario' },
+          { tipo: 'nota', referencia: 'Nota de turno Noche en tarea choques' },
+        ],
+        documento_id: null,
+        log_id: lMcpChoques,
+        fecha_creacion: haceDias(1, 22, 5),
+      },
+      {
+        id: id(),
+        titulo: 'Separar fichas de decisión e ideas exploratorias con operacion_id',
+        contenido:
+          'registrar_decision guarda fichas acotadas (150 palabras) con estado explícito (explorada, elegida, implementada, descartada) e idempotencia por operacion_id.',
+        tipo: 'decision',
+        estado: 'implementada',
+        fuentes: [{ tipo: 'archivo', referencia: 'backend/memorymcp/server.go' }],
+        documento_id: null,
+        log_id: lMcpDecision,
+        fecha_creacion: haceDias(5, 22, 5),
+      },
+      {
+        id: id(),
+        titulo: 'Privacidad de calendarios fuera del alcance de la API key',
+        contenido:
+          'ver_disponibilidad oculta títulos de calendarios no autorizados devolviendo bloques genéricos "Ocupado" sin calendario_id para proteger eventos personales.',
+        tipo: 'decision',
+        estado: 'implementada',
+        fuentes: [{ tipo: 'archivo', referencia: 'backend/memorymcp/planning.go' }],
+        documento_id: null,
+        log_id: lMcpDisp,
+        fecha_creacion: haceDias(8, 22, 5),
+      },
+      {
+        id: id(),
+        titulo: 'Guardar bloques fuera de hueco libre con aviso no bloqueante',
+        contenido:
+          'planificar_tarea rechaza solapes con otros bloques de trabajo, pero permite guardar bloques fuera de un hueco libre devolviendo avisos explícitos para el PM.',
+        tipo: 'decision',
+        estado: 'implementada',
+        fuentes: [{ tipo: 'archivo', referencia: 'backend/models/planificacion.go' }],
+        documento_id: null,
+        log_id: lMcpPlan,
+        fecha_creacion: haceDias(12, 22, 5),
+      },
+    ],
+  };
+
+  db.memorias[pPortafolio] = {
+    revision: 2,
+    documento_id: null,
+    log_id: lPortAstro,
+    fecha_actualizacion: haceDias(0, 22, 5),
+    memoria: {
+      de_que_trata:
+        'Portafolio técnico personal en Astro con casos de estudio de arquitectura (empezando por Cassandra) y demo interactiva publicada en Cloudflare Pages.',
+      en_que_quede:
+        'Hero, grilla de proyectos y DNS en Cloudflare listos. En curso la maquetación con Astro y la redacción del caso de estudio de Cassandra.',
+      por_que_asi:
+        'Astro con islas solo donde se requiere interactividad para máxima velocidad; la demo vive en Cloudflare Pages sin tocar el backend real.',
+      que_sigue: [
+        'Terminar maquetación en Astro y modo oscuro.',
+        'Completar capturas y texto final del caso de estudio de Cassandra.',
+        'Publicar demo interactiva en Cloudflare Pages.',
+      ],
+      fuentes: [{ tipo: 'conversacion', referencia: 'Sesión de maquetación en Astro' }],
+    },
+    fichas: [
+      {
+        id: id(),
+        titulo: 'Astro con islas selectivas y demo estática en Cloudflare Pages',
+        contenido:
+          'Elegido Astro para páginas estáticas rápidas con islas interactivas puntuales y despliegue sin servidor en Cloudflare Pages para la demo de Cassandra.',
+        tipo: 'decision',
+        estado: 'elegida',
+        fuentes: [{ tipo: 'nota', referencia: 'Notas del proyecto Portafolio web personal' }],
+        documento_id: null,
+        log_id: lPortDominio,
+        fecha_creacion: haceDias(5, 22, 5),
+      },
+    ],
+  };
+
+  db.memorias[pHomelab] = {
+    revision: 1,
+    documento_id: null,
+    log_id: lHomelabGraf,
+    fecha_actualizacion: haceDias(16, 22, 5),
+    memoria: {
+      de_que_trata:
+        'Migración del homelab a contenedores rootless con Podman quadlets, systemd, Caddy y monitoreo con Prometheus/Grafana.',
+      en_que_quede:
+        'Servicios base y Grafana levantados como quadlets; Prometheus scrapea node_exporter. Falta dashboard de contenedores y renovar wildcard DNS.',
+      por_que_asi:
+        'Podman rootless con archivos .container evita dependencias de daemon root y centraliza logs en journald.',
+      que_sigue: [
+        'Terminar dashboard de contenedores en Grafana.',
+        'Configurar renovación wildcard en Caddy con DNS Cloudflare.',
+      ],
+      fuentes: [{ tipo: 'archivo', referencia: '~/.config/containers/systemd/' }],
+    },
+    fichas: [
+      {
+        id: id(),
+        titulo: 'Usar podman-exporter en lugar de cAdvisor sin root',
+        contenido:
+          'cAdvisor falla en modo rootless; se descartó y se eligió podman-exporter junto con node_exporter montando /proc y /sys en solo lectura.',
+        tipo: 'decision',
+        estado: 'elegida',
+        fuentes: [{ tipo: 'nota', referencia: 'Nota de monitoreo en Homelab' }],
+        documento_id: null,
+        log_id: lHomelabGraf,
+        fecha_creacion: haceDias(16, 22, 5),
+      },
+    ],
+  };
+
+  db.memorias[pBackups] = {
+    revision: 1,
+    documento_id: null,
+    log_id: lBackupsRestic,
+    fecha_actualizacion: haceDias(6, 22, 5),
+    memoria: {
+      de_que_trata:
+        'Automatización de respaldos cifrados del homelab con restic hacia Backblaze B2 y simulacros periódicos de restauración.',
+      en_que_quede:
+        'Timer diario a las 03:00 activo con primer snapshot de 2,1 GB y retención 7d/4w/6m. Pendiente probar una restauración completa.',
+      por_que_asi:
+        'Restic ofrece deduplicación y cifrado cliente-side; la política forget mantiene espacio acotado en B2.',
+      que_sigue: [
+        'Ejecutar y cronometrar restauración de prueba desde restic.',
+        'Configurar alerta si el timer nocturno falla.',
+      ],
+      fuentes: [{ tipo: 'archivo', referencia: 'Runbook: restaurar desde restic' }],
+    },
+    fichas: [],
+  };
+
+  db.memorias[pKotlin] = {
+    revision: 1,
+    documento_id: null,
+    log_id: lKotlinLista,
+    fecha_actualizacion: haceDias(2, 22, 5),
+    memoria: {
+      de_que_trata:
+        'Aplicación Android nativa en Kotlin y Jetpack Compose para seguimiento diario de hábitos offline.',
+      en_que_quede:
+        'Pantalla inicial con LazyColumn y checkboxes lista. Siguiente paso: ViewModel y persistencia en Room.',
+      por_que_asi:
+        'Estado elevado al ViewModel con keys estables en LazyColumn para conservar animaciones y desacoplar UI de persistencia.',
+      que_sigue: ['Implementar capa Room y ViewModel de hábitos.'],
+      fuentes: [{ tipo: 'conversacion', referencia: 'Sesión lista de hábitos' }],
+    },
+    fichas: [],
+  };
 
   // ---------------------------------------------------------------- revisiones semanales
 

@@ -1,0 +1,8 @@
+name = "cassandra-demo"
+compatibility_date = "2025-12-01"
+pages_build_output_dir = "dist/frontend/browser"
+
+# Fallback de IA para /demo-agent (Cloudflare Workers AI).
+# El proveedor principal (Gemini Flash) usa el secreto GEMINI_API_KEY configurado en Cloudflare Pages.
+[ai]
+binding = "AI"
