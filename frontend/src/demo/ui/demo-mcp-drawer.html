@@ -1,0 +1,297 @@
+<dialog
+  #dialogEl
+  id="demo-mcp-drawer"
+  class="mcp-drawer bg-background text-text-main border-surface-border"
+  aria-labelledby="demo-mcp-title"
+  closedby="any"
+  (close)="alCerrarDialogo()"
+  (pointerdown)="alPointerDownDialogo($event)"
+  (pointerup)="alPointerUpDialogo($event)"
+>
+  <header
+    class="flex items-center justify-between gap-3 px-4 py-3.5 bg-surface border-b border-surface-border"
+  >
+    <div class="flex items-center gap-2 min-w-0 flex-wrap">
+      <h1 id="demo-mcp-title" class="m-0 text-sm font-bold inline-flex items-center gap-1.5">
+        <span class="font-mono text-primary-text" aria-hidden="true">&gt;_</span>
+        Agente MCP
+      </h1>
+      <span
+        class="font-mono text-[11px] px-2 py-0.5 rounded-full border"
+        [class.border-warning-border]="sesion.modoFallback()"
+        [class.bg-warning-surface]="sesion.modoFallback()"
+        [class.text-warning-text]="sesion.modoFallback()"
+        [class.border-info-border]="!sesion.modoFallback()"
+        [class.bg-info-surface]="!sesion.modoFallback()"
+        [class.text-info-text]="!sesion.modoFallback()"
+      >
+        {{ etiquetaProveedor() }}
+      </span>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      @if (sesion.mensajes().length > 0) {
+        <button
+          type="button"
+          class="mcp-focus text-xs font-medium px-2.5 py-1.5 rounded-lg border border-surface-border bg-transparent text-text-main hover:bg-surface-border cursor-pointer"
+          (click)="reiniciar()"
+          title="Iniciar una nueva sesión"
+        >
+          Nueva sesión
+        </button>
+      }
+      <button
+        type="button"
+        class="mcp-focus text-xs font-medium px-2.5 py-1.5 rounded-lg border border-surface-border bg-transparent text-text-main hover:bg-surface-border cursor-pointer"
+        aria-label="Cerrar panel de Agente MCP"
+        (click)="cerrar()"
+        autofocus
+      >
+        Cerrar
+      </button>
+    </div>
+  </header>
+
+  <div
+    class="mcp-notice px-4 py-2.5 text-xs leading-relaxed border-b"
+    [class.bg-warning-surface]="sesion.modoFallback() || sesion.avisoEstado() !== null"
+    [class.border-warning-border]="sesion.modoFallback() || sesion.avisoEstado() !== null"
+    [class.text-warning-text]="sesion.modoFallback() || sesion.avisoEstado() !== null"
+    [class.bg-info-surface]="!sesion.modoFallback() && sesion.avisoEstado() === null"
+    [class.border-info-border]="!sesion.modoFallback() && sesion.avisoEstado() === null"
+    [class.text-text-muted]="!sesion.modoFallback() && sesion.avisoEstado() === null"
+    role="status"
+    aria-live="polite"
+  >
+    @if (sesion.avisoEstado(); as aviso) {
+      <p class="m-0">{{ aviso }}</p>
+    } @else {
+      <p class="m-0">
+        <strong class="text-text-main">Demo local de MCP:</strong> las 13 herramientas corren sobre
+        los datos de ejemplo de tu navegador y piden confirmación antes de escribir. Las consultas
+        de texto libre están sujetas a disponibilidad de los proveedores (Gemini Flash / Cloudflare
+        Workers AI).
+      </p>
+    }
+  </div>
+
+  <div #timelineEl class="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3.5">
+    @if (sesion.mensajes().length === 0) {
+      <section aria-label="Escenarios rápidos del agente MCP">
+        <p class="m-0 mb-3.5 text-xs leading-relaxed text-text-muted">
+          En producción Cassandra no usa un chat interno: expones tus proyectos, memoria, notas y
+          calendario a agentes como Claude Code o Codex vía
+          <code class="font-mono text-text-main">cassandra-memory</code>. Prueba un flujo real aquí:
+        </p>
+
+        <div class="grid gap-2.5">
+          @for (esc of escenarios; track esc.id) {
+            <button
+              type="button"
+              class="mcp-scenario-card mcp-focus text-start flex flex-col gap-1 px-3.5 py-3 rounded-xl border border-surface-border bg-surface text-text-main hover:border-primary cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed transition-colors"
+              [disabled]="sesion.cargando()"
+              (click)="ejecutarEscenario(esc.id)"
+            >
+              <span class="text-sm font-semibold">{{ esc.titulo }}</span>
+              <span class="text-xs leading-snug text-text-muted">{{ esc.subtitulo }}</span>
+            </button>
+          }
+        </div>
+      </section>
+    } @else {
+      <div
+        class="flex flex-wrap gap-1.5 pb-2 border-b border-surface-border"
+        aria-label="Otros escenarios guiados"
+      >
+        @for (esc of escenarios; track esc.id) {
+          <button
+            type="button"
+            class="mcp-focus text-[11px] font-medium px-2.5 py-1 rounded-full border border-surface-border bg-surface text-text-main hover:border-primary cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+            [disabled]="sesion.cargando() || sesion.pendientesConfirmacion() > 0"
+            (click)="ejecutarEscenario(esc.id)"
+          >
+            {{ esc.titulo }}
+          </button>
+        }
+      </div>
+
+      @for (msg of sesion.mensajes(); track msg.id) {
+        <article
+          class="p-3 rounded-xl border flex flex-col gap-2"
+          [class.border-primary]="msg.rol === 'usuario'"
+          [class.bg-surface]="msg.rol !== 'sistema'"
+          [class.border-surface-border]="msg.rol === 'asistente'"
+          [class.border-warning-border]="msg.rol === 'sistema'"
+          [class.bg-warning-surface]="msg.rol === 'sistema'"
+        >
+          <div class="text-[11px] font-bold uppercase tracking-wider text-text-muted">
+            @switch (msg.rol) {
+              @case ('usuario') {
+                <span>Tú</span>
+              }
+              @case ('asistente') {
+                <span>Agente MCP</span>
+              }
+              @case ('sistema') {
+                <span>Disponibilidad de proveedores</span>
+              }
+            }
+          </div>
+
+          <p class="m-0 text-xs leading-relaxed whitespace-pre-line">{{ msg.texto }}</p>
+
+          @if (msg.escenarioSugeridoId; as sugId) {
+            <div class="flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="mcp-focus text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary text-on-primary hover:bg-primary-hover cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+                [disabled]="sesion.cargando()"
+                (click)="ejecutarEscenario(sugId)"
+              >
+                Probar escenario guiado: {{ nombreEscenario(sugId) }}
+              </button>
+            </div>
+          }
+
+          @if (msg.trazas.length > 0) {
+            <div class="flex flex-col gap-2">
+              @for (traza of msg.trazas; track traza.id) {
+                <details
+                  class="mcp-trace rounded-lg border bg-background"
+                  [class.border-warning-border]="traza.estado === 'pendiente'"
+                  [class.border-danger]="traza.estado === 'error'"
+                  [class.border-surface-border]="
+                    traza.estado !== 'pendiente' && traza.estado !== 'error'
+                  "
+                  [class.opacity-75]="traza.estado === 'rechazado'"
+                  [open]="traza.estado === 'pendiente'"
+                >
+                  <summary
+                    class="mcp-trace-summary mcp-focus flex items-center gap-2 px-2.5 py-2 cursor-pointer text-xs flex-wrap"
+                  >
+                    <code class="font-mono font-semibold text-text-main">{{ traza.tool }}</code>
+                    <span
+                      class="font-mono text-[10px] px-1.5 py-0.5 rounded border"
+                      [class.border-warning-border]="traza.mode === 'write'"
+                      [class.text-warning-text]="traza.mode === 'write'"
+                      [class.border-surface-border]="traza.mode !== 'write'"
+                      [class.text-text-muted]="traza.mode !== 'write'"
+                    >
+                      {{ traza.mode === 'write' ? 'ESCRITURA' : 'LECTURA' }}
+                    </span>
+                    <span class="ms-auto text-[11px] text-text-muted">
+                      {{ etiquetaEstadoTraza(traza) }}
+                    </span>
+                  </summary>
+
+                  <div class="px-2.5 pb-2.5 flex flex-col gap-2 border-t border-surface-border">
+                    <p class="m-0 mt-2 text-xs leading-snug">
+                      {{ traza.resumenConfirmacion || traza.titulo }}
+                    </p>
+
+                    <div class="flex flex-col gap-1">
+                      <span class="text-[10px] uppercase tracking-wider text-text-muted">
+                        Argumentos
+                      </span>
+                      <pre
+                        class="m-0 p-2 rounded-md bg-surface border border-surface-border font-mono text-[11px] leading-snug max-h-44 overflow-auto"
+                      ><code>{{ formatearJson(traza.args) }}</code></pre>
+                    </div>
+
+                    @if (traza.estado === 'pendiente') {
+                      <div class="flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          class="mcp-focus text-xs font-semibold px-3 py-1.5 rounded-lg border border-surface-border bg-transparent text-text-main hover:bg-surface-border cursor-pointer"
+                          (click)="resolverEscritura(msg.id, traza.id, false)"
+                        >
+                          Rechazar
+                        </button>
+                        <button
+                          type="button"
+                          class="mcp-focus text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary text-on-primary hover:bg-primary-hover cursor-pointer"
+                          (click)="resolverEscritura(msg.id, traza.id, true)"
+                        >
+                          Aplicar cambio
+                        </button>
+                      </div>
+                    }
+
+                    @if (traza.error) {
+                      <p class="m-0 text-xs text-danger">{{ traza.error }}</p>
+                    }
+
+                    @if (traza.resultado !== undefined) {
+                      <div class="flex flex-col gap-1">
+                        <span class="text-[10px] uppercase tracking-wider text-text-muted">
+                          Respuesta MCP
+                        </span>
+                        <pre
+                          class="m-0 p-2 rounded-md bg-surface border border-surface-border font-mono text-[11px] leading-snug max-h-44 overflow-auto"
+                        ><code>{{ formatearJson(traza.resultado) }}</code></pre>
+                      </div>
+                    }
+
+                    @if (traza.rutasAfectadas.length > 0) {
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (destino of traza.rutasAfectadas; track destino.ruta) {
+                          <button
+                            type="button"
+                            class="mcp-route-btn mcp-focus text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-primary bg-primary/15 text-primary-text hover:bg-primary/25 cursor-pointer"
+                            (click)="abrirRuta(destino)"
+                          >
+                            {{ destino.etiqueta }} →
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                </details>
+              }
+            </div>
+          }
+        </article>
+      }
+
+      @if (sesion.cargando()) {
+        <div class="font-mono text-xs text-text-muted px-1 py-2" role="status" aria-live="polite">
+          Consultando agente MCP y ejecutando herramientas…
+        </div>
+      }
+    }
+  </div>
+
+  <form
+    class="mcp-composer px-4 pt-3 bg-surface border-t border-surface-border flex flex-col gap-2"
+    (submit)="enviarFormulario($event)"
+  >
+    <label for="demo-mcp-input" class="sr-only">Instrucción para el agente MCP</label>
+    <textarea
+      #promptInput
+      id="demo-mcp-input"
+      class="w-full resize-none px-3 py-2 rounded-lg border border-surface-border bg-background text-text-main placeholder:text-text-muted text-xs leading-relaxed"
+      rows="2"
+      maxlength="800"
+      [value]="borrador()"
+      [disabled]="sesion.cargando() || sesion.pendientesConfirmacion() > 0"
+      [placeholder]="
+        sesion.pendientesConfirmacion() > 0
+          ? 'Confirma o rechaza las escrituras pendientes para continuar…'
+          : 'Ej.: ¿Qué tareas abiertas tengo en Asistente PM y cuándo puedo planificarlas?'
+      "
+      (input)="alEscribir($event)"
+      (keydown)="alTeclaInput($event)"
+    ></textarea>
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[11px] text-text-muted">
+        Enter para enviar · Escrituras siempre con confirmación
+      </span>
+      <button
+        type="submit"
+        class="mcp-focus text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-primary text-on-primary hover:bg-primary-hover cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+        [disabled]="!puedeEnviar()"
+      >
+        Enviar
+      </button>
+    </div>
+  </form>
+</dialog>
