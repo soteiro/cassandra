@@ -89,6 +89,7 @@ const ALLOWED_TOOL_NAMES = new Set([
 
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://cassandra-demo.pages.dev',
+  'https://demo-cassandra.soteiro.dev',
   'http://localhost:4200',
   'http://127.0.0.1:4200',
   'http://localhost:8788',
@@ -113,13 +114,20 @@ function jsonResponse(
   });
 }
 
-function esOrigenPermitido(originRaw: string | null, env: DemoAgentEnv): boolean {
+function esOrigenPermitido(
+  originRaw: string | null,
+  requestOrigin: string | null,
+  env: DemoAgentEnv,
+): boolean {
   if (!originRaw) return false;
   let origin: string;
   try {
     origin = new URL(originRaw).origin;
   } catch {
     return false;
+  }
+  if (requestOrigin && origin === requestOrigin) {
+    return true;
   }
   if (DEFAULT_ALLOWED_ORIGINS.includes(origin) || PREVIEW_ORIGIN_RE.test(origin)) {
     return true;
@@ -132,10 +140,16 @@ function esOrigenPermitido(originRaw: string | null, env: DemoAgentEnv): boolean
 }
 
 function verificarOrigen(request: Request, env: DemoAgentEnv): boolean {
+  let requestOrigin: string | null = null;
+  try {
+    requestOrigin = new URL(request.url).origin;
+  } catch {
+    requestOrigin = null;
+  }
   const origin = request.headers.get('Origin');
-  if (origin) return esOrigenPermitido(origin, env);
+  if (origin) return esOrigenPermitido(origin, requestOrigin, env);
   const referer = request.headers.get('Referer');
-  if (referer) return esOrigenPermitido(referer, env);
+  if (referer) return esOrigenPermitido(referer, requestOrigin, env);
   return false;
 }
 

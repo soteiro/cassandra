@@ -14,7 +14,7 @@ const TOOLS_PAYLOAD = MCP_TOOL_DEFINITIONS.map((t) => ({
 
 function crearRequest(
   body: unknown,
-  opciones: { method?: string; origin?: string | null; ip?: string } = {},
+  opciones: { method?: string; origin?: string | null; ip?: string; url?: string } = {},
 ): Request {
   const headers = new Headers({ 'Content-Type': 'application/json' });
   if (opciones.origin !== null) {
@@ -22,7 +22,7 @@ function crearRequest(
   }
   if (opciones.ip) headers.set('CF-Connecting-IP', opciones.ip);
   const method = opciones.method ?? 'POST';
-  return new Request('https://cassandra-demo.pages.dev/demo-agent', {
+  return new Request(opciones.url ?? 'https://cassandra-demo.pages.dev/demo-agent', {
     method,
     headers,
     body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
@@ -66,6 +66,39 @@ describe('Cloudflare Pages Function /demo-agent', () => {
       { rateStore: store },
     );
     expect(rBig.status).toBe(413);
+  });
+
+  it('permite peticiones same-origin desde dominio propio (demo-cassandra.soteiro.dev) y bloquea cross-origin', async () => {
+    const store = new Map<string, number[]>();
+    const aiMock: WorkersAiBinding = {
+      run: vi.fn(async () => ({ response: 'Hola desde dominio propio.' })),
+    };
+
+    const rSame = await handleDemoAgentRequest(
+      crearRequest(
+        { messages: [{ role: 'user', content: 'hola' }], tools: TOOLS_PAYLOAD },
+        {
+          url: 'https://demo-cassandra.soteiro.dev/demo-agent',
+          origin: 'https://demo-cassandra.soteiro.dev',
+        },
+      ),
+      { AI: aiMock },
+      { rateStore: store },
+    );
+    expect(rSame.status).toBe(200);
+
+    const rCross = await handleDemoAgentRequest(
+      crearRequest(
+        { messages: [{ role: 'user', content: 'hola' }], tools: TOOLS_PAYLOAD },
+        {
+          url: 'https://demo-cassandra.soteiro.dev/demo-agent',
+          origin: 'https://otro-sitio.example',
+        },
+      ),
+      { AI: aiMock },
+      { rateStore: store },
+    );
+    expect(rCross.status).toBe(403);
   });
 
   it('usa Gemini Flash como proveedor principal, limpia additionalProperties y agrupa tool responses', async () => {
