@@ -41,7 +41,7 @@ configuración `demo` de `angular.json`).
   antes de escribir, e incluye 4 escenarios guiados que funcionan sin API externa. Para consultas
   de texto libre, `frontend/functions/demo-agent.ts` expone `POST /demo-agent` en Cloudflare Pages:
   - **Proveedor principal:** Gemini Flash — configurar el secret `GEMINI_API_KEY` en Cloudflare
-    Pages (*Settings → Variables and Secrets*; opcional `GEMINI_MODEL`, defecto `gemini-2.5-flash`).
+    Pages (*Settings → Variables and Secrets*; opcional `GEMINI_MODEL`, defecto `gemini-3.5-flash-lite`).
   - **Fallback secundario:** Cloudflare Workers AI — enlazado vía `[ai] binding = "AI"` en
     `frontend/wrangler.toml` (opcional `CF_AI_MODEL`, defecto `@cf/meta/llama-3.3-70b-instruct-fp8-fast`).
   - **Fallback final y límites:** si ambos proveedores fallan o se alcanza el rate-limit por IP

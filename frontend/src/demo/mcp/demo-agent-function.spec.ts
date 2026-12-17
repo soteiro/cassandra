@@ -205,6 +205,80 @@ describe('Cloudflare Pages Function /demo-agent', () => {
     expect(body.tool_calls[0].name).toBe('obtener_contexto');
   });
 
+  it('usa gemini-3.5-flash-lite por defecto y conserva thoughtSignature de ida y vuelta', async () => {
+    let capturedUrl = '';
+    let capturedBody: Record<string, unknown> = {};
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      capturedUrl = String(input);
+      capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    functionCall: { name: 'buscar_memoria', args: { proyecto_id: 1, q: 'x' } },
+                    thoughtSignature: 'firma-nueva',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    const req = crearRequest({
+      messages: [
+        { role: 'user', content: 'Retoma el proyecto' },
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            {
+              id: 'c1',
+              name: 'obtener_contexto',
+              args: { proyecto_id: 1 },
+              thought_signature: 'firma-previa',
+            },
+          ],
+        },
+        { role: 'tool', tool_call_id: 'c1', tool_name: 'obtener_contexto', content: '{}' },
+      ],
+      tools: TOOLS_PAYLOAD,
+    });
+
+    const res = await handleDemoAgentRequest(
+      req,
+      { GEMINI_API_KEY: 'test-key-123' },
+      {
+        fetchFn: fetchMock as unknown as typeof fetch,
+        nowFn: () => 1_700_000_000_000,
+        rateStore: new Map(),
+      },
+    );
+
+    expect(res.status).toBe(200);
+    expect(capturedUrl).toContain('/models/gemini-3.5-flash-lite:generateContent');
+
+    // La firma recibida del cliente vuelve a Gemini junto a su functionCall.
+    const contents = capturedBody['contents'] as {
+      role: string;
+      parts: Record<string, unknown>[];
+    }[];
+    expect(contents[1].role).toBe('model');
+    expect(contents[1].parts[0]['thoughtSignature']).toBe('firma-previa');
+
+    // La firma nueva de Gemini se entrega al cliente para el siguiente turno.
+    const body = (await res.json()) as {
+      tool_calls: { name: string; thought_signature?: string }[];
+    };
+    expect(body.tool_calls[0].name).toBe('buscar_memoria');
+    expect(body.tool_calls[0].thought_signature).toBe('firma-nueva');
+  });
+
   it('hace fallback automático a Cloudflare Workers AI cuando Gemini falla o devuelve 429', async () => {
     const store = new Map<string, number[]>();
     const fetchMock = vi.fn(async () => new Response('Rate limited', { status: 429 }));
