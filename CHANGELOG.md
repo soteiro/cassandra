@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.36.1](https://github.com/soteiro/cassandra/compare/v0.36.0...v0.36.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **demo:** usar gemini-3.5-flash-lite y conservar thoughtSignature ([1f5e6ac](https://github.com/soteiro/cassandra/commit/1f5e6ac695ff21c9cfb37b53ad6a9b6c14b8fe07))
+* **demo:** usar gemini-3.5-flash-lite y conservar thoughtSignature ([6b49ddf](https://github.com/soteiro/cassandra/commit/6b49ddf6d7fcf3a7d6b9c6964cddf9afa7f31d5c))
+
 ## [0.36.0](https://github.com/soteiro/cassandra/compare/v0.35.0...v0.36.0) (2026-12-17)
 
 
