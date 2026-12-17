@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.36.0](https://github.com/soteiro/cassandra/compare/v0.35.0...v0.36.0) (2026-12-17)
+
+
+### Features
+
+* **demo:** agregar transicion de entrada y salida al drawer MCP ([a7355a4](https://github.com/soteiro/cassandra/commit/a7355a4331e429aa86f4ce11747254b6777c1293))
+
+
+### Bug Fixes
+
+* **demo:** agregar skill MCP, corregir esquema Gemini y prevalidar escrituras ([df6ea03](https://github.com/soteiro/cassandra/commit/df6ea0320e19b41a52af252dacfd052eb8a690e6))
+* **demo:** aplicar transparencia y blur al backdrop del drawer MCP ([32f2468](https://github.com/soteiro/cassandra/commit/32f246843746aad37b87cb7eec627891980affb7))
+* **demo:** corregir /demo-agent, esquema Gemini, skill MCP y transición del drawer ([47c1a81](https://github.com/soteiro/cassandra/commit/47c1a815ca5457dfd6d61ca36066d83d84cfebc3))
+* **demo:** permitir mismo origen y dominio propio en /demo-agent ([eccb489](https://github.com/soteiro/cassandra/commit/eccb4894dafe8ccfe56404cf54dfc7ecd2cadc5a))
+
 ## [0.35.0](https://github.com/soteiro/cassandra/compare/v0.34.0...v0.35.0) (2026-12-16)
 
 
