@@ -1,6 +1,7 @@
 name: Deploy QA
 
-# Cada merge a qa: tests completos → binario → deploy en el servidor de QA (:8081).
+# Cada merge a qa: binario → deploy en el servidor de QA (:8081).
+# Los tests ya corrieron en el PR hacia qa.
 # QA se reinicia desde cero en cada deploy (migraciones + datos demo).
 on:
   push:
@@ -18,12 +19,8 @@ env:
   NODE_VERSION: '24'
 
 jobs:
-  tests:
-    uses: ./.github/workflows/ci.yml
-
   build:
     name: Binario de QA
-    needs: tests
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}

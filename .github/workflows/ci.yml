@@ -1,12 +1,12 @@
 name: CI
 
-# Solo PRs hacia qa/main. Las ramas personales no disparan nada.
+# Solo PRs hacia qa/main (y disparo manual). Las ramas personales no disparan nada.
 # Los PRs desde forks no reciben secrets; en Settings → Actions conviene exigir
 # aprobación manual para colaboradores externos.
 #
-# No hay trigger de push: el código ya se testeó en el PR, y el gate previo a producción
-# es el que release-please.yml ejecuta (workflow_call) al mergear el PR de release.
-# Tampoco corre en el PR de release-please, que solo toca el changelog y el manifest.
+# No hay trigger de push ni repetición en deploy-qa/release-please: el código se
+# valida en el PR hacia qa y en el PR hacia main. Tampoco corre en el PR de
+# release-please, que solo toca el changelog y el manifest.
 on:
   pull_request:
     branches: [main, qa]
@@ -14,12 +14,8 @@ on:
       - CHANGELOG.md
       - .release-please-manifest.json
   workflow_dispatch:
-  # Reutilizado por deploy-qa.yml (antes del deploy a QA) y por release-please.yml
-  # (antes del build de release).
-  workflow_call:
 
-# Un push nuevo al mismo PR o rama cancela la ejecución anterior. github.workflow
-# distingue la ejecución directa ("CI") de la llamada desde la release.
+# Un push nuevo al mismo PR o rama cancela la ejecución anterior.
 concurrency:
   group: ${{ github.workflow }}-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
