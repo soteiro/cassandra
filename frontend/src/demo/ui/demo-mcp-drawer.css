@@ -1,4 +1,4 @@
-/* Solo reglas nativas de <dialog> y <details> que Tailwind no expresa directamente. */
+/* Reglas nativas de <dialog> (transición top-layer) y <details> que Tailwind no expresa directamente. */
 
 .mcp-drawer {
   margin: 0;
@@ -12,6 +12,17 @@
   border-inline-start-width: 1px;
   border-inline-start-style: solid;
   box-shadow: -12px 0 40px rgb(0 0 0 / 0.45);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.26s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mcp-drawer {
+    transform: translateX(100%);
+  }
 }
 
 /* Regla dialog: acotar display a [open] para no romper el estado cerrado. */
@@ -20,15 +31,60 @@
   flex-direction: column;
 }
 
+.mcp-drawer[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  .mcp-drawer[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mcp-drawer[open]:where(:not([data-closing])) {
+    transform: translateX(0);
+  }
+
+  @starting-style {
+    .mcp-drawer[open]:where(:not([data-closing])) {
+      transform: translateX(100%);
+    }
+  }
+}
+
 .mcp-drawer:modal {
   overscroll-behavior: contain;
 }
 
 .mcp-drawer::backdrop {
-  background: color-mix(in srgb, var(--color-overlay, #000000) 55%, transparent);
-  backdrop-filter: blur(2px);
+  background-color: transparent;
+  backdrop-filter: blur(0px);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.26s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+.mcp-drawer[open]:where(:not([data-closing]))::backdrop {
+  background-color: color-mix(in srgb, var(--color-overlay, #000000) 55%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+@starting-style {
+  .mcp-drawer[open]:where(:not([data-closing]))::backdrop {
+    background-color: transparent;
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mcp-drawer,
+  .mcp-drawer::backdrop {
+    transition-duration: 0.1s;
+  }
 }
 
 @media (max-width: 640px) {
