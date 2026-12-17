@@ -1,5 +1,90 @@
 # Changelog
 
+## [0.36.1](https://github.com/soteiro/cassandra/compare/v0.36.0...v0.36.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **demo:** usar gemini-3.5-flash-lite y conservar thoughtSignature ([1f5e6ac](https://github.com/soteiro/cassandra/commit/1f5e6ac695ff21c9cfb37b53ad6a9b6c14b8fe07))
+* **demo:** usar gemini-3.5-flash-lite y conservar thoughtSignature ([6b49ddf](https://github.com/soteiro/cassandra/commit/6b49ddf6d7fcf3a7d6b9c6964cddf9afa7f31d5c))
+
+## [0.36.0](https://github.com/soteiro/cassandra/compare/v0.35.0...v0.36.0) (2026-12-17)
+
+
+### Features
+
+* **demo:** agregar transicion de entrada y salida al drawer MCP ([a7355a4](https://github.com/soteiro/cassandra/commit/a7355a4331e429aa86f4ce11747254b6777c1293))
+
+
+### Bug Fixes
+
+* **demo:** agregar skill MCP, corregir esquema Gemini y prevalidar escrituras ([df6ea03](https://github.com/soteiro/cassandra/commit/df6ea0320e19b41a52af252dacfd052eb8a690e6))
+* **demo:** aplicar transparencia y blur al backdrop del drawer MCP ([32f2468](https://github.com/soteiro/cassandra/commit/32f246843746aad37b87cb7eec627891980affb7))
+* **demo:** corregir /demo-agent, esquema Gemini, skill MCP y transición del drawer ([47c1a81](https://github.com/soteiro/cassandra/commit/47c1a815ca5457dfd6d61ca36066d83d84cfebc3))
+* **demo:** permitir mismo origen y dominio propio en /demo-agent ([eccb489](https://github.com/soteiro/cassandra/commit/eccb4894dafe8ccfe56404cf54dfc7ecd2cadc5a))
+
+## [0.35.0](https://github.com/soteiro/cassandra/compare/v0.34.0...v0.35.0) (2026-12-16)
+
+
+### Features
+
+* **demo:** agente MCP interactivo para la demo en Cloudflare Pages ([5238703](https://github.com/soteiro/cassandra/commit/5238703409de0dc318c7bd9948356822d46f3554))
+* **demo:** agregar motor MCP en navegador y escenarios guiados ([a9d5938](https://github.com/soteiro/cassandra/commit/a9d59387237b2cc3d3e5cad83ba6effa0875217b))
+* **demo:** agregar Pages Function /demo-agent con Gemini Flash y fallback Workers AI ([cf7994b](https://github.com/soteiro/cassandra/commit/cf7994b92be203b853f5efb0adbf4e0ec2cf6f5a))
+* **demo:** agregar panel UI Agente MCP con confirmacion y refresco en vivo ([6087854](https://github.com/soteiro/cassandra/commit/608785420dd9b2e63b2e0aa25678bf4b9d1e53fd))
+
+## [0.34.0](https://github.com/soteiro/cassandra/compare/v0.33.0...v0.34.0) (2026-12-15)
+
+
+### Features
+
+* **mobile:** migrar a Capacitor 9 y Android SDK 37 ([3a612cf](https://github.com/soteiro/cassandra/commit/3a612cff0d6f0fb212a211fada6a3808cd500fd2))
+* **mobile:** migrar a Capacitor 9 y Android SDK 37 ([9ec13b1](https://github.com/soteiro/cassandra/commit/9ec13b16b39ff83b0c8d72d1efff782719ff2f25))
+
+
+### Bug Fixes
+
+* **deps:** actualizar Capacitor a 8.7.1 y resolver alertas restantes ([9cb7cc4](https://github.com/soteiro/cassandra/commit/9cb7cc40cf8601c1b8bba12fdbb2daf658dec493))
+* **deps:** actualizar dependencias vulnerables en backend y frontend ([57f8857](https://github.com/soteiro/cassandra/commit/57f8857baaa8d219953b7146a533f6f5d428031f))
+* **deps:** resolver alertas de Dependabot en backend y frontend ([16a2e26](https://github.com/soteiro/cassandra/commit/16a2e26cab4ca613ac151c00a4e9fd7681f30cd5))
+
+## [0.33.0](https://github.com/soteiro/cassandra/compare/v0.32.0...v0.33.0) (2026-12-15)
+
+
+### Features
+
+* **config:** agregar gestión y validación de llaves de cifrado CRM ([16e336b](https://github.com/soteiro/cassandra/commit/16e336ba354750d683bdeca4528c156f6d15228f))
+* **crm:** agregar migración reanudable y rotación de llaves del CRM ([dbf14da](https://github.com/soteiro/cassandra/commit/dbf14da0853f11cfcef24cdafe1342a36799d63b))
+* **crm:** cifrar datos del CRM en backend con migración regresiva ([#154](https://github.com/soteiro/cassandra/issues/154)) ([bdc24da](https://github.com/soteiro/cassandra/commit/bdc24da7b2cc05ffc9c65b2cd41797714dd7bc8b))
+* **crm:** cifrar personas, interacciones, reflexiones y limpiar logs ([1d46dcd](https://github.com/soteiro/cassandra/commit/1d46dcd07157e0ba19f31a27a212200eaf57c4c1))
+* **crm:** implementar cifrado autenticado AES-256-GCM versionado ([74a9d75](https://github.com/soteiro/cassandra/commit/74a9d756e063e27ac6776c646e57423f24105c2e))
+
+
+### Bug Fixes
+
+* **crm:** remove size parameter from avatar URLs in persona card and CRM page ([987fe98](https://github.com/soteiro/cassandra/commit/987fe98c16b77df232137a59306f08934295fea5))
+
+## [0.32.0](https://github.com/soteiro/cassandra/compare/v0.31.0...v0.32.0) (2026-12-14)
+
+
+### Features
+
+* **tareas:** agregar autofetch cada 5 min en vistas de tareas ([8482b61](https://github.com/soteiro/cassandra/commit/8482b61a8002244dfb6a96c9122c579dd4870ed4))
+* **tareas:** autoajustar altura de textareas en modal con field-sizing-content ([c4c6da9](https://github.com/soteiro/cassandra/commit/c4c6da9937547883dcf09377a0b3f3643c57fa6a))
+* **tareas:** autofetch cada 5 min y autoajuste de textareas en modal ([a70bf8c](https://github.com/soteiro/cassandra/commit/a70bf8cca7ff0e19525e25ef12fa144216ecf46f))
+
+## [0.31.0](https://github.com/soteiro/cassandra/compare/v0.30.1...v0.31.0) (2026-12-06)
+
+
+### Features
+
+* **notas:** captura rápida en command bar con selector de tareas y Markdown ([70666c0](https://github.com/soteiro/cassandra/commit/70666c03c07ae6ee446d641f7211e484b1fd83ee))
+* **notas:** captura rápida en command bar con selector de tareas y Markdown ([69c3f79](https://github.com/soteiro/cassandra/commit/69c3f79ec8ca77b43fafd5677bc2c30da4ec74c9))
+* **revision:** agregar pulso del sistema, reincidencia de estancadas y alineación de proyectos ([61e3af8](https://github.com/soteiro/cassandra/commit/61e3af803f8a88b7ac98954bda45a89da5e0680a))
+* **revision:** pulso del sistema, reincidencia de estancadas y alineación de proyectos ([2c0261d](https://github.com/soteiro/cassandra/commit/2c0261d5ae0779e6a4984157b86759fa13aa5ceb))
+* **tareas:** registrar tiempo real y cruce estimado vs real en analíticas ([4252425](https://github.com/soteiro/cassandra/commit/42524253061eb2a5693cb4bd931a727a32b56ac4))
+* **tareas:** registrar tiempo real y cruce estimado vs real en analíticas ([bd86107](https://github.com/soteiro/cassandra/commit/bd861076d770ca0873697f6d93a5cb75868e81a2))
+
 ## [0.30.1](https://github.com/soteiro/cassandra/compare/v0.30.0...v0.30.1) (2026-12-03)
 
 
