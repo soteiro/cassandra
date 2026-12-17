@@ -14,7 +14,7 @@ const TOOLS_PAYLOAD = MCP_TOOL_DEFINITIONS.map((t) => ({
 
 function crearRequest(
   body: unknown,
-  opciones: { method?: string; origin?: string | null; ip?: string } = {},
+  opciones: { method?: string; origin?: string | null; ip?: string; url?: string } = {},
 ): Request {
   const headers = new Headers({ 'Content-Type': 'application/json' });
   if (opciones.origin !== null) {
@@ -22,7 +22,7 @@ function crearRequest(
   }
   if (opciones.ip) headers.set('CF-Connecting-IP', opciones.ip);
   const method = opciones.method ?? 'POST';
-  return new Request('https://cassandra-demo.pages.dev/demo-agent', {
+  return new Request(opciones.url ?? 'https://cassandra-demo.pages.dev/demo-agent', {
     method,
     headers,
     body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined,
@@ -68,6 +68,39 @@ describe('Cloudflare Pages Function /demo-agent', () => {
     expect(rBig.status).toBe(413);
   });
 
+  it('permite peticiones same-origin desde dominio propio (demo-cassandra.soteiro.dev) y bloquea cross-origin', async () => {
+    const store = new Map<string, number[]>();
+    const aiMock: WorkersAiBinding = {
+      run: vi.fn(async () => ({ response: 'Hola desde dominio propio.' })),
+    };
+
+    const rSame = await handleDemoAgentRequest(
+      crearRequest(
+        { messages: [{ role: 'user', content: 'hola' }], tools: TOOLS_PAYLOAD },
+        {
+          url: 'https://demo-cassandra.soteiro.dev/demo-agent',
+          origin: 'https://demo-cassandra.soteiro.dev',
+        },
+      ),
+      { AI: aiMock },
+      { rateStore: store },
+    );
+    expect(rSame.status).toBe(200);
+
+    const rCross = await handleDemoAgentRequest(
+      crearRequest(
+        { messages: [{ role: 'user', content: 'hola' }], tools: TOOLS_PAYLOAD },
+        {
+          url: 'https://demo-cassandra.soteiro.dev/demo-agent',
+          origin: 'https://otro-sitio.example',
+        },
+      ),
+      { AI: aiMock },
+      { rateStore: store },
+    );
+    expect(rCross.status).toBe(403);
+  });
+
   it('usa Gemini Flash como proveedor principal, limpia additionalProperties y agrupa tool responses', async () => {
     const store = new Map<string, number[]>();
     let capturedUrl = '';
@@ -99,6 +132,7 @@ describe('Cloudflare Pages Function /demo-agent', () => {
       {
         today: '2026-12-16',
         timezone: 'America/Santiago',
+        projects: [{ id: 165, nombre: 'Taller de fotografía', estado: 'En Proceso' }],
         messages: [
           { role: 'user', content: 'Resume mis proyectos' },
           {
@@ -138,6 +172,19 @@ describe('Cloudflare Pages Function /demo-agent', () => {
     expect(capturedUrl).not.toContain('test-key-123');
     expect((capturedHeaders as Record<string, string>)['x-goog-api-key']).toBe('test-key-123');
     expect(JSON.stringify(capturedBody['tools'])).not.toContain('additionalProperties');
+
+    // Gemini rechaza parameters: { type: 'object', properties: {} } -> listar_proyectos omite parameters.
+    const decls = (
+      capturedBody['tools'] as { functionDeclarations: Record<string, unknown>[] }[]
+    )[0].functionDeclarations;
+    const listarDecl = decls.find((d) => d['name'] === 'listar_proyectos')!;
+    expect('parameters' in listarDecl).toBe(false);
+
+    // El system prompt incluye la skill operativa y el catálogo de proyectos con sus IDs reales.
+    const sysText = (capturedBody['systemInstruction'] as { parts: { text: string }[] }).parts[0]
+      .text;
+    expect(sysText).toContain('Skill operativa cassandra-memory');
+    expect(sysText).toContain('id=165: Taller de fotografía');
 
     // Los dos mensajes tool consecutivos se agrupan en un solo turno user para Gemini.
     const contents = capturedBody['contents'] as { role: string; parts: unknown[] }[];

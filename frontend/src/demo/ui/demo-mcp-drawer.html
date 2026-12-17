@@ -4,6 +4,7 @@
   class="mcp-drawer bg-background text-text-main border-surface-border"
   aria-labelledby="demo-mcp-title"
   closedby="any"
+  (cancel)="alCancelarDialogo($event)"
   (close)="alCerrarDialogo()"
   (pointerdown)="alPointerDownDialogo($event)"
   (pointerup)="alPointerUpDialogo($event)"
