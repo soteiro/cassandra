@@ -25,10 +25,18 @@ import type {
 
 export type DemoAgentProvider = 'gemini' | 'cloudflare' | 'guided';
 
+export interface DemoAgentWireToolCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  /** Firma opaca de Gemini 3; se devuelve sin tocar en el siguiente turno. */
+  thought_signature?: string;
+}
+
 export interface DemoAgentWireMessage {
   role: 'user' | 'assistant' | 'tool';
   content: string;
-  tool_calls?: { id: string; name: string; args: Record<string, unknown> }[];
+  tool_calls?: DemoAgentWireToolCall[];
   tool_call_id?: string;
   tool_name?: string;
 }
@@ -49,7 +57,7 @@ export interface DemoAgentApiResponse {
   provider: 'gemini' | 'cloudflare';
   fallback_used?: boolean;
   message?: string;
-  tool_calls?: { id: string; name: string; args: Record<string, unknown> }[];
+  tool_calls?: DemoAgentWireToolCall[];
   notice?: string;
 }
 

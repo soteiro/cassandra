@@ -32,6 +32,11 @@ export interface WireToolCall {
   id: string;
   name: string;
   args: Record<string, unknown>;
+  /**
+   * Firma de razonamiento opaca que Gemini 3 adjunta a las partes `functionCall`.
+   * El cliente la reenvía tal cual en el historial para mantener la continuidad del razonamiento.
+   */
+  thought_signature?: string;
 }
 
 export interface WireMessage {
@@ -68,12 +73,14 @@ export interface DemoAgentDeps {
   rateStore?: Map<string, number[]>;
 }
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+// gemini-2.5-flash se retiró el 2026-12-01 (Google lo redirige a gemini-3.5-flash-lite).
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_CF_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_MESSAGES = 20;
 const MAX_USER_CONTENT = 1000;
 const MAX_OTHER_CONTENT = 8000;
+const MAX_THOUGHT_SIGNATURE = 8000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_MAX_REQUESTS = 20;
 const GEMINI_TIMEOUT_MS = 12_000;
@@ -279,7 +286,10 @@ function mapearMensajesGemini(messages: WireMessage[]): Record<string, unknown>[
       const parts: Record<string, unknown>[] = [];
       if (m.content) parts.push({ text: m.content });
       for (const tc of m.tool_calls ?? []) {
-        parts.push({ functionCall: { name: tc.name, args: tc.args ?? {} } });
+        parts.push({
+          functionCall: { name: tc.name, args: tc.args ?? {} },
+          ...(tc.thought_signature ? { thoughtSignature: tc.thought_signature } : {}),
+        });
       }
       if (parts.length > 0) contents.push({ role: 'model', parts });
       continue;
@@ -391,6 +401,7 @@ async function llamarGemini(
           parts?: {
             text?: string;
             functionCall?: { name?: string; args?: Record<string, unknown> };
+            thoughtSignature?: string;
           }[];
         };
       }[];
@@ -413,6 +424,7 @@ async function llamarGemini(
             part.functionCall.args && typeof part.functionCall.args === 'object'
               ? part.functionCall.args
               : {},
+          ...(part.thoughtSignature ? { thought_signature: part.thoughtSignature } : {}),
         });
       }
     });
@@ -530,11 +542,19 @@ function validarPayload(raw: unknown): DemoAgentPayload | string {
     if (Array.isArray(m['tool_calls'])) {
       wire.tool_calls = m['tool_calls']
         .filter((tc): tc is Record<string, unknown> => Boolean(tc && typeof tc === 'object'))
-        .map((tc, i) => ({
-          id: typeof tc['id'] === 'string' ? tc['id'] : `tc-${i}`,
-          name: String(tc['name'] ?? ''),
-          args: normalizarArgsTool(tc['args']),
-        }))
+        .map((tc, i): WireToolCall => {
+          const firma = tc['thought_signature'];
+          return {
+            id: typeof tc['id'] === 'string' ? tc['id'] : `tc-${i}`,
+            name: String(tc['name'] ?? ''),
+            args: normalizarArgsTool(tc['args']),
+            ...(typeof firma === 'string' &&
+            firma.length > 0 &&
+            firma.length <= MAX_THOUGHT_SIGNATURE
+              ? { thought_signature: firma }
+              : {}),
+          };
+        })
         .filter((tc) => ALLOWED_TOOL_NAMES.has(tc.name));
     }
     if (typeof m['tool_call_id'] === 'string') wire.tool_call_id = m['tool_call_id'];
