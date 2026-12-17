@@ -132,6 +132,7 @@ describe('Cloudflare Pages Function /demo-agent', () => {
       {
         today: '2026-12-16',
         timezone: 'America/Santiago',
+        projects: [{ id: 165, nombre: 'Taller de fotografía', estado: 'En Proceso' }],
         messages: [
           { role: 'user', content: 'Resume mis proyectos' },
           {
@@ -171,6 +172,19 @@ describe('Cloudflare Pages Function /demo-agent', () => {
     expect(capturedUrl).not.toContain('test-key-123');
     expect((capturedHeaders as Record<string, string>)['x-goog-api-key']).toBe('test-key-123');
     expect(JSON.stringify(capturedBody['tools'])).not.toContain('additionalProperties');
+
+    // Gemini rechaza parameters: { type: 'object', properties: {} } -> listar_proyectos omite parameters.
+    const decls = (
+      capturedBody['tools'] as { functionDeclarations: Record<string, unknown>[] }[]
+    )[0].functionDeclarations;
+    const listarDecl = decls.find((d) => d['name'] === 'listar_proyectos')!;
+    expect('parameters' in listarDecl).toBe(false);
+
+    // El system prompt incluye la skill operativa y el catálogo de proyectos con sus IDs reales.
+    const sysText = (capturedBody['systemInstruction'] as { parts: { text: string }[] }).parts[0]
+      .text;
+    expect(sysText).toContain('Skill operativa cassandra-memory');
+    expect(sysText).toContain('id=165: Taller de fotografía');
 
     // Los dos mensajes tool consecutivos se agrupan en un solo turno user para Gemini.
     const contents = capturedBody['contents'] as { role: string; parts: unknown[] }[];

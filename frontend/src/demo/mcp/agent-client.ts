@@ -4,6 +4,7 @@
  * contra la Cloudflare Pages Function /demo-agent (Gemini Flash -> Workers AI -> fallback).
  */
 import { computed, signal } from '@angular/core';
+import { getDB } from '../mock/db';
 import { diaRelativo } from '../mock/fechas';
 import {
   describirConfirmacion,
@@ -12,7 +13,7 @@ import {
   modoToolMcp,
   requiereConfirmacion,
 } from './catalog';
-import { ejecutarToolMcp } from './engine';
+import { ejecutarToolMcp, resolverContextoConfirmacion, validarEscrituraMcp } from './engine';
 import { ESCENARIOS_GUIADOS, obtenerEscenarioGuiado, prepararEscenarioGuiado } from './scenarios';
 import type {
   McpGuidedScenario,
@@ -36,6 +37,7 @@ export interface DemoAgentApiRequest {
   messages: DemoAgentWireMessage[];
   today: string;
   timezone: string;
+  projects?: { id: number; nombre: string; estado: string }[];
   tools: {
     name: string;
     description: string;
@@ -310,10 +312,16 @@ export class DemoMcpSession {
       let mensajeFinal = '';
 
       for (let ronda = 0; ronda < MAX_RONDAS_LIBRES; ronda++) {
+        const proyectosActivos = getDB()
+          .proyectos.filter((p) => !p.eliminado)
+          .slice(0, 40)
+          .map((p) => ({ id: p.id, nombre: p.nombre, estado: p.estado }));
+
         const res = await this.llamarAgente({
           messages: this.historialLibre.slice(-18),
           today: diaRelativo(0, this.ahoraFn()),
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+          projects: proyectosActivos,
           tools: MCP_TOOL_DEFINITIONS.map((t) => ({
             name: t.name,
             description: t.description,
@@ -354,14 +362,27 @@ export class DemoMcpSession {
           }
 
           if (requiereConfirmacion(call.name)) {
+            const validacion = validarEscrituraMcp(call.name, call.args ?? {});
+            if (!validacion.ok) {
+              // Argumentos inválidos: devolvemos el error al LLM para que se autocorrija
+              // antes de molestar al visitante con un botón "Aplicar" que fallaría.
+              this.historialLibre.push({
+                role: 'tool',
+                tool_call_id: call.id,
+                tool_name: call.name,
+                content: JSON.stringify({ error: validacion.error }),
+              });
+              continue;
+            }
+            const contexto = resolverContextoConfirmacion(validacion.args);
             escrituras.push({
               id: call.id || this.nextId('traza'),
               tool: call.name,
               mode: 'write',
               titulo: `Confirmar ${call.name}`,
-              args: call.args ?? {},
+              args: validacion.args,
               estado: 'pendiente',
-              resumenConfirmacion: describirConfirmacion(call.name, call.args ?? {}),
+              resumenConfirmacion: describirConfirmacion(call.name, validacion.args, contexto),
               rutasAfectadas: [],
               continuacionLibre: true,
             });

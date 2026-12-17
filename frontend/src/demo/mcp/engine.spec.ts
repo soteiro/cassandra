@@ -166,6 +166,22 @@ describe('Motor MCP de la demo', () => {
     expect(rConflicto.error).toContain('conflicto');
   });
 
+  it('normaliza peculiaridades de LLM (proyecto_id como texto, prioridad media y tarea_padre_id=0)', () => {
+    const pid = proyectoMcpId();
+    const res = ejecutarToolMcp('crear_tarea', {
+      proyecto_id: String(pid),
+      operacion_id: 'op-normalizar-llm-01',
+      nombre: 'Leer sobre fotografía',
+      prioridad: 'media',
+      tarea_padre_id: '0',
+    });
+    expect(res.ok).toBe(true);
+    const t = res.data as IntegrationTask;
+    expect(t.proyecto_id).toBe(pid);
+    expect(t.prioridad).toBe('normal');
+    expect(t.tarea_padre_id).toBeNull();
+  });
+
   it('actualizar_tarea cierra subtareas pendientes, libera bloques futuros y registra tiempo_real_min', () => {
     const pid = proyectoMcpId();
     const choques = getDB().tareas.find((t) => t.nombre.includes('Detectar choques'))!;
