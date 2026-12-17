@@ -1,6 +1,7 @@
 import {
   Component,
   ElementRef,
+  ViewEncapsulation,
   afterRenderEffect,
   computed,
   inject,
@@ -16,10 +17,41 @@ import {
 } from '../mcp';
 import type { RutaAfectada } from '../mcp/types';
 
+let soportaTransicionDisplay: boolean | undefined;
+
+/** Detecta soporte real de transición discreta de display (Firefox la parsea sin animarla). */
+function puedeTransicionarDisplay(): boolean {
+  if (soportaTransicionDisplay !== undefined) return soportaTransicionDisplay;
+  if (
+    typeof window === 'undefined' ||
+    !window.CSS?.supports?.('transition-behavior', 'allow-discrete') ||
+    !document.body
+  ) {
+    return false;
+  }
+  const sonda = document.createElement('div');
+  sonda.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+  document.body.appendChild(sonda);
+  getComputedStyle(sonda).display;
+  sonda.style.display = 'none';
+  soportaTransicionDisplay = getComputedStyle(sonda).display === 'block';
+  sonda.remove();
+  return soportaTransicionDisplay;
+}
+
+function soportaSalidaTopLayer(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.CSS?.supports?.('overlay', 'auto')) &&
+    puedeTransicionarDisplay()
+  );
+}
+
 @Component({
   selector: 'app-demo-mcp-drawer',
   templateUrl: './demo-mcp-drawer.html',
   styleUrl: './demo-mcp-drawer.css',
+  encapsulation: ViewEncapsulation.None,
 })
 export class DemoMcpDrawer {
   private readonly router = inject(Router);
@@ -69,6 +101,7 @@ export class DemoMcpDrawer {
   abrir(): void {
     const dialog = this.dialogRef()?.nativeElement;
     if (!dialog) return;
+    dialog.removeAttribute('data-closing');
     if (!dialog.open) {
       if (typeof dialog.showModal === 'function') {
         dialog.showModal();
@@ -80,22 +113,50 @@ export class DemoMcpDrawer {
     this.onEstadoCambio?.(true);
   }
 
-  cerrar(): void {
+  async cerrar(): Promise<void> {
     const dialog = this.dialogRef()?.nativeElement;
-    if (dialog?.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close();
-      } else {
-        dialog.removeAttribute('open');
+    if (!dialog || !dialog.open) {
+      this.abierto.set(false);
+      this.onEstadoCambio?.(false);
+      return;
+    }
+
+    if (!soportaSalidaTopLayer() && typeof dialog.getAnimations === 'function') {
+      if (dialog.hasAttribute('data-closing')) return;
+      dialog.setAttribute('data-closing', '');
+      const animaciones = dialog.getAnimations({ subtree: true });
+      if (animaciones.length > 0) {
+        await Promise.race([
+          Promise.allSettled(animaciones.map((a) => a.finished)),
+          new Promise((r) => setTimeout(r, 400)),
+        ]);
       }
+      if (!dialog.hasAttribute('data-closing')) return;
+      dialog.removeAttribute('data-closing');
+    }
+
+    if (typeof dialog.close === 'function') {
+      dialog.close();
+    } else {
+      dialog.removeAttribute('open');
     }
     this.abierto.set(false);
     this.onEstadoCambio?.(false);
   }
 
+  protected alCancelarDialogo(event: Event): void {
+    if (!soportaSalidaTopLayer() && event.cancelable) {
+      event.preventDefault();
+      void this.cerrar();
+    }
+  }
+
   protected alCerrarDialogo(): void {
     const dialog = this.dialogRef()?.nativeElement;
-    if (dialog) dialog.returnValue = '';
+    if (dialog) {
+      dialog.removeAttribute('data-closing');
+      dialog.returnValue = '';
+    }
     this.abierto.set(false);
     this.onEstadoCambio?.(false);
   }
@@ -110,7 +171,7 @@ export class DemoMcpDrawer {
     const dialog = this.dialogRef()?.nativeElement;
     if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
     if (this.pressedOutside && this.estaFuera(event, dialog)) {
-      this.cerrar();
+      void this.cerrar();
     }
     this.pressedOutside = false;
   }
@@ -168,7 +229,7 @@ export class DemoMcpDrawer {
   }
 
   protected async abrirRuta(destino: RutaAfectada): Promise<void> {
-    this.cerrar();
+    void this.cerrar();
     if (this.router.url !== destino.ruta) {
       await this.router.navigateByUrl(destino.ruta);
     }

@@ -126,4 +126,59 @@ describe('DemoMcpSession (controlador del Agente MCP)', () => {
     expect(msgSistema.rol).toBe('sistema');
     expect(msgSistema.escenarioSugeridoId).toBe('planificar-semana');
   });
+
+  it('pre-valida escrituras en modo libre: reenvía errores al LLM y muestra nombre del proyecto al confirmar', async () => {
+    const taller = getDB().proyectos.find((p) => p.nombre.includes('fotografía'))!;
+    const llamadas: DemoAgentApiRequest[] = [];
+    const respuestas: DemoAgentApiResponse[] = [
+      // Intento 1: proyecto inexistente -> debe reenviarse al LLM sin mostrar confirmación rota.
+      {
+        provider: 'gemini',
+        tool_calls: [
+          {
+            id: 'tc-bad',
+            name: 'crear_tarea',
+            args: {
+              proyecto_id: 999999,
+              operacion_id: 'op-foto-01',
+              nombre: 'Leer sobre fotografía',
+            },
+          },
+        ],
+      },
+      // Intento 2: proyecto real como string + prioridad "media" + tarea_padre_id "0" -> normalizado y listo para confirmar.
+      {
+        provider: 'gemini',
+        tool_calls: [
+          {
+            id: 'tc-ok',
+            name: 'crear_tarea',
+            args: {
+              proyecto_id: String(taller.id),
+              operacion_id: 'op-foto-01',
+              nombre: 'Leer sobre fotografía',
+              prioridad: 'media',
+              tarea_padre_id: '0',
+            },
+          },
+        ],
+      },
+    ];
+
+    const sesion = new DemoMcpSession(async (req) => {
+      llamadas.push(req);
+      return respuestas.shift()!;
+    });
+
+    await sesion.enviarMensajeLibre('crea una tarea en taller de fotografía');
+
+    expect(llamadas).toHaveLength(2);
+    expect(llamadas[0].projects?.some((p) => p.id === taller.id)).toBe(true);
+    expect(sesion.pendientesConfirmacion()).toBe(1);
+    const pendiente = sesion.mensajes().at(-1)!.trazas[0];
+    expect(pendiente.args['proyecto_id']).toBe(taller.id);
+    expect(pendiente.args['prioridad']).toBe('normal');
+    expect(pendiente.args['tarea_padre_id']).toBeUndefined();
+    expect(pendiente.resumenConfirmacion).toContain(taller.nombre);
+  });
 });

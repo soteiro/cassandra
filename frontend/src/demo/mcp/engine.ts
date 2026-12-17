@@ -1282,6 +1282,361 @@ function toolRegistrarDecision(
   );
 }
 
+// ------------------------------------------------------------------ normalización y pre-validación
+
+const CAMPOS_ENTEROS = [
+  'proyecto_id',
+  'tarea_id',
+  'tarea_padre_id',
+  'bloque_id',
+  'estimacion_min',
+  'tiempo_real_min',
+  'revision_esperada',
+  'limit',
+  'offset',
+] as const;
+
+const ALIAS_PRIORIDAD: Record<string, string> = {
+  media: 'normal',
+  medio: 'normal',
+  medium: 'normal',
+  critica: 'urgente',
+  crítica: 'urgente',
+  critical: 'urgente',
+  high: 'alta',
+  low: 'baja',
+};
+
+function convertirEnteroSiTexto(val: unknown): unknown {
+  if (typeof val === 'string' && /^-?\d+$/.test(val.trim())) {
+    const n = Number(val.trim());
+    if (Number.isSafeInteger(n)) return n;
+  }
+  return val;
+}
+
+/**
+ * Normaliza peculiaridades frecuentes del tool-calling de LLMs (números como texto,
+ * `tarea_padre_id: 0` al crear tarea principal o `prioridad: "media"`).
+ */
+export function normalizarArgsToolMcp(
+  name: McpToolName,
+  rawArgs: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const args: Record<string, unknown> = structuredClone(rawArgs);
+
+  for (const campo of CAMPOS_ENTEROS) {
+    if (campo in args) {
+      args[campo] = convertirEnteroSiTexto(args[campo]);
+    }
+  }
+
+  if (typeof args['prioridad'] === 'string') {
+    const p = args['prioridad'].trim().toLowerCase();
+    args['prioridad'] = ALIAS_PRIORIDAD[p] ?? p;
+  }
+
+  if (name === 'crear_tarea') {
+    const padre = args['tarea_padre_id'];
+    if (padre === 0 || padre === '' || padre === null) {
+      delete args['tarea_padre_id'];
+    }
+  }
+
+  if (args['ficha'] && typeof args['ficha'] === 'object') {
+    const ficha = args['ficha'] as Record<string, unknown>;
+    if ('sustituye_id' in ficha) {
+      ficha['sustituye_id'] = convertirEnteroSiTexto(ficha['sustituye_id']);
+      if (ficha['sustituye_id'] === 0 || ficha['sustituye_id'] === '') {
+        delete ficha['sustituye_id'];
+      }
+    }
+  }
+
+  if (Array.isArray(args['fichas'])) {
+    for (const item of args['fichas']) {
+      if (item && typeof item === 'object') {
+        const ficha = item as Record<string, unknown>;
+        if ('sustituye_id' in ficha) {
+          ficha['sustituye_id'] = convertirEnteroSiTexto(ficha['sustituye_id']);
+          if (ficha['sustituye_id'] === 0 || ficha['sustituye_id'] === '') {
+            delete ficha['sustituye_id'];
+          }
+        }
+      }
+    }
+  }
+
+  return args;
+}
+
+export function resolverContextoConfirmacion(args: Record<string, unknown>): {
+  proyectoNombre?: string;
+  tareaNombre?: string;
+} {
+  const db = getDB();
+  const pid = typeof args['proyecto_id'] === 'number' ? args['proyecto_id'] : null;
+  const tid = typeof args['tarea_id'] === 'number' ? args['tarea_id'] : null;
+  const proyecto = pid ? db.proyectos.find((p) => !p.eliminado && p.id === pid) : undefined;
+  const tarea = tid ? db.tareas.find((t) => !t.eliminado && t.id === tid) : undefined;
+  return {
+    ...(proyecto ? { proyectoNombre: proyecto.nombre } : {}),
+    ...(tarea ? { tareaNombre: tarea.nombre } : {}),
+  };
+}
+
+/**
+ * Valida una herramienta de escritura en seco (sin mutar DemoDB ni persistir) para que el
+ * agente pueda corregir errores de argumentos antes de pedir confirmación al usuario.
+ */
+export function validarEscrituraMcp(
+  name: McpToolName,
+  rawArgs: Record<string, unknown> = {},
+): { ok: true; args: Record<string, unknown> } | { ok: false; error: string } {
+  const args = normalizarArgsToolMcp(name, rawArgs);
+  const db = getDB();
+
+  try {
+    switch (name) {
+      case 'crear_tarea': {
+        const proyectoId = enteroPositivo(args['proyecto_id'], 'proyecto_id');
+        buscarProyectoActivo(db, proyectoId);
+        const opId = String(args['operacion_id'] ?? '');
+        if (!OP_ID_RE.test(opId)) {
+          throw new Error(
+            'operacion_id debe tener 8–100 caracteres alfanuméricos, guion, punto o dos puntos',
+          );
+        }
+        const nombre = String(args['nombre'] ?? '').trim();
+        const descripcion = String(args['descripcion'] ?? '').trim();
+        const comentario = String(args['comentario'] ?? '').trim();
+        const prioridad =
+          String(args['prioridad'] ?? '')
+            .trim()
+            .toLowerCase() || 'normal';
+        if (!nombre || nombre.length > 500) {
+          throw new Error('nombre debe tener entre 1 y 500 caracteres');
+        }
+        if (descripcion.length > TEXT_LIMIT || comentario.length > TEXT_LIMIT) {
+          throw new Error('descripción y comentario admiten hasta 4000 caracteres');
+        }
+        if (!PRIORIDADES_TAREA.has(prioridad)) {
+          throw new Error('prioridad debe ser baja, normal, alta o urgente');
+        }
+        let tareaPadreId: number | null = null;
+        if (args['tarea_padre_id'] !== undefined && args['tarea_padre_id'] !== null) {
+          tareaPadreId = enteroPositivo(args['tarea_padre_id'], 'tarea_padre_id');
+          const padre = db.tareas.find(
+            (t) => !t.eliminado && t.id === tareaPadreId && t.proyect_id === proyectoId,
+          );
+          if (!padre) {
+            throw new Error(
+              `tarea_padre_id #${tareaPadreId} no pertenece al proyecto #${proyectoId}`,
+            );
+          }
+        }
+        const clave = `crear_tarea:${proyectoId}:${opId}`;
+        const huella = huellaOperacion({
+          proyecto_id: proyectoId,
+          nombre,
+          descripcion,
+          comentario,
+          prioridad,
+          tarea_padre_id: tareaPadreId,
+        });
+        revisarIdempotencia(db, clave, huella);
+        break;
+      }
+      case 'actualizar_tarea': {
+        const proyectoId = enteroPositivo(args['proyecto_id'], 'proyecto_id');
+        const tareaId = enteroPositivo(args['tarea_id'], 'tarea_id');
+        buscarProyectoActivo(db, proyectoId);
+        const t = db.tareas.find(
+          (x) => !x.eliminado && x.id === tareaId && x.proyect_id === proyectoId,
+        );
+        if (!t) throw new Error(`Tarea #${tareaId} inexistente en proyecto #${proyectoId}`);
+        const estado =
+          args['estado'] !== undefined && args['estado'] !== null
+            ? String(args['estado']).trim()
+            : null;
+        const prioridad =
+          args['prioridad'] !== undefined && args['prioridad'] !== null
+            ? String(args['prioridad']).trim().toLowerCase()
+            : null;
+        const fechaInicio =
+          args['fecha_inicio'] !== undefined && args['fecha_inicio'] !== null
+            ? String(args['fecha_inicio']).trim()
+            : null;
+        const fechaLimite =
+          args['fecha_limite'] !== undefined && args['fecha_limite'] !== null
+            ? String(args['fecha_limite']).trim()
+            : null;
+        const estimacionMin =
+          args['estimacion_min'] !== undefined && args['estimacion_min'] !== null
+            ? enteroPositivo(args['estimacion_min'], 'estimacion_min')
+            : null;
+        const tiempoRealMin =
+          args['tiempo_real_min'] !== undefined && args['tiempo_real_min'] !== null
+            ? enteroPositivo(args['tiempo_real_min'], 'tiempo_real_min')
+            : null;
+        if (
+          estado === null &&
+          prioridad === null &&
+          fechaInicio === null &&
+          fechaLimite === null &&
+          estimacionMin === null &&
+          tiempoRealMin === null &&
+          !args['quitar_fecha_inicio'] &&
+          !args['quitar_fecha_limite'] &&
+          !args['quitar_estimacion'] &&
+          !args['quitar_tiempo_real']
+        ) {
+          throw new Error('no hay cambios');
+        }
+        if (estado !== null && !ESTADOS_TAREA.has(estado)) {
+          throw new Error('estado debe ser Abierto, Pendiente, En Curso, Terminado o Bloqueado');
+        }
+        if (prioridad !== null && !PRIORIDADES_TAREA.has(prioridad)) {
+          throw new Error('prioridad debe ser baja, normal, alta o urgente');
+        }
+        if (fechaInicio !== null && !fechaValida(fechaInicio)) {
+          throw new Error('fecha_inicio debe tener formato YYYY-MM-DD');
+        }
+        if (fechaLimite !== null && !fechaValida(fechaLimite)) {
+          throw new Error('fecha_limite debe tener formato YYYY-MM-DD');
+        }
+        if (estimacionMin !== null && estimacionMin > 10_080) {
+          throw new Error('estimacion_min debe estar entre 1 y 10080');
+        }
+        if (tiempoRealMin !== null && tiempoRealMin > 10_080) {
+          throw new Error('tiempo_real_min debe estar entre 1 y 10080');
+        }
+        break;
+      }
+      case 'planificar_tarea': {
+        const proyectoId = enteroPositivo(args['proyecto_id'], 'proyecto_id');
+        const tareaId = enteroPositivo(args['tarea_id'], 'tarea_id');
+        buscarProyectoActivo(db, proyectoId);
+        const t = db.tareas.find(
+          (x) => !x.eliminado && x.id === tareaId && x.proyect_id === proyectoId,
+        );
+        if (!t) throw new Error(`Tarea #${tareaId} inexistente en proyecto #${proyectoId}`);
+        const opId = String(args['operacion_id'] ?? '');
+        if (!OP_ID_RE.test(opId)) {
+          throw new Error(
+            'operacion_id debe tener 8–100 caracteres alfanuméricos, guion, punto o dos puntos',
+          );
+        }
+        const bloquesRaw = args['bloques'];
+        if (!Array.isArray(bloquesRaw) || bloquesRaw.length < 1 || bloquesRaw.length > 20) {
+          throw new Error('se admiten de 1 a 20 bloques');
+        }
+        const parsed: {
+          fecha: string;
+          ini: number;
+          fin: number;
+          hora_inicio: string;
+          hora_fin: string;
+        }[] = [];
+        for (const item of bloquesRaw) {
+          if (!item || typeof item !== 'object') throw new Error('bloque inválido');
+          const rec = item as Record<string, unknown>;
+          const fecha = String(rec['fecha'] ?? '').trim();
+          const hora_inicio = String(rec['hora_inicio'] ?? '').trim();
+          const hora_fin = String(rec['hora_fin'] ?? '').trim();
+          const ini = horaPlanMinutos(hora_inicio, false);
+          const fin = horaPlanMinutos(hora_fin, true);
+          if (!fechaValida(fecha) || ini === null || fin === null || fin <= ini) {
+            throw new Error('cada bloque necesita fecha YYYY-MM-DD y horas HH:MM válidas');
+          }
+          for (const prev of parsed) {
+            if (prev.fecha === fecha && ini < prev.fin && prev.ini < fin) {
+              throw new Error('los bloques pedidos se solapan entre sí');
+            }
+          }
+          parsed.push({ fecha, ini, fin, hora_inicio, hora_fin });
+        }
+        const clave = `planificar_tarea:${proyectoId}:${tareaId}:${opId}`;
+        const huella = huellaOperacion({
+          proyecto_id: proyectoId,
+          tarea_id: tareaId,
+          bloques: parsed.map(({ fecha, hora_inicio, hora_fin }) => ({
+            fecha,
+            hora_inicio,
+            hora_fin,
+          })),
+        });
+        const previo = revisarIdempotencia(db, clave, huella);
+        if (!previo.replay) {
+          for (const nuevo of parsed) {
+            for (const existente of db.bloques) {
+              if (existente.liberado || existente.fecha !== nuevo.fecha) continue;
+              const eIni = minutos(existente.hora_inicio);
+              const eFin = minutos(existente.hora_fin);
+              if (nuevo.ini < eFin && eIni < nuevo.fin) {
+                throw new Error(
+                  `conflicto: el bloque ${nuevo.fecha} ${nuevo.hora_inicio}–${nuevo.hora_fin} se solapa con otro bloque existente`,
+                );
+              }
+            }
+          }
+        }
+        break;
+      }
+      case 'quitar_bloque': {
+        const proyectoId = enteroPositivo(args['proyecto_id'], 'proyecto_id');
+        const bloqueId = enteroPositivo(args['bloque_id'], 'bloque_id');
+        buscarProyectoActivo(db, proyectoId);
+        const bloque = db.bloques.find((b) => !b.liberado && b.id === bloqueId);
+        if (!bloque) throw new Error(`Bloque #${bloqueId} inexistente`);
+        const tarea = db.tareas.find((t) => t.id === bloque.tarea_id);
+        if (!tarea || tarea.proyect_id !== proyectoId) {
+          throw new Error(`El bloque #${bloqueId} no pertenece al proyecto #${proyectoId}`);
+        }
+        break;
+      }
+      case 'guardar_avance':
+      case 'registrar_decision': {
+        const proyectoId = enteroPositivo(args['proyecto_id'], 'proyecto_id');
+        buscarProyectoActivo(db, proyectoId);
+        const opId = String(args['operacion_id'] ?? '');
+        if (!OP_ID_RE.test(opId)) {
+          throw new Error(
+            'operacion_id debe tener 8–100 caracteres alfanuméricos, guion, punto o dos puntos',
+          );
+        }
+        const rev = enteroNoNegativo(args['revision_esperada'], 'revision_esperada');
+        const memoria =
+          name === 'guardar_avance' && args['memoria'] !== undefined && args['memoria'] !== null
+            ? validarMemoria(args['memoria'])
+            : null;
+        const fichas =
+          name === 'registrar_decision'
+            ? [validarFicha(args['ficha'])]
+            : Array.isArray(args['fichas'])
+              ? args['fichas'].map(validarFicha)
+              : [];
+        if (!memoria && fichas.length === 0) {
+          throw new Error('se requiere memoria o al menos una ficha');
+        }
+        if (fichas.length > 5) throw new Error('máximo cinco fichas por avance');
+        const mem = obtenerOCrearMemoria(db, proyectoId);
+        if (mem.revision !== rev) {
+          throw new Error(
+            `conflicto: revisión esperada ${rev}, actual ${mem.revision}; releer obtener_contexto`,
+          );
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    return { ok: true, args };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Argumentos inválidos' };
+  }
+}
+
 // ------------------------------------------------------------------ punto de entrada único
 
 export function ejecutarToolMcp(
@@ -1301,6 +1656,7 @@ export function ejecutarToolMcp(
   }
 
   const mode = modoToolMcp(name);
+  const args = normalizarArgsToolMcp(name, rawArgs);
   const db = getDB();
   const ahora = opciones.ahora ?? new Date();
 
@@ -1320,7 +1676,7 @@ export function ejecutarToolMcp(
           ok: true,
           tool: name,
           mode,
-          data: toolObtenerContexto(db, rawArgs),
+          data: toolObtenerContexto(db, args),
           mutoDB: false,
           rutasAfectadas: [],
         };
@@ -1329,7 +1685,7 @@ export function ejecutarToolMcp(
           ok: true,
           tool: name,
           mode,
-          data: toolBuscarMemoria(db, rawArgs),
+          data: toolBuscarMemoria(db, args),
           mutoDB: false,
           rutasAfectadas: [],
         };
@@ -1338,7 +1694,7 @@ export function ejecutarToolMcp(
           ok: true,
           tool: name,
           mode,
-          data: toolBuscarNotas(db, rawArgs),
+          data: toolBuscarNotas(db, args),
           mutoDB: false,
           rutasAfectadas: [],
         };
@@ -1347,7 +1703,7 @@ export function ejecutarToolMcp(
           ok: true,
           tool: name,
           mode,
-          data: toolListarTareas(db, rawArgs),
+          data: toolListarTareas(db, args),
           mutoDB: false,
           rutasAfectadas: [],
         };
@@ -1356,7 +1712,7 @@ export function ejecutarToolMcp(
           ok: true,
           tool: name,
           mode,
-          data: toolObtenerTarea(db, rawArgs),
+          data: toolObtenerTarea(db, args),
           mutoDB: false,
           rutasAfectadas: [],
         };
@@ -1365,37 +1721,37 @@ export function ejecutarToolMcp(
           ok: true,
           tool: name,
           mode,
-          data: toolVerDisponibilidad(db, rawArgs, ahora),
+          data: toolVerDisponibilidad(db, args, ahora),
           mutoDB: false,
           rutasAfectadas: [],
         };
       case 'crear_tarea': {
-        const res = toolCrearTarea(db, rawArgs);
+        const res = toolCrearTarea(db, args);
         if (res.mutoDB) notificarMutacion({ tool: name, rutasAfectadas: res.rutasAfectadas });
         return { ok: true, tool: name, mode, ...res };
       }
       case 'actualizar_tarea': {
-        const res = toolActualizarTarea(db, rawArgs, ahora);
+        const res = toolActualizarTarea(db, args, ahora);
         if (res.mutoDB) notificarMutacion({ tool: name, rutasAfectadas: res.rutasAfectadas });
         return { ok: true, tool: name, mode, ...res };
       }
       case 'planificar_tarea': {
-        const res = toolPlanificarTarea(db, rawArgs, ahora);
+        const res = toolPlanificarTarea(db, args, ahora);
         if (res.mutoDB) notificarMutacion({ tool: name, rutasAfectadas: res.rutasAfectadas });
         return { ok: true, tool: name, mode, ...res };
       }
       case 'quitar_bloque': {
-        const res = toolQuitarBloque(db, rawArgs);
+        const res = toolQuitarBloque(db, args);
         if (res.mutoDB) notificarMutacion({ tool: name, rutasAfectadas: res.rutasAfectadas });
         return { ok: true, tool: name, mode, ...res };
       }
       case 'guardar_avance': {
-        const res = toolGuardarAvance(db, rawArgs);
+        const res = toolGuardarAvance(db, args);
         if (res.mutoDB) notificarMutacion({ tool: name, rutasAfectadas: res.rutasAfectadas });
         return { ok: true, tool: name, mode, ...res };
       }
       case 'registrar_decision': {
-        const res = toolRegistrarDecision(db, rawArgs);
+        const res = toolRegistrarDecision(db, args);
         if (res.mutoDB) notificarMutacion({ tool: name, rutasAfectadas: res.rutasAfectadas });
         return { ok: true, tool: name, mode, ...res };
       }

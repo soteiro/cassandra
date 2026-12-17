@@ -388,12 +388,24 @@ export function requiereConfirmacion(name: McpToolName): boolean {
 }
 
 /** Resume en una frase legible qué cambiará una herramienta de escritura antes de confirmarla. */
-export function describirConfirmacion(name: McpToolName, args: Record<string, unknown>): string {
+export function describirConfirmacion(
+  name: McpToolName,
+  args: Record<string, unknown>,
+  contexto?: { proyectoNombre?: string; tareaNombre?: string },
+): string {
+  const proyectoEtiqueta = contexto?.proyectoNombre
+    ? `«${contexto.proyectoNombre}» (#${args['proyecto_id']})`
+    : `proyecto #${args['proyecto_id']}`;
+  const tareaEtiqueta = contexto?.tareaNombre
+    ? `«${contexto.tareaNombre}» (#${args['tarea_id']})`
+    : `tarea #${args['tarea_id']}`;
+
   switch (name) {
     case 'crear_tarea': {
-      const tipo = args['tarea_padre_id'] ? `subtarea de #${args['tarea_padre_id']}` : 'tarea';
+      const padre = args['tarea_padre_id'];
+      const tipo = padre ? `subtarea de #${padre}` : 'tarea';
       const nombre = String(args['nombre'] ?? 'Sin título');
-      return `Crear ${tipo} "${nombre}" en proyecto #${args['proyecto_id']}.`;
+      return `Crear ${tipo} "${nombre}" en ${proyectoEtiqueta}.`;
     }
     case 'actualizar_tarea': {
       const cambios: string[] = [];
@@ -403,7 +415,7 @@ export function describirConfirmacion(name: McpToolName, args: Record<string, un
       if (args['tiempo_real_min']) cambios.push(`tiempo real → ${args['tiempo_real_min']} min`);
       if (args['fecha_limite']) cambios.push(`límite → ${args['fecha_limite']}`);
       const detalle = cambios.length > 0 ? cambios.join(', ') : 'actualizar campos';
-      return `Actualizar tarea #${args['tarea_id']} (${detalle}).`;
+      return `Actualizar ${tareaEtiqueta} (${detalle}).`;
     }
     case 'planificar_tarea': {
       const bloques = Array.isArray(args['bloques']) ? args['bloques'] : [];
@@ -415,22 +427,22 @@ export function describirConfirmacion(name: McpToolName, args: Record<string, un
         })
         .join(', ');
       const extra = bloques.length > 3 ? ` (+${bloques.length - 3} más)` : '';
-      return `Reservar ${bloques.length} bloque(s) para tarea #${args['tarea_id']}: ${lista}${extra}.`;
+      return `Reservar ${bloques.length} bloque(s) para ${tareaEtiqueta}: ${lista}${extra}.`;
     }
     case 'quitar_bloque':
-      return `Quitar el bloque #${args['bloque_id']} del proyecto #${args['proyecto_id']}.`;
+      return `Quitar el bloque #${args['bloque_id']} en ${proyectoEtiqueta}.`;
     case 'guardar_avance': {
       const partes: string[] = [];
       if (args['memoria']) partes.push('síntesis de memoria');
       const fichas = Array.isArray(args['fichas']) ? args['fichas'].length : 0;
       if (fichas > 0) partes.push(`${fichas} ficha(s)`);
-      return `Guardar avance (${partes.join(' y ') || 'memoria'}) en proyecto #${args['proyecto_id']} (rev. ${args['revision_esperada']}).`;
+      return `Guardar avance (${partes.join(' y ') || 'memoria'}) en ${proyectoEtiqueta} (rev. ${args['revision_esperada']}).`;
     }
     case 'registrar_decision': {
       const ficha = (args['ficha'] as Record<string, unknown> | undefined) ?? {};
       const titulo = String(ficha['titulo'] ?? 'Sin título');
       const estado = String(ficha['estado'] ?? 'elegida');
-      return `Registrar ficha "${titulo}" (${estado}) en proyecto #${args['proyecto_id']}.`;
+      return `Registrar ficha "${titulo}" (${estado}) en ${proyectoEtiqueta}.`;
     }
     default:
       return `Ejecutar ${name}.`;
