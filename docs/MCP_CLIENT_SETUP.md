@@ -169,10 +169,21 @@ asistente PM sean entradas distintas.
 
 ## 4. Instalar la skill para retomar y guardar contexto
 
-La skill vive en [integrations/skills/cassandra-memory](../integrations/skills/cassandra-memory/SKILL.md).
-En cada repositorio de trabajo, **enlazarla con un symlink** en lugar de copiarla:
-al actualizar el repositorio de Cassandra, todos los proyectos y clientes leen la
-versión nueva sin repetir la instalación.
+El conector `cassandra-memory-mcp` embebe y publica la skill `cassandra-memory`
+mediante la extensión oficial **Skills over MCP** (`io.modelcontextprotocol/skills`,
+SEP-2640) en `skill://cassandra-memory/SKILL.md` (`skills/list`, `skills/get`,
+`resources/read` y `resources/directory/read`). Como tanto el conector por
+repositorio (`cassandra-memory`) como el asistente PM global (`cassandra-pm`,
+`CASSANDRA_PROYECTO=all`) usan el mismo binario, **los clientes que soporten Skills
+over MCP descubren la skill automáticamente en ambos modos sin crear symlinks**.
+
+Para clientes que todavía no soportan Skills over MCP, la skill también sigue
+versionada en [integrations/skills/cassandra-memory](../integrations/skills/cassandra-memory/SKILL.md)
+(mantenida en sincronía con `backend/memorymcp/skills/cassandra-memory/`,
+verificado por `go test ./memorymcp/...`). En cada repositorio de trabajo,
+**enlazarla con un symlink** en lugar de copiarla: al actualizar el repositorio
+de Cassandra, todos los proyectos y clientes leen la versión nueva sin repetir
+la instalación.
 
 | Cliente | Destino en el repositorio de trabajo |
 |---|---|
