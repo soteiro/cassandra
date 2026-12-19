@@ -108,12 +108,23 @@ Vincular cada repositorio mediante un archivo `.cassandra-memory.json` sin secre
 La URL del archivo es una referencia para el agente; no cambia la conexión del
 conector. El endpoint efectivo es exclusivamente `CASSANDRA_URL`.
 
-## 3. Instalar la skill
+## 3. Skill (`cassandra-memory`)
 
-La skill versionada está en
-[`integrations/skills/cassandra-memory`](../integrations/skills/cassandra-memory/SKILL.md).
-Enlazarla con un symlink en la ubicación de skills de cada cliente, en cada
-repositorio de trabajo, para actualizarla una sola vez; ver
+El conector `cassandra-memory-mcp` sirve la skill `cassandra-memory` de forma
+nativa mediante la extensión oficial **Skills over MCP**
+(`io.modelcontextprotocol/skills`, SEP-2640), declarando `resources` y
+`extensions["io.modelcontextprotocol/skills"]` con `directoryRead: true`:
+
+- URI principal: `skill://cassandra-memory/SKILL.md` (y recursos de soporte bajo `skill://cassandra-memory/...`).
+- Métodos soportados: `skills/list`, `skills/get`, `resources/read` y `resources/directory/read`.
+- Aplica automáticamente tanto al modo por proyecto (`cassandra-memory`) como al asistente PM global (`cassandra-pm` con `CASSANDRA_PROYECTO=all`), ya que ambos usan el mismo binario.
+
+Para clientes que aún no implementan Skills over MCP, la misma skill sigue
+disponible en [`integrations/skills/cassandra-memory`](../integrations/skills/cassandra-memory/SKILL.md)
+(sincronizada con la copia embebida en `backend/memorymcp/skills/cassandra-memory/`,
+validada por `go test ./memorymcp/...`). Enlazarla con un symlink en la ubicación
+de skills de cada cliente, en cada repositorio de trabajo, para actualizarla una
+sola vez; ver
 [la guía de clientes](MCP_CLIENT_SETUP.md#4-instalar-la-skill-para-retomar-y-guardar-contexto).
 La skill de este repositorio no se instala ni modifica automáticamente
 configuraciones personales.
