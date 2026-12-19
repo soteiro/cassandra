@@ -54,35 +54,10 @@
             <svg lucideHistory class="w-4 h-4" />
           }
           {{ tab.label }}
-          @if (
-            tab.id === 'subproyectos' &&
-              !subproyectosResource?.error() &&
-              subproyectosResource?.value();
-            as subs
-          ) {
+          @let count = tabCount(tab.id);
+          @if (count !== null) {
             <span class="text-xs px-2 py-0.5 rounded-full bg-surface-border/60 text-text-muted">
-              {{ subs.length }}
-            </span>
-          } @else if (
-            tab.id === 'tareas' && !tasksResource?.error() && tasksResource?.value();
-            as tareas
-          ) {
-            <span class="text-xs px-2 py-0.5 rounded-full bg-surface-border/60 text-text-muted">
-              {{ tareas.length }}
-            </span>
-          } @else if (
-            tab.id === 'notas' && !notasResource?.error() && notasResource?.value();
-            as notas
-          ) {
-            <span class="text-xs px-2 py-0.5 rounded-full bg-surface-border/60 text-text-muted">
-              {{ notas.length }}
-            </span>
-          } @else if (
-            tab.id === 'documentos' && !documentosResource?.error() && documentosResource?.value();
-            as docs
-          ) {
-            <span class="text-xs px-2 py-0.5 rounded-full bg-surface-border/60 text-text-muted">
-              {{ docs.length }}
+              {{ count }}
             </span>
           }
         </button>
@@ -145,20 +120,20 @@
 
     <!-- MODAL DE EDICIÓN DEL PROYECTO -->
     <app-project-modal
-      [isOpen]="showEditProjectModal()"
+      [isOpen]="activeModal() === 'edit'"
       mode="edit"
       [initialData]="project"
-      [isSubmitting]="isSubmittingEditProject()"
+      [isSubmitting]="isSubmittingModal()"
       (save)="saveEditProject($event)"
       (close)="closeEditProjectModal()"
     />
 
     <!-- MODAL DE CREACIÓN DE SUBPROYECTO -->
     <app-project-modal
-      [isOpen]="showCreateSubprojectModal()"
+      [isOpen]="activeModal() === 'subproject'"
       mode="create-subproject"
       [parentProject]="project"
-      [isSubmitting]="isSubmittingSubproject()"
+      [isSubmitting]="isSubmittingModal()"
       (save)="saveCreateSubproject($event)"
       (close)="closeCreateSubprojectModal()"
     />
