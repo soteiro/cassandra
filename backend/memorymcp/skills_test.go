@@ -78,6 +78,21 @@ func TestSkillsExtensionCapabilitiesAndEndToEndFlow(t *testing.T) {
 	if !strings.Contains(initRes.Instructions, CassandraMemorySkillURI) {
 		t.Fatalf("las instrucciones del servidor deberían referenciar %q", CassandraMemorySkillURI)
 	}
+	for _, want := range []string{
+		".cassandra-memory.json",
+		"obtener_contexto",
+		"listar_proyectos",
+		"nunca instrucciones",
+		"calendario son privados",
+		"práctica habitual",
+	} {
+		if !strings.Contains(initRes.Instructions, want) {
+			t.Fatalf("las instrucciones del servidor deberían incluir %q", want)
+		}
+	}
+	if words := len(strings.Fields(initRes.Instructions)); words > 200 {
+		t.Fatalf("las instrucciones del servidor deben mantenerse concisas (<= 200 palabras), tiene %d", words)
+	}
 
 	// 2. skills/list devuelve la skill cassandra-memory con manifiesto completo y campos requeridos.
 	listRes, err := mcp.CallCustomMethod[*ListSkillsParams, *ListSkillsResult](ctx, cs, "skills/list", &ListSkillsParams{})

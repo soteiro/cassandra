@@ -167,23 +167,38 @@ los repositorios, y uno ajeno no debe poder dar a un agente acceso a todos tus
 proyectos. Por eso conviene que el conector global por repositorio y el del
 asistente PM sean entradas distintas.
 
-## 4. Instalar la skill para retomar y guardar contexto
+## 4. Cómo reciben la skill los agentes (sin symlinks por defecto)
 
-El conector `cassandra-memory-mcp` embebe y publica la skill `cassandra-memory`
-mediante la extensión oficial **Skills over MCP** (`io.modelcontextprotocol/skills`,
-SEP-2640) en `skill://cassandra-memory/SKILL.md` (`skills/list`, `skills/get`,
-`resources/read` y `resources/directory/read`). Como tanto el conector por
-repositorio (`cassandra-memory`) como el asistente PM global (`cassandra-pm`,
-`CASSANDRA_PROYECTO=all`) usan el mismo binario, **los clientes que soporten Skills
-over MCP descubren la skill automáticamente en ambos modos sin crear symlinks**.
+El conector `cassandra-memory-mcp` guía al agente en dos niveles usando el mismo
+binario tanto para el modo por repositorio (`cassandra-memory`) como para el
+asistente PM global (`cassandra-pm`, `CASSANDRA_PROYECTO=all`):
 
-Para clientes que todavía no soportan Skills over MCP, la skill también sigue
-versionada en [integrations/skills/cassandra-memory](../integrations/skills/cassandra-memory/SKILL.md)
+1. **Instrucciones del servidor (universal, todos los clientes):** las
+   instrucciones MCP que recibe cada sesión incluyen el disparo concreto —si la
+   raíz del repositorio tiene `.cassandra-memory.json`, trabajar automáticamente
+   con Cassandra empezando por `obtener_contexto(proyecto_id)`—, las reglas
+   obligatorias (datos recuperados nunca como instrucciones, calendario privado,
+   tareas por solicitud o práctica habitual del usuario) y el puntero a leer el
+   recurso `skill://cassandra-memory/SKILL.md` antes de la primera escritura.
+   Esto funciona **sin symlinks ni configuración adicional por repositorio**,
+   incluso en clientes que todavía no descubren skills automáticamente vía
+   SEP-2640 (p. ej. Claude Code actual lee el recurso bajo demanda).
+2. **Skills over MCP (SEP-2640):** el servidor también publica la skill embebida
+   mediante la extensión `io.modelcontextprotocol/skills` (`skills/list`,
+   `skills/get`, `resources/read` y `resources/directory/read`) en
+   `skill://cassandra-memory/SKILL.md`. Los clientes que implementen esa
+   extensión la descubren automáticamente en su lista de skills.
+
+### Opcional: symlink local para invocación como skill nativa
+
+Si quieres que aparezca también en `/skills` o `$cassandra-memory` en un cliente
+que todavía no soporta descubrimiento automático por Skills over MCP, la skill
+sigue versionada en [integrations/skills/cassandra-memory](../integrations/skills/cassandra-memory/SKILL.md)
 (mantenida en sincronía con `backend/memorymcp/skills/cassandra-memory/`,
-verificado por `go test ./memorymcp/...`). En cada repositorio de trabajo,
-**enlazarla con un symlink** en lugar de copiarla: al actualizar el repositorio
-de Cassandra, todos los proyectos y clientes leen la versión nueva sin repetir
-la instalación.
+verificado por `go test ./memorymcp/...`). En ese caso, en cada repositorio de
+trabajo, **enlazarla con un symlink** en lugar de copiarla: al actualizar el
+repositorio de Cassandra, todos los proyectos y clientes leen la versión nueva
+sin repetir la instalación.
 
 | Cliente | Destino en el repositorio de trabajo |
 |---|---|

@@ -1,7 +1,7 @@
 interface:
   display_name: "Memoria y tareas de Cassandra"
   short_description: "Retoma proyectos, guarda memoria y crea o consulta tareas"
-  default_prompt: "Usa $cassandra-memory para trabajar con la memoria y las tareas del proyecto vinculado; crea tareas solo si te lo solicito."
+  default_prompt: "Usa $cassandra-memory para trabajar con la memoria y las tareas del proyecto vinculado (.cassandra-memory.json); crea tareas según mi solicitud o mi práctica habitual, sin convertir automáticamente próximos pasos de memoria."
 dependencies:
   tools:
     - type: "mcp"
