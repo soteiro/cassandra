@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.37.0](https://github.com/soteiro/cassandra/compare/v0.36.1...v0.37.0) (2026-12-19)
+
+
+### Features
+
+* **mcp:** exponer skill cassandra-memory vía Skills over MCP ([af6aec7](https://github.com/soteiro/cassandra/commit/af6aec7c260bbf1a0c8fa5a18c9e8e68b972a194))
+* **mcp:** exponer skill cassandra-memory vía Skills over MCP ([be650a5](https://github.com/soteiro/cassandra/commit/be650a559ad432cbbbc97d696b4975dbd531bddd))
+
 ## [0.36.1](https://github.com/soteiro/cassandra/compare/v0.36.0...v0.36.1) (2026-12-17)
 
 
