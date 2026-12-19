@@ -11,12 +11,19 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ProjectRequest, ProjectResponse, ProjectUpdateRequest } from '../../data/project.model';
+import { RespuestasRetrospectiva } from '../../utils/retrospectiva.util';
 import { BackButtonService } from '../../../../core/platform/back-button.service';
 import { PronosticoService } from '../../data/pronostico.service';
 import { ProjectService } from '../../data/project.service';
 import { fechaProbable, formatoFactor } from '../../utils/pronostico.util';
 import { diaAISO, isoADia } from '../../../../shared/utils/fecha.util';
 import { LucideSparkles, LucidePencil, LucideLayers, LucideX } from '@lucide/angular';
+
+export interface ProjectEditSubmit extends ProjectUpdateRequest {
+  retrospectiva?: RespuestasRetrospectiva;
+}
+
+export type ProjectModalSubmit = ProjectRequest | ProjectEditSubmit;
 
 @Component({
   selector: 'app-project-modal',
@@ -35,7 +42,7 @@ export class ProjectModal {
   potentialParents = input<ProjectResponse[]>([]);
   isSubmitting = input<boolean>(false);
 
-  save = output<ProjectRequest | ProjectUpdateRequest>();
+  save = output<ProjectModalSubmit>();
   close = output<void>();
 
   private readonly _backBtnEffect = this.backButtonService.registerEffect(
@@ -176,7 +183,16 @@ export class ProjectModal {
       return;
     }
 
-    const payload: any = {
+    const fechaLimite = this.fecha_limite()
+      ? new Date(this.fecha_limite()).toISOString()
+      : undefined;
+    const fechaInicio = diaAISO(this.fecha_inicio()) ?? undefined;
+    if (fechaInicio && fechaLimite && fechaInicio > fechaLimite) {
+      this.errorMessage.set('La fecha de inicio no puede ser posterior a la fecha límite');
+      return;
+    }
+
+    const base = {
       nombre: this.nombre().trim(),
       descripcion: this.descripcion().trim(),
       comentario: this.comentario().trim(),
@@ -185,37 +201,32 @@ export class ProjectModal {
       criterio_finalizacion: this.criterio_finalizacion().trim(),
       premortem: this.premortem().trim(),
       prioridad: this.prioridad(),
-      fecha_limite: this.fecha_limite() ? new Date(this.fecha_limite()).toISOString() : undefined,
-      fecha_inicio: diaAISO(this.fecha_inicio()) ?? undefined,
+      fecha_limite: fechaLimite,
+      fecha_inicio: fechaInicio,
     };
-    if (
-      payload.fecha_inicio &&
-      payload.fecha_limite &&
-      payload.fecha_inicio > payload.fecha_limite
-    ) {
-      this.errorMessage.set('La fecha de inicio no puede ser posterior a la fecha límite');
-      return;
-    }
 
     if (this.mode() === 'edit') {
-      payload.estado = this.estado();
-      // Con COALESCE no se puede mandar null: borrar la fecha va con su bandera.
-      if (!payload.fecha_inicio) payload.clear_fecha_inicio = true;
-      if (!payload.fecha_limite) payload.clear_fecha_limite = true;
+      const payload: ProjectEditSubmit = {
+        ...base,
+        estado: this.estado(),
+        // Con COALESCE no se puede mandar null: borrar la fecha va con su bandera.
+        ...(fechaInicio ? {} : { clear_fecha_inicio: true }),
+        ...(fechaLimite ? {} : { clear_fecha_limite: true }),
+      };
       const cumplido = this.retroParaQue().trim();
       const aprendido = this.retroAprendizaje().trim();
       if (this.cerrandoProyecto() && (cumplido || aprendido)) {
         // No va a la API de proyectos: la página la guarda como documento del proyecto.
         payload.retrospectiva = { cumplido, aprendido };
       }
+      this.save.emit(payload);
+      return;
     }
 
-    if (this.mode() === 'create' || this.mode() === 'create-subproject') {
-      payload.proyecto_padre_id = this.proyecto_padre_id()
-        ? Number(this.proyecto_padre_id())
-        : undefined;
-    }
-
+    const payload: ProjectRequest = {
+      ...base,
+      proyecto_padre_id: this.proyecto_padre_id() ? Number(this.proyecto_padre_id()) : undefined,
+    };
     this.save.emit(payload);
   }
 

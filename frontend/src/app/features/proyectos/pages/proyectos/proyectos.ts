@@ -6,7 +6,7 @@ import { ProjectService } from '../../data/project.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { ProjectRequest, ProjectResponse } from '../../data/project.model';
 import { ProjectCard } from '../../components/project-card/project-card';
-import { ProjectModal } from '../../components/project-modal/project-modal';
+import { ProjectModal, ProjectModalSubmit } from '../../components/project-modal/project-modal';
 import {
   LucideRefreshCcw,
   LucideFolderPlus,
@@ -150,7 +150,7 @@ export class Proyectos {
     return { total, active, completed, critical };
   }
 
-  handleCreateProject(payload: any) {
+  handleCreateProject(payload: ProjectModalSubmit) {
     this.isSubmitting.set(true);
 
     this.projectService.createProject(payload as ProjectRequest).subscribe({

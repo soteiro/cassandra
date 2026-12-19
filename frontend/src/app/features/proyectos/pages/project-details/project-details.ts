@@ -1,8 +1,15 @@
 import { LoadingDirective } from '../../../../shared/directives/loading.directive';
-import { Component, computed, effect, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ProjectService } from '../../data/project.service';
 import { TAREAS_AUTOFETCH_MS, TaskService } from '../../../tareas/data/task.service';
 import { NotaService } from '../../../notas/data/nota.service';
@@ -10,14 +17,18 @@ import { DocumentoService } from '../../data/documento.service';
 import { ActividadService } from '../../../actividad/data/actividad.service';
 import { PronosticoService } from '../../data/pronostico.service';
 import { ToastService } from '../../../../shared/services/toast.service';
-import { ProjectRequest, ProjectResponse, ProjectUpdateRequest } from '../../data/project.model';
+import { ProjectRequest, ProjectResponse } from '../../data/project.model';
 import { ProjectHeader } from '../../components/project-header/project-header';
 import { SubprojectsTab } from '../../components/subprojects-tab/subprojects-tab';
 import { TasksTab } from '../../components/tasks-tab/tasks-tab';
 import { NotesTab } from '../../components/notes-tab/notes-tab';
 import { ProjectDocuments } from '../../components/project-documents/project-documents';
 import { ActivityTab } from '../../components/activity-tab/activity-tab';
-import { ProjectModal } from '../../components/project-modal/project-modal';
+import {
+  ProjectEditSubmit,
+  ProjectModal,
+  ProjectModalSubmit,
+} from '../../components/project-modal/project-modal';
 import { ConfirmModal } from '../../../../shared/ui/confirm-modal/confirm-modal';
 import {
   LucideListTodo,
@@ -30,16 +41,24 @@ import { getErrorMessage } from '../../../../shared/utils/http-error.util';
 import { registrarAutorefresco } from '../../../../shared/utils/auto-refresh.util';
 import { contenidoRetrospectiva, RespuestasRetrospectiva } from '../../utils/retrospectiva.util';
 
-interface Tab {
-  id: string;
+export type ProjectTabId = 'subproyectos' | 'tareas' | 'notas' | 'documentos' | 'actividad';
+
+interface ProjectTab {
+  id: ProjectTabId;
   label: string;
+}
+
+interface ProjectTabConfig {
+  isLoading: () => boolean;
+  error: () => unknown;
+  reload: () => void;
+  count?: () => number | null;
 }
 
 @Component({
   selector: 'app-project-details',
   imports: [
     LoadingDirective,
-    CommonModule,
     ProjectHeader,
     SubprojectsTab,
     TasksTab,
@@ -56,10 +75,12 @@ interface Tab {
   ],
   templateUrl: './project-details.html',
   styleUrl: './project-details.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ProjectDetails {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly projectService = inject(ProjectService);
   private readonly taskService = inject(TaskService);
   private readonly notaService = inject(NotaService);
@@ -106,7 +127,7 @@ export class ProjectDetails {
   );
 
   // Tabs
-  tabs: Tab[] = [
+  readonly tabs: readonly ProjectTab[] = [
     { id: 'subproyectos', label: 'Subproyectos' },
     { id: 'tareas', label: 'Tareas' },
     { id: 'notas', label: 'Notas' },
@@ -114,63 +135,62 @@ export class ProjectDetails {
     { id: 'actividad', label: 'Actividad' },
   ];
 
-  activeTab = signal<string>('tareas');
+  activeTab = signal<ProjectTabId>('tareas');
+
+  private readonly tabConfig: Record<ProjectTabId, ProjectTabConfig> = {
+    subproyectos: {
+      isLoading: () => this.subproyectosResource?.isLoading() ?? false,
+      error: () => this.subproyectosResource?.error(),
+      reload: () => this.subproyectosResource?.reload(),
+      count: () => this.resourceCount(this.subproyectosResource),
+    },
+    tareas: {
+      isLoading: () => this.tasksResource?.isLoading() ?? false,
+      error: () => this.tasksResource?.error(),
+      reload: () => this.reloadTasks(),
+      count: () => this.resourceCount(this.tasksResource),
+    },
+    notas: {
+      isLoading: () =>
+        (this.notasResource?.isLoading() ?? false) || (this.tasksResource?.isLoading() ?? false),
+      error: () => this.notasResource?.error() || this.tasksResource?.error(),
+      reload: () => {
+        this.notasResource?.reload();
+        this.tasksResource?.reload();
+      },
+      count: () => this.resourceCount(this.notasResource),
+    },
+    documentos: {
+      // Cada subpestaña gestiona su carga y sus errores.
+      isLoading: () => false,
+      error: () => undefined,
+      reload: () => this.documentosResource?.reload(),
+      count: () => this.resourceCount(this.documentosResource),
+    },
+    actividad: {
+      isLoading: () => this.actividadResource?.isLoading() ?? false,
+      error: () => this.actividadResource?.error(),
+      reload: () => this.actividadResource?.reload(),
+    },
+  };
 
   protected readonly isViewLoading = computed(() => {
     if (this.projectResource?.isLoading()) return true;
     if (this.projectResource?.error()) return false;
-    switch (this.activeTab()) {
-      case 'subproyectos':
-        return this.subproyectosResource?.isLoading() ?? false;
-      case 'notas':
-        return (
-          (this.notasResource?.isLoading() ?? false) || (this.tasksResource?.isLoading() ?? false)
-        );
-      case 'documentos':
-        return false; // Cada subpestaña gestiona su carga y sus errores.
-      case 'actividad':
-        return this.actividadResource?.isLoading() ?? false;
-      default:
-        return this.tasksResource?.isLoading() ?? false;
-    }
+    return this.tabConfig[this.activeTab()].isLoading();
   });
 
-  protected readonly activeTabError = computed(() => {
-    switch (this.activeTab()) {
-      case 'subproyectos':
-        return this.subproyectosResource?.error();
-      case 'notas':
-        return this.notasResource?.error() || this.tasksResource?.error();
-      case 'documentos':
-        return undefined;
-      case 'actividad':
-        return this.actividadResource?.error();
-      default:
-        return this.tasksResource?.error();
-    }
-  });
+  protected readonly activeTabError = computed(() => this.tabConfig[this.activeTab()].error());
 
-  protected retryActiveTab(): void {
-    switch (this.activeTab()) {
-      case 'subproyectos':
-        this.subproyectosResource?.reload();
-        break;
-      case 'notas':
-        this.notasResource?.reload();
-        this.tasksResource?.reload();
-        break;
-      case 'documentos':
-        this.documentosResource?.reload();
-        break;
-      case 'actividad':
-        this.actividadResource?.reload();
-        break;
-      default:
-        this.reloadTasks();
-    }
+  protected tabCount(tabId: ProjectTabId): number | null {
+    return this.tabConfig[tabId].count?.() ?? null;
   }
 
-  selectedTab(tabId: string): void {
+  protected retryActiveTab(): void {
+    this.tabConfig[this.activeTab()].reload();
+  }
+
+  selectedTab(tabId: ProjectTabId): void {
     this.activeTab.set(tabId);
     // Lo que se hizo en otras pestañas ya está en el registro: se recarga al entrar.
     if (tabId === 'actividad') this.actividadResource?.reload();
@@ -180,48 +200,45 @@ export class ProjectDetails {
     this.actividadLimit.update((l) => Math.min(l + 30, 100));
   }
 
-  // --- EDIT PROJECT MODAL STATE ---
-  showEditProjectModal = signal(false);
-  isSubmittingEditProject = signal(false);
+  // --- PROJECT / SUBPROJECT MODAL STATE ---
+  activeModal = signal<'edit' | 'subproject' | null>(null);
+  isSubmittingModal = signal(false);
 
-  openEditProjectModal() {
-    this.showEditProjectProject();
+  openEditProjectModal(): void {
+    this.activeModal.set('edit');
   }
 
-  showEditProjectProject() {
-    this.showEditProjectModal.set(true);
+  closeEditProjectModal(): void {
+    this.activeModal.set(null);
   }
 
-  closeEditProjectModal() {
-    this.showEditProjectModal.set(false);
-  }
-
-  saveEditProject(payload: any) {
-    this.isSubmittingEditProject.set(true);
-    const { retrospectiva, ...cambios } = payload as ProjectUpdateRequest & {
-      retrospectiva?: RespuestasRetrospectiva;
-    };
+  saveEditProject(payload: ProjectEditSubmit): void {
+    this.isSubmittingModal.set(true);
+    const { retrospectiva, ...cambios } = payload;
     const proyecto = this.projectResource?.value();
 
-    this.projectService.updateProject(this.projectIdNumber(), cambios).subscribe({
-      next: () => {
-        this.toast.success('Proyecto actualizado');
-        if (retrospectiva && proyecto) {
-          this.guardarRetrospectiva(proyecto, cambios.estado ?? proyecto.estado, retrospectiva);
-        }
-        this.isSubmittingEditProject.set(false);
-        this.closeEditProjectModal();
-        this.projectResource?.reload();
-        this.pronosticoResource?.reload();
-        this.pronosticoService.planificacionResource.reload();
-        // La lista global de proyectos es un recurso compartido: hay que refrescarla.
-        this.projectService.reload();
-      },
-      error: (err) => {
-        this.toast.error('Error al editar el proyecto');
-        this.isSubmittingEditProject.set(false);
-      },
-    });
+    this.projectService
+      .updateProject(this.projectIdNumber(), cambios)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.toast.success('Proyecto actualizado');
+          if (retrospectiva && proyecto) {
+            this.guardarRetrospectiva(proyecto, cambios.estado ?? proyecto.estado, retrospectiva);
+          }
+          this.isSubmittingModal.set(false);
+          this.closeEditProjectModal();
+          this.projectResource?.reload();
+          this.pronosticoResource?.reload();
+          this.pronosticoService.planificacionResource.reload();
+          // La lista global de proyectos es un recurso compartido: hay que refrescarla.
+          this.projectService.reload();
+        },
+        error: () => {
+          this.toast.error('Error al editar el proyecto');
+          this.isSubmittingModal.set(false);
+        },
+      });
   }
 
   /** La retrospectiva se guarda como documento del proyecto, después del cambio de estado. */
@@ -229,13 +246,14 @@ export class ProjectDetails {
     proyecto: ProjectResponse,
     estado: string,
     respuestas: RespuestasRetrospectiva,
-  ) {
+  ): void {
     this.documentoService
       .createDocumento(proyecto.id, {
         titulo: `Retrospectiva: ${proyecto.nombre}`.slice(0, 200),
         contenido: contenidoRetrospectiva(proyecto, estado, respuestas, new Date()),
         tipo: 'retrospectiva',
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => this.documentosResource?.reload(),
         error: (err) =>
@@ -252,81 +270,91 @@ export class ProjectDetails {
   projectToDelete = signal<ProjectResponse | null>(null);
   isDeletingProject = signal(false);
 
-  openDeleteProjectModal(project: ProjectResponse) {
+  openDeleteProjectModal(project: ProjectResponse): void {
     this.projectToDelete.set(project);
   }
 
-  confirmDeleteProject() {
+  confirmDeleteProject(): void {
     const p = this.projectToDelete();
     if (!p) return;
 
     this.isDeletingProject.set(true);
-    this.projectService.deleteProject(p.id).subscribe({
-      next: () => {
-        this.toast.success('Proyecto eliminado');
-        this.isDeletingProject.set(false);
-        this.projectToDelete.set(null);
-        this.projectService.reload();
-        this.router.navigate(['/proyectos']);
-      },
-      error: (err) => {
-        this.toast.error('Error al borrar el proyecto');
-        this.isDeletingProject.set(false);
-        console.error('Error al eliminar proyecto:', err);
-      },
-    });
+    this.projectService
+      .deleteProject(p.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.toast.success('Proyecto eliminado');
+          this.isDeletingProject.set(false);
+          this.projectToDelete.set(null);
+          this.projectService.reload();
+          this.router.navigate(['/proyectos']);
+        },
+        error: (err) => {
+          this.toast.error('Error al borrar el proyecto');
+          this.isDeletingProject.set(false);
+          console.error('Error al eliminar proyecto:', err);
+        },
+      });
   }
 
-  cancelDeleteProject() {
+  cancelDeleteProject(): void {
     this.projectToDelete.set(null);
   }
 
-  // --- CREATE SUBPROJECT MODAL STATE ---
-  showCreateSubprojectModal = signal(false);
-  isSubmittingSubproject = signal(false);
-
-  openCreateSubprojectModal() {
-    this.showCreateSubprojectModal.set(true);
+  openCreateSubprojectModal(): void {
+    this.activeModal.set('subproject');
   }
 
-  closeCreateSubprojectModal() {
-    this.showCreateSubprojectModal.set(false);
+  closeCreateSubprojectModal(): void {
+    this.activeModal.set(null);
   }
 
-  saveCreateSubproject(payload: any) {
-    this.isSubmittingSubproject.set(true);
+  saveCreateSubproject(payload: ProjectModalSubmit): void {
+    this.isSubmittingModal.set(true);
 
-    this.projectService.createProject(payload as ProjectRequest).subscribe({
-      next: () => {
-        this.toast.success('Subproyecto creado con éxito');
-        this.isSubmittingSubproject.set(false);
-        this.closeCreateSubprojectModal();
-        this.subproyectosResource?.reload();
-        this.projectResource?.reload();
-        this.projectService.reload();
-      },
-      error: (err) => {
-        this.toast.error(getErrorMessage(err, 'Error al crear el subproyecto'));
-        this.isSubmittingSubproject.set(false);
-      },
-    });
+    this.projectService
+      .createProject(payload as ProjectRequest)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.toast.success('Subproyecto creado con éxito');
+          this.isSubmittingModal.set(false);
+          this.closeCreateSubprojectModal();
+          this.subproyectosResource?.reload();
+          this.projectResource?.reload();
+          this.projectService.reload();
+        },
+        error: (err) => {
+          this.toast.error(getErrorMessage(err, 'Error al crear el subproyecto'));
+          this.isSubmittingModal.set(false);
+        },
+      });
   }
 
-  private refrescarTareas() {
+  private resourceCount(
+    resource: { error(): unknown; value(): readonly unknown[] | undefined } | undefined,
+  ): number | null {
+    if (!resource || resource.error()) return null;
+    const value = resource.value();
+    return value ? value.length : null;
+  }
+
+  private refrescarTareas(): void {
     this.tasksResource?.reload();
     this.pronosticoResource?.reload();
   }
 
-  reloadTasks() {
+  reloadTasks(): void {
     this.refrescarTareas();
     this.autofetchTareas.reiniciar();
   }
 
-  reloadNotas() {
+  reloadNotas(): void {
     this.notasResource?.reload();
   }
 
-  reloadDocumentos() {
+  reloadDocumentos(): void {
     this.documentosResource?.reload();
   }
 }
