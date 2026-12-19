@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 
 import { ProjectDetails } from './project-details';
 import { ProjectService } from '../../data/project.service';
-import { ProjectResponse } from '../../data/project.model';
+import { ProjectRequest, ProjectResponse } from '../../data/project.model';
 import { DocumentoService } from '../../data/documento.service';
 import { DocumentoProyecto } from '../../data/documento.model';
 import { TAREAS_AUTOFETCH_MS, TaskService } from '../../../tareas/data/task.service';
@@ -59,8 +59,77 @@ describe('ProjectDetails', () => {
 
     it('tras crear un subproyecto', () => {
       vi.spyOn(service, 'createProject').mockReturnValue(of({} as ProjectResponse));
-      component.saveCreateSubproject({ nombre: 'Hijo' });
+      const req: ProjectRequest = {
+        nombre: 'Hijo',
+        descripcion: '',
+        comentario: '',
+        por_que: 'Motivo',
+        para_que: 'Objetivo',
+        criterio_finalizacion: 'Listo',
+        prioridad: 'Media',
+      };
+      component.saveCreateSubproject(req);
       expect(service.reload).toHaveBeenCalled();
+    });
+  });
+
+  describe('mapa de pestañas', () => {
+    it('resuelve conteos (incluyendo 0 y error), carga, error y reintento por pestaña', () => {
+      const notasReload = vi.fn();
+      const tasksReload = vi.fn();
+      const notasError = signal<unknown>(undefined);
+      const notasLoading = signal(false);
+
+      Object.assign(component, {
+        projectResource: {
+          isLoading: signal(false),
+          error: signal(undefined),
+          value: signal(undefined),
+        },
+        subproyectosResource: {
+          value: signal([]),
+          error: signal(undefined),
+          isLoading: signal(false),
+          reload: vi.fn(),
+        },
+        notasResource: {
+          value: signal([{ id: 1 }]),
+          error: notasError,
+          isLoading: notasLoading,
+          reload: notasReload,
+        },
+        tasksResource: {
+          value: signal([{ id: 1 }, { id: 2 }]),
+          error: signal(undefined),
+          isLoading: signal(false),
+          reload: tasksReload,
+        },
+        documentosResource: {
+          value: signal(undefined),
+          error: signal(new Error('fail')),
+          isLoading: signal(false),
+          reload: vi.fn(),
+        },
+      });
+
+      expect(component['tabCount']('subproyectos')).toBe(0);
+      expect(component['tabCount']('tareas')).toBe(2);
+      expect(component['tabCount']('documentos')).toBeNull();
+      expect(component['tabCount']('actividad')).toBeNull();
+
+      component.selectedTab('notas');
+      expect(component['isViewLoading']()).toBe(false);
+      notasLoading.set(true);
+      expect(component['isViewLoading']()).toBe(true);
+
+      notasLoading.set(false);
+      notasError.set(new Error('boom'));
+      expect(component['activeTabError']()).toBeInstanceOf(Error);
+      expect(component['tabCount']('notas')).toBeNull();
+
+      component['retryActiveTab']();
+      expect(notasReload).toHaveBeenCalledTimes(1);
+      expect(tasksReload).toHaveBeenCalledTimes(1);
     });
   });
 
