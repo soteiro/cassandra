@@ -39,7 +39,7 @@ func addTaskTools(s *mcp.Server, c *Client, read *mcp.ToolAnnotations) {
 	closed, destructive := false, false
 	create := &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: &destructive, OpenWorldHint: &closed}
 	mcp.AddTool(s, &mcp.Tool{
-		Name: "crear_tarea", Description: "Crear una tarea o subtarea en un proyecto autorizado. Requiere tasks:create. Estado inicial Abierto y prioridad normal. Usar operacion_id estable para reintentar sin duplicados; el padre debe pertenecer al mismo proyecto. Crear solo cuando el usuario lo solicite.", Annotations: create,
+		Name: "crear_tarea", Description: "Crear una tarea o subtarea en un proyecto autorizado. Requiere tasks:create. Estado inicial Abierto y prioridad normal. Usar operacion_id estable para reintentar sin duplicados; el padre debe pertenecer al mismo proyecto. Crear solo por solicitud o práctica habitual del usuario; nunca convertir automáticamente próximos pasos de la memoria en tareas.", Annotations: create,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in CreateTaskInput) (*mcp.CallToolResult, models.IntegrationTask, error) {
 		var out models.IntegrationTask
 		path, err := tasksPath(in.ProyectoID)
