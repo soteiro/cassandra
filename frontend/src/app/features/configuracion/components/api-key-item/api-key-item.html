@@ -1,0 +1,105 @@
+<details class="key-item group">
+  <summary
+    class="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-lg py-4 hover:bg-surface-border/40 [&::-webkit-details-marker]:hidden"
+  >
+    <svg
+      class="size-4 shrink-0 text-text-muted transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+    <div class="min-w-0 flex-1">
+      <h3 class="font-semibold text-text-main break-words">{{ key().nombre }}</h3>
+      <p class="font-mono text-xs text-text-muted break-all mt-0.5">{{ key().prefijo }}…</p>
+    </div>
+    <span
+      class="text-xs shrink-0 border border-surface-border rounded-md px-2 py-1"
+      [class.text-success]="status() === 'Activa'"
+      [class.text-text-muted]="status() !== 'Activa'"
+      >{{ status() }}</span
+    >
+  </summary>
+  <div class="space-y-3 pb-5 pl-7">
+    <dl class="text-sm space-y-2">
+      <div
+        ><dt class="text-text-muted">Proyectos</dt
+        ><dd class="break-words mt-0.5">{{ projectsLabel() }}</dd></div
+      >
+      <div
+        ><dt class="text-text-muted">Permisos</dt
+        ><dd class="break-words mt-0.5">{{ permissionsLabel() }}</dd></div
+      >
+      <div class="text-text-muted"
+        ><dt class="inline">Vence: </dt
+        ><dd class="inline">{{
+          key().expira_en ? (key().expira_en | date: 'dd/MM/yyyy, HH:mm') : 'Sin vencimiento'
+        }}</dd></div
+      >
+      <div class="text-text-muted"
+        ><dt class="inline">Último uso: </dt
+        ><dd class="inline">{{
+          key().ultimo_uso ? (key().ultimo_uso | date: 'dd/MM/yyyy, HH:mm') : 'Todavía sin uso'
+        }}</dd></div
+      >
+    </dl>
+    @if (pendingRevoke()) {
+      <div
+        class="rounded-xl border border-danger/40 p-4 space-y-3"
+        role="group"
+        [attr.aria-label]="'Confirmar revocación de ' + key().nombre"
+      >
+        <p class="text-sm"
+          >¿Revocar «{{ key().nombre }}»? Los asistentes que la usen perderán el acceso.</p
+        >
+        @if (revokeError()) {
+          <p role="alert" class="text-sm text-danger">{{ revokeError() }}</p>
+        }
+        <div class="flex flex-wrap gap-2">
+          <button
+            #revokeConfirm
+            type="button"
+            class="button-danger"
+            (click)="confirmRevoke()"
+            [disabled]="revoking()"
+            >{{ revoking() ? 'Revocando…' : 'Sí, revocar' }}</button
+          >
+          <button
+            type="button"
+            class="button-secondary"
+            (click)="cancelRevoke()"
+            [disabled]="revoking()"
+            >Cancelar</button
+          >
+        </div>
+      </div>
+    }
+    @if (!key().revocada_en) {
+      <button
+        #editButton
+        type="button"
+        class="button-secondary mr-2"
+        (click)="requestEdit(editButton)"
+        [disabled]="editDisabled()"
+        [hidden]="pendingRevoke()"
+        [attr.aria-label]="'Editar clave ' + key().nombre"
+        >Editar</button
+      >
+      <button
+        #revokeButton
+        type="button"
+        class="button-secondary"
+        (click)="askRevoke(revokeButton)"
+        [disabled]="revoking()"
+        [hidden]="pendingRevoke()"
+        [attr.aria-label]="'Revocar clave ' + key().nombre"
+        >Revocar</button
+      >
+    }
+  </div>
+</details>
