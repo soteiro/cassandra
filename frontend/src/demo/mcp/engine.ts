@@ -67,7 +67,13 @@ const PRIORIDAD_PROYECTO: Record<string, number> = {
   Media: 2,
   Baja: 3,
 };
-const ESTADO_ACTIVO_PROYECTO = new Set(['En Proceso', 'En Espera', 'Pendiente', 'Abierto']);
+const ESTADO_ACTIVO_PROYECTO = new Set([
+  'En Proceso',
+  'En Espera',
+  'Pendiente',
+  'Abierto',
+  'Mantenimiento',
+]);
 const TEXT_LIMIT = 4000;
 const USER_ID = 1;
 
@@ -611,7 +617,13 @@ function toolVerDisponibilidad(
   const deadlines: DeadlineMcp[] = [];
   for (const p of db.proyectos) {
     const fl = fechaSoloDia(p.fecha_limite);
-    if (!p.eliminado && fl && fl >= desde && fl <= hasta && p.estado !== 'Completado') {
+    if (
+      !p.eliminado &&
+      fl &&
+      fl >= desde &&
+      fl <= hasta &&
+      !['Completado', 'Cancelado', 'Legacy'].includes(p.estado)
+    ) {
       deadlines.push({
         tipo: 'proyecto',
         id: p.id,

@@ -2,6 +2,50 @@ package models
 
 import "time"
 
+const (
+	ProjectEstadoIdea          = "Idea"
+	ProjectEstadoNoListado     = "No Listado"
+	ProjectEstadoPendiente     = "Pendiente"
+	ProjectEstadoEnProceso     = "En Proceso"
+	ProjectEstadoPausado       = "Pausado"
+	ProjectEstadoMantenimiento = "Mantenimiento"
+	ProjectEstadoLegacy        = "Legacy"
+	ProjectEstadoCompletado    = "Completado"
+	ProjectEstadoCancelado     = "Cancelado"
+)
+
+// IsValidProjectEstado indica si el estado está permitido por proyectos_estado_check.
+func IsValidProjectEstado(estado string) bool {
+	switch estado {
+	case ProjectEstadoIdea,
+		ProjectEstadoNoListado,
+		ProjectEstadoPendiente,
+		ProjectEstadoEnProceso,
+		ProjectEstadoPausado,
+		ProjectEstadoMantenimiento,
+		ProjectEstadoLegacy,
+		ProjectEstadoCompletado,
+		ProjectEstadoCancelado:
+		return true
+	}
+	return false
+}
+
+// IsProjectEstadoQuieto indica si el proyecto está quieto a propósito para revisión y analíticas
+// (no dispara alertas de estancamiento ni desalineación).
+func IsProjectEstadoQuieto(estado string) bool {
+	switch estado {
+	case ProjectEstadoIdea,
+		ProjectEstadoPausado,
+		ProjectEstadoMantenimiento,
+		ProjectEstadoLegacy,
+		ProjectEstadoCompletado,
+		ProjectEstadoCancelado:
+		return true
+	}
+	return false
+}
+
 // definir la entidad completa
 type Projects struct {
 	ID                   int        `json:"id"`
@@ -29,6 +73,7 @@ type ProjectRequest struct {
 	Nombre               string     `json:"nombre"`
 	Descripcion          string     `json:"descripcion"`
 	Comentario           string     `json:"comentario"`
+	Estado               string     `json:"estado,omitempty"`
 	UserID               int        `json:"user_id"`
 	PorQue               string     `json:"por_que"`
 	ParaQue              string     `json:"para_que"`

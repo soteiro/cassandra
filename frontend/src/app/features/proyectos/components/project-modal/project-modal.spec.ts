@@ -175,7 +175,17 @@ describe('ProjectModal', () => {
         mode: 'edit',
         initialData: makeProject({ premortem: 'Sin tiempo' }),
       });
+      const opcionesEstado = [...el.querySelectorAll('select[name="estado"] option')].map((o) =>
+        o.getAttribute('value'),
+      );
+      expect(opcionesEstado).toContain('Mantenimiento');
+      expect(opcionesEstado).toContain('Legacy');
+
+      component.estado.set('Mantenimiento');
       expect(component.cerrandoProyecto()).toBe(false);
+      component.estado.set('Legacy');
+      expect(component.cerrandoProyecto()).toBe(false);
+
       component.estado.set('Cancelado');
       fixture.detectChanges();
       expect(component.cerrandoProyecto()).toBe(true);
