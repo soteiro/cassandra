@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.38.0](https://github.com/soteiro/cassandra/compare/v0.37.0...v0.38.0) (2026-12-21)
+
+
+### Features
+
+* **proyectos:** agregar estados Mantenimiento y Legacy ([c8ef70e](https://github.com/soteiro/cassandra/commit/c8ef70e2b0a4ba78950bdd6760ed855c944fc16c))
+* **proyectos:** agregar estados Mantenimiento y Legacy ([eca9a92](https://github.com/soteiro/cassandra/commit/eca9a927a542626c720b815a1f0bbb6f149f6117))
+
+
+### Bug Fixes
+
+* **mcp:** acortar instrucciones con disparo por .cassandra-memory.json ([400f36c](https://github.com/soteiro/cassandra/commit/400f36ce04d963e087dde2da928d626710a0455d))
+* **mcp:** acortar instrucciones con disparo por .cassandra-memory.json ([a75f4bc](https://github.com/soteiro/cassandra/commit/a75f4bcf9e482d3e7293cf323e6df656454e5d8b))
+
 ## [0.37.0](https://github.com/soteiro/cassandra/compare/v0.36.1...v0.37.0) (2026-12-19)
 
 
