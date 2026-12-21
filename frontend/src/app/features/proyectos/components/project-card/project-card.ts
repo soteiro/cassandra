@@ -61,6 +61,10 @@ export class ProjectCard {
       case 'Pausado':
       case 'Bloqueado':
         return 'bg-warning-surface/40 text-warning-emphasis border border-warning-border/60';
+      case 'Mantenimiento':
+        return 'bg-learning/15 text-learning-text border border-learning/40';
+      case 'Legacy':
+        return 'bg-neutral/20 text-neutral-text border border-neutral/40';
       case 'Cancelado':
         return 'bg-danger/20 text-danger border border-danger/40';
       case 'Idea':

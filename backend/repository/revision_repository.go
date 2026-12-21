@@ -23,8 +23,8 @@ func NewRevisionRepository(db *pgxpool.Pool, cal *CalendarioRepository) *Revisio
 }
 
 // Estancadas devuelve las tareas abiertas que no cambian hace al menos `dias` días, de
-// proyectos activos (no Idea, Pausado, Completado ni Cancelado: esos están quietos a
-// propósito). Las más antiguas primero.
+// proyectos activos (no Idea, Pausado, Mantenimiento, Legacy, Completado ni Cancelado:
+// esos están quietos a propósito). Las más antiguas primero.
 func (r *RevisionRepository) Estancadas(ctx context.Context, userID, dias int) ([]models.TareaEstancada, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT t.id, t.nombre, COALESCE(t.estado, ''), t.prioridad, t.proyecto_id, p.nombre, t.tarea_padre_id,
@@ -33,7 +33,7 @@ func (r *RevisionRepository) Estancadas(ctx context.Context, userID, dias int) (
 		JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
 		WHERE t.user_id = $1 AND t.eliminado = false AND p.eliminado = false
 		  AND t.estado NOT IN ('Terminado', 'Completado')
-		  AND p.estado NOT IN ('Idea', 'Pausado', 'Completado', 'Cancelado')
+		  AND p.estado NOT IN ('Idea', 'Pausado', 'Mantenimiento', 'Legacy', 'Completado', 'Cancelado')
 		  AND t.fecha_actualizacion < now() - make_interval(days => $2)
 		ORDER BY t.fecha_actualizacion ASC, t.id ASC`, userID, dias)
 	if err != nil {
@@ -249,7 +249,7 @@ func (r *RevisionRepository) Pulso(ctx context.Context, userID, semanas int, aho
 			JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
 			WHERE t.user_id = $1 AND t.eliminado = false AND p.eliminado = false
 			  AND COALESCE(t.estado, '') NOT IN ('Terminado', 'Completado')
-			  AND p.estado NOT IN ('Idea', 'Pausado', 'Completado', 'Cancelado')
+			  AND p.estado NOT IN ('Idea', 'Pausado', 'Mantenimiento', 'Legacy', 'Completado', 'Cancelado')
 			  AND (t.estado = 'En Curso' OR (t.fecha_limite IS NOT NULL AND t.fecha_limite::date <= $3::date))
 		),
 		planificados AS (
@@ -291,7 +291,7 @@ func (r *RevisionRepository) Pulso(ctx context.Context, userID, semanas int, aho
 		LEFT JOIN terminadas_sem ts ON ts.proyecto_id = p.id
 		LEFT JOIN bloques_sem bs ON bs.proyecto_id = p.id
 		WHERE p.user_id = $1 AND p.eliminado = false
-		  AND p.estado NOT IN ('Idea', 'Pausado', 'Completado', 'Cancelado')
+		  AND p.estado NOT IN ('Idea', 'Pausado', 'Mantenimiento', 'Legacy', 'Completado', 'Cancelado')
 		ORDER BY p.id ASC`, userID, lunesActual, finSemanaActual, lunesActual, domingoActual)
 	if err != nil {
 		log.Printf("[REPO:Revision.Pulso] Error en SQL esfuerzo_proyectos: %v | user_id=%d", err, userID)

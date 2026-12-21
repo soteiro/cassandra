@@ -113,7 +113,7 @@ export class Proyectos {
   }
 
   private isActive(p: ProjectResponse): boolean {
-    return !this.isCompleted(p) && p.estado !== 'Cancelado';
+    return !this.isCompleted(p) && p.estado !== 'Cancelado' && p.estado !== 'Legacy';
   }
 
   // Crítica (con o sin tilde) o Alta: pesos 1 y 2.

@@ -23,14 +23,18 @@ func (r *ProjectRepository) Create(ctx context.Context, req *models.ProjectReque
 	var project models.ProjectResponse
 	query := `
 		INSERT INTO proyectos (
-			nombre, descripcion, comentario, user_id, por_que, para_que, criterio_finalizacion, prioridad, fecha_limite, proyecto_padre_id, premortem, fecha_inicio
+			nombre, descripcion, comentario, user_id, por_que, para_que, criterio_finalizacion, prioridad, fecha_limite, proyecto_padre_id, premortem, fecha_inicio, estado, fecha_terminado
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), $12)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), $12, $13, CASE WHEN $14 THEN NOW() ELSE NULL END)
 		RETURNING id, nombre, descripcion, comentario, fecha_creacion, fecha_terminado, fecha_actualizacion, estado, por_que, para_que, criterio_finalizacion, COALESCE(premortem, ''), prioridad, fecha_limite, fecha_inicio, proyecto_padre_id
 	`
 
 	if req.Prioridad == "" {
 		req.Prioridad = "Media"
+	}
+	estado := req.Estado
+	if estado == "" {
+		estado = models.ProjectEstadoNoListado
 	}
 
 	err := r.db.QueryRow(
@@ -48,6 +52,8 @@ func (r *ProjectRepository) Create(ctx context.Context, req *models.ProjectReque
 		req.ProyectoPadreID,
 		req.Premortem,
 		req.FechaInicio,
+		estado,
+		estado == models.ProjectEstadoCompletado,
 	).Scan(
 		&project.ID,
 		&project.Nombre,
@@ -412,7 +418,7 @@ func (r *ProjectRepository) ListIntegracion(ctx context.Context, userID int, ids
 		(SELECT max(e.ocurrido_en) FROM eventos e WHERE e.user_id = p.user_id AND e.proyecto_id = p.id)
 		FROM proyectos p
 		WHERE p.user_id = $1 AND p.eliminado = false AND ($2::integer[] IS NULL OR p.id = ANY($2))
-		ORDER BY (p.estado IN ('Completado','Cancelado')), p.id DESC
+		ORDER BY (p.estado IN ('Completado','Cancelado','Legacy')), p.id DESC
 		LIMIT $3`, userID, ids, MaxProyectosIntegracion)
 	if err != nil {
 		return nil, err

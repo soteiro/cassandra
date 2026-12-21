@@ -267,7 +267,7 @@ func (r *AnaliticasRepository) analiticasTareas(ctx context.Context, userID int,
 		JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
 		WHERE t.user_id = $1 AND t.eliminado = false AND p.eliminado = false
 		  AND COALESCE(t.estado, '') NOT IN ('Terminado', 'Completado')
-		  AND p.estado NOT IN ('Idea', 'Pausado', 'Completado', 'Cancelado')
+		  AND p.estado NOT IN ('Idea', 'Pausado', 'Mantenimiento', 'Legacy', 'Completado', 'Cancelado')
 		  AND t.fecha_actualizacion < $2::timestamptz - INTERVAL '14 days'`, userID, ahora).
 		Scan(&out.EstancadasTotal); err != nil {
 		return nil, err
@@ -291,7 +291,7 @@ func (r *AnaliticasRepository) analiticasTareas(ctx context.Context, userID int,
 			JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
 			WHERE t.user_id = $1 AND t.eliminado = false AND p.eliminado = false
 			  AND COALESCE(t.estado, '') NOT IN ('Terminado', 'Completado')
-			  AND p.estado NOT IN ('Idea', 'Pausado', 'Completado', 'Cancelado')
+			  AND p.estado NOT IN ('Idea', 'Pausado', 'Mantenimiento', 'Legacy', 'Completado', 'Cancelado')
 			  AND (t.estado = 'En Curso' OR (t.fecha_limite IS NOT NULL AND t.fecha_limite::date <= $3::date))
 		),
 		planificados AS (
@@ -495,7 +495,7 @@ func (r *AnaliticasRepository) esfuerzoProyectos(ctx context.Context, userID int
 		LEFT JOIN logs_agg la ON la.proyecto_id = p.id
 		WHERE p.user_id = $1 AND p.eliminado = false
 		  AND (
-		      p.estado NOT IN ('Idea', 'Pausado', 'Completado', 'Cancelado')
+		      p.estado NOT IN ('Idea', 'Pausado', 'Mantenimiento', 'Legacy', 'Completado', 'Cancelado')
 		      OR COALESCE(ta.terminadas_periodo, 0) > 0
 		      OR COALESCE(ba.mins_periodo, 0) > 0
 		      OR COALESCE(la.logs_agente, 0) > 0
@@ -518,7 +518,7 @@ func (r *AnaliticasRepository) esfuerzoProyectos(ctx context.Context, userID int
 		); err != nil {
 			return nil, err
 		}
-		esActivo := item.Estado != "Idea" && item.Estado != "Pausado" && item.Estado != "Completado" && item.Estado != "Cancelado"
+		esActivo := !models.IsProjectEstadoQuieto(item.Estado)
 		esAlta := strings.EqualFold(item.Prioridad, "Alta")
 		sinMovimiento := item.TareasTerminadasPeriodo == 0 && item.MinutosBloquesPeriodo == 0 && item.LogsAgentePeriodo == 0 && item.LogsManualesPeriodo == 0
 		inactivo7d := item.UltimaActividad == nil || item.UltimaActividad.Before(hace7d)

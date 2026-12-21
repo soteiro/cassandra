@@ -145,6 +145,21 @@ describe('Proyectos', () => {
     expect(component.getFilteredProjects(projects).map((p) => p.id)).toEqual([2, 3]);
   });
 
+  it('Mantenimiento cuenta como activo y Legacy queda fuera de activos', () => {
+    const list = [
+      proj({ id: 20, nombre: 'App en prod', estado: 'Mantenimiento' }),
+      proj({ id: 21, nombre: 'Sistema viejo', estado: 'Legacy' }),
+    ];
+    component.statusFilter.set('active');
+    expect(component.getFilteredProjects(list).map((p) => p.id)).toEqual([20]);
+    expect(component.getStats(list)).toEqual({
+      total: 2,
+      active: 1,
+      completed: 0,
+      critical: 0,
+    });
+  });
+
   it('accented "Crítica" sorts first and is matched by the critical filter', () => {
     const list = [proj({ id: 10, prioridad: 'Baja' }), proj({ id: 11, prioridad: 'Crítica' })];
     expect(component.getFilteredProjects(list).map((p) => p.id)).toEqual([11, 10]);

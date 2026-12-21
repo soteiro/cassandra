@@ -290,7 +290,7 @@ func (r *CalendarioRepository) deadlines(ctx context.Context, userID int, desde,
 		       to_char((p.fecha_limite AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD')
 		FROM proyectos p
 		WHERE p.user_id = $1 AND p.eliminado = false AND p.fecha_limite IS NOT NULL
-		  AND p.estado NOT IN ('Completado', 'Cancelado')
+		  AND p.estado NOT IN ('Completado', 'Cancelado', 'Legacy')
 		  AND (COALESCE(p.fecha_inicio, p.fecha_limite) AT TIME ZONE 'UTC')::date <= $3::date
 		  AND ((p.fecha_limite AT TIME ZONE 'UTC')::date >= $2::date OR (p.fecha_limite AT TIME ZONE 'UTC')::date < $4::date)
 		ORDER BY 8, 3`, userID, desde, hasta, hoy)

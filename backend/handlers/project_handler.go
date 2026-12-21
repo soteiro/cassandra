@@ -45,12 +45,18 @@ func (h *ProjectHandler) CreateProject(w http.ResponseWriter, r *http.Request) {
 	req.Nombre = strings.TrimSpace(req.Nombre)
 	req.Descripcion = strings.TrimSpace(req.Descripcion)
 	req.Comentario = strings.TrimSpace(req.Comentario)
+	req.Estado = strings.TrimSpace(req.Estado)
 	req.PorQue = strings.TrimSpace(req.PorQue)
 	req.ParaQue = strings.TrimSpace(req.ParaQue)
 	req.CriterioFinalizacion = strings.TrimSpace(req.CriterioFinalizacion)
 	req.Prioridad = strings.TrimSpace(req.Prioridad)
 
 	// validacion basica
+	if req.Estado != "" && !models.IsValidProjectEstado(req.Estado) {
+		log.Printf("[HANDLER:Proyect.CreateProyect] Validación fallida: estado inválido %q | user_id=%d", req.Estado, userID)
+		http.Error(w, "Estado de proyecto inválido", http.StatusBadRequest)
+		return
+	}
 	if req.Nombre == "" {
 		log.Printf("[HANDLER:Proyect.CreateProyect] Validación fallida: nombre vacío | user_id=%d", userID)
 		http.Error(w, "El nombre del proyecto no puede estar vacio", http.StatusBadRequest)
@@ -252,6 +258,11 @@ func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Estado != nil {
 		*req.Estado = strings.TrimSpace(*req.Estado)
+		if !models.IsValidProjectEstado(*req.Estado) {
+			log.Printf("[HANDLER:Proyect.Update] Validación fallida: estado inválido %q | id=%d user_id=%d", *req.Estado, strProjectId, userID)
+			http.Error(w, "Estado de proyecto inválido", http.StatusBadRequest)
+			return
+		}
 	}
 	if req.PorQue != nil {
 		*req.PorQue = strings.TrimSpace(*req.PorQue)
