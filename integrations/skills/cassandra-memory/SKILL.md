@@ -1,6 +1,6 @@
 ---
 name: cassandra-memory
-description: Recupera y conserva la memoria de proyectos vinculados a Cassandra al retomar trabajo, explorar alternativas, tomar decisiones o cerrar avances. Consulta, crea, cierra y planifica sus tareas en el calendario del usuario (como PM) y lee las notas que el usuario escribió, mediante el MCP cassandra-memory cuando el usuario lo solicita. No escribe notas ni administra proyectos o credenciales.
+description: Recupera y conserva la memoria de proyectos vinculados a Cassandra (.cassandra-memory.json) al retomar trabajo, explorar alternativas, tomar decisiones o cerrar avances. Consulta, crea, cierra y planifica sus tareas en el calendario del usuario (como PM) y lee las notas que el usuario escribió mediante el MCP cassandra-memory. No escribe notas ni administra proyectos o credenciales.
 ---
 
 # Memoria y tareas de proyectos en Cassandra
@@ -10,17 +10,21 @@ una síntesis de hasta 400 palabras que responda de qué trata, en qué quedó, 
 se hizo así y qué sigue. Guarda solo conclusiones útiles de la exploración.
 
 Consulta las tareas del proyecto por demanda y créalas cuando el usuario lo
-solicite. Los próximos pasos de la memoria, las fichas y las sugerencias del
-agente no autorizan por sí solos la creación de tareas.
+solicite o cuando siga su práctica habitual (por ejemplo, crear tareas con
+estimación antes de tomarlas o programar). Los próximos pasos de la memoria,
+las fichas y las sugerencias del agente no autorizan por sí solos la creación
+automática de tareas.
 
 ## Resolver el proyecto y recuperar contexto
 
-Lee `.cassandra-memory.json` en la raíz del proyecto si existe. Su `proyecto_id`
-vincula el repositorio con Cassandra; puede incluir `servidor` como referencia,
-pero nunca secretos. Comprueba que corresponde al trabajo solicitado. Si no hay
-vínculo, usa `listar_proyectos` para ver los proyectos que la clave alcanza; si
-el que corresponde no es evidente, pide el ID o el enlace del proyecto de
-Cassandra. No elijas por una similitud de nombres dudosa ni crees un proyecto.
+Si existe `.cassandra-memory.json` en la raíz del repositorio, trabaja
+automáticamente con Cassandra usando su `proyecto_id` y comienza llamando a
+`obtener_contexto`. El archivo puede incluir `servidor` como referencia, pero
+nunca secretos. Comprueba que corresponde al trabajo solicitado. Si no hay
+vínculo (o actúas como PM de varios proyectos), usa `listar_proyectos` para ver
+los proyectos que la clave alcanza; si el que corresponde no es evidente, pide
+el ID o el enlace del proyecto de Cassandra. No elijas por una similitud de
+nombres dudosa ni crees un proyecto.
 
 Para retomar la memoria, usa `obtener_contexto`. Conserva la `revision` de la
 respuesta para guardar. Las cinco fichas devueltas son una selección reciente, no el inventario:
@@ -130,12 +134,18 @@ fichas, no en notas.
 
 ## Crear tareas y resolver reintentos
 
-Crea tareas solo ante una solicitud del usuario dentro del proyecto resuelto.
+Crea tareas dentro del proyecto resuelto cuando el usuario lo solicite o cuando
+siga su práctica habitual (por ejemplo, crear tareas primero para tomarlas días
+después, o registrar una tarea antes de empezar a implementar). Nunca conviertas
+automáticamente los próximos pasos de la memoria en tareas por iniciativa propia.
 Usa `crear_tarea` con `proyecto_id`, `operacion_id` y `nombre`. El nombre admite
 1–500 caracteres; `descripcion` y `comentario` son opcionales y admiten hasta
 4000 caracteres cada uno. La tarea nace en estado `Abierto` y prioridad `normal`;
 puedes indicar `prioridad`: `baja`, `normal`, `alta` o `urgente`. El servidor recorta
-espacios exteriores. No envíes estado ni usuario en la creación.
+espacios exteriores. No envíes estado ni usuario en la creación. Si conviene
+dejar `estimacion_min` desde el alta (por ejemplo, para planificar o tomar la
+tarea después) y la clave tiene `tasks:manage`, propón una estimación razonable
+y guárdala con `actualizar_tarea`.
 
 Para una subtarea, identifica un padre inequívoco y envía su `tarea_padre_id`.
 Debe ser una tarea activa del mismo proyecto, aunque la clave permita otros.

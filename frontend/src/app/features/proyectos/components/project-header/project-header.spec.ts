@@ -135,6 +135,8 @@ describe('ProjectHeader', () => {
     expect(component.getStatusClass('Terminado')).toContain('text-success');
     expect(component.getStatusClass('En Curso')).toContain('text-accent');
     expect(component.getStatusClass('Bloqueado')).toContain('text-warning-emphasis');
+    expect(component.getStatusClass('Mantenimiento')).toContain('text-learning-text');
+    expect(component.getStatusClass('Legacy')).toContain('text-neutral-text');
     expect(component.getStatusClass('Cancelado')).toContain('text-danger');
     expect(component.getStatusClass('Idea')).toContain('text-insight-emphasis');
     expect(component.getStatusClass('No Listado')).toContain('text-text-muted');

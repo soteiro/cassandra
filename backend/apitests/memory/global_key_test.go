@@ -123,6 +123,19 @@ func TestIntegrationProjectsListing(t *testing.T) {
 	if l := listProjects(t, a, u); !slices.Equal(ids(l), []int{q}) {
 		t.Fatalf("listado con un proyecto eliminado: %+v", l)
 	}
+	// Mantenimiento queda arriba junto a los activos y Legacy al final junto a Completado/Cancelado.
+	leg := project(t, a, u, "Sistema Legacy")
+	mant := project(t, a, u, "App Mantenimiento")
+	a.Do(u, http.MethodPut, apitest.Path("/api/proyects/%d", leg), map[string]any{"estado": "Legacy"}).Expect(t, http.StatusOK)
+	a.Do(u, http.MethodPut, apitest.Path("/api/proyects/%d", mant), map[string]any{"estado": "Mantenimiento"}).Expect(t, http.StatusOK)
+	l := listProjects(t, a, u)
+	var orden []int
+	for _, item := range l.Proyectos {
+		orden = append(orden, item.ID)
+	}
+	if !slices.Equal(orden, []int{mant, q, leg}) {
+		t.Fatalf("orden esperado [Mantenimiento=%d, Activo=%d, Legacy=%d], recibido %v", mant, q, leg, orden)
+	}
 }
 
 func TestMCPGlobalKeyListsAndUsesProjects(t *testing.T) {

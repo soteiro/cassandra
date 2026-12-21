@@ -1,5 +1,13 @@
 export type ProjectEstado =
-  'Idea' | 'No Listado' | 'Pendiente' | 'En Proceso' | 'Pausado' | 'Completado' | 'Cancelado';
+  | 'Idea'
+  | 'No Listado'
+  | 'Pendiente'
+  | 'En Proceso'
+  | 'Pausado'
+  | 'Mantenimiento'
+  | 'Legacy'
+  | 'Completado'
+  | 'Cancelado';
 
 export type ProjectPrioridad = 'Baja' | 'Media' | 'Alta' | 'Critica';
 
@@ -31,6 +39,7 @@ export interface ProjectRequest {
   nombre: string;
   descripcion: string;
   comentario: string;
+  estado?: ProjectEstado | string;
   por_que: string;
   para_que: string;
   criterio_finalizacion: string;

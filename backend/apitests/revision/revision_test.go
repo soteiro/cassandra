@@ -90,12 +90,16 @@ func TestEstancadas(t *testing.T) {
 	api, ana, beto := setup(t)
 	activo := proyecto(t, api, ana, "Activo", "En Proceso")
 	pausado := proyecto(t, api, ana, "Pausado", "Pausado")
+	mantenimiento := proyecto(t, api, ana, "Mantenimiento", "Mantenimiento")
+	legacy := proyecto(t, api, ana, "Legacy", "Legacy")
 
 	vieja := tarea(t, api, ana, activo, "Vieja", "Abierto", 30)
 	media := tarea(t, api, ana, activo, "Media", "Bloqueado", 15)
 	tarea(t, api, ana, activo, "Reciente", "En Curso", 3)
 	tarea(t, api, ana, activo, "Terminada vieja", "Terminado", 40)
 	tarea(t, api, ana, pausado, "De proyecto en pausa", "Abierto", 40)
+	tarea(t, api, ana, mantenimiento, "De proyecto en mantenimiento", "Abierto", 40)
+	tarea(t, api, ana, legacy, "De proyecto legacy", "Abierto", 40)
 	ajena := proyecto(t, api, beto, "Ajeno", "")
 	tarea(t, api, beto, ajena, "De otro usuario", "Abierto", 40)
 

@@ -95,5 +95,7 @@ describe('ProjectCard', () => {
     expect(component.getPriorityClass('otra')).toContain('text-text-muted');
     expect(component.getStatusClass('Activo')).toContain('text-accent');
     expect(component.getStatusClass('Idea')).toContain('text-insight-emphasis');
+    expect(component.getStatusClass('Mantenimiento')).toContain('text-learning-text');
+    expect(component.getStatusClass('Legacy')).toContain('text-neutral-text');
   });
 });

@@ -146,17 +146,40 @@ const proyectoCampos = [
   'proyecto_padre_id',
 ] as const;
 
+const ESTADOS_PROYECTO_VALIDOS = new Set([
+  'Idea',
+  'No Listado',
+  'Pendiente',
+  'En Proceso',
+  'Pausado',
+  'Mantenimiento',
+  'Legacy',
+  'Completado',
+  'Cancelado',
+]);
+
+const ESTADOS_PROYECTO_QUIETOS = [
+  'Idea',
+  'Pausado',
+  'Mantenimiento',
+  'Legacy',
+  'Completado',
+  'Cancelado',
+];
+
 function crearProyecto(req: MockRequest): MockResponse {
   const b = body(req);
   const nombre = String(b['nombre'] ?? '').trim();
   if (!nombre) return badRequest('El nombre es obligatorio');
+  const estado = String(b['estado'] ?? '').trim() || 'No Listado';
+  if (!ESTADOS_PROYECTO_VALIDOS.has(estado)) return badRequest('Estado de proyecto inválido');
   const ahora = ahoraISO();
   const p: ProyectoRow = {
     id: nuevoId(),
     nombre,
     descripcion: String(b['descripcion'] ?? ''),
     comentario: String(b['comentario'] ?? ''),
-    estado: 'No Listado',
+    estado,
     por_que: String(b['por_que'] ?? ''),
     para_que: String(b['para_que'] ?? ''),
     criterio_finalizacion: String(b['criterio_finalizacion'] ?? ''),
@@ -167,7 +190,7 @@ function crearProyecto(req: MockRequest): MockResponse {
     proyecto_padre_id: (b['proyecto_padre_id'] as number | null) ?? null,
     fecha_creacion: ahora,
     fecha_actualizacion: ahora,
-    fecha_terminado: null,
+    fecha_terminado: estado === 'Completado' ? ahora : null,
     eliminado: false,
   };
   getDB().proyectos.push(p);
@@ -179,6 +202,11 @@ function actualizarProyecto(req: MockRequest, [id]: string[]): MockResponse {
   const p = buscarProyecto(id);
   if (!p) return notFound('Proyecto no encontrado');
   const b = body(req);
+  if (b['estado'] !== undefined) {
+    const estado = String(b['estado']).trim();
+    if (!ESTADOS_PROYECTO_VALIDOS.has(estado)) return badRequest('Estado de proyecto inválido');
+    b['estado'] = estado;
+  }
   const cambios: Partial<ProyectoRow> = {};
   for (const campo of proyectoCampos) {
     if (b[campo] !== undefined) (cambios as Record<string, unknown>)[campo] = b[campo];
@@ -669,7 +697,7 @@ function estancadas(req: MockRequest): MockResponse {
   const limite = Date.now() - dias * 86_400_000;
   const activos = new Map(
     proyectosVivos()
-      .filter((p) => !['Idea', 'Pausado', 'Completado', 'Cancelado'].includes(p.estado))
+      .filter((p) => !ESTADOS_PROYECTO_QUIETOS.includes(p.estado))
       .map((p) => [p.id, p.nombre]),
   );
   const revsOrdenadas = [...getDB().revisiones].sort((a, b) =>
@@ -759,7 +787,7 @@ function pulsoRevision(req: MockRequest): MockResponse {
   };
 
   const esfuerzo_proyectos = proys
-    .filter((p) => !['Idea', 'Pausado', 'Completado', 'Cancelado'].includes(p.estado))
+    .filter((p) => !ESTADOS_PROYECTO_QUIETOS.includes(p.estado))
     .map((p) => {
       const tp = tareas.filter((t) => t.proyect_id === p.id);
       const tIds = new Set(tp.map((t) => t.id));
@@ -866,7 +894,7 @@ function rango(req: MockRequest): MockResponse {
   }
   for (const p of proyectosVivos()) {
     const limite = dia(p.fecha_limite);
-    if (!limite || ['Completado', 'Cancelado'].includes(p.estado)) continue;
+    if (!limite || ['Completado', 'Cancelado', 'Legacy'].includes(p.estado)) continue;
     if (!visible(dia(p.fecha_inicio), limite)) continue;
     deadlines.push({
       tipo: 'proyecto',
@@ -1618,7 +1646,7 @@ function analiticasResumen(req: MockRequest): MockResponse {
       })),
     },
     proyectos: proyectos
-      .filter((p) => !['Idea', 'Pausado', 'Completado', 'Cancelado'].includes(p.estado))
+      .filter((p) => !ESTADOS_PROYECTO_QUIETOS.includes(p.estado))
       .map((p) => {
         const tp = tareas.filter((t) => t.proyect_id === p.id);
         const lp = logsEnRango.filter((l) => l.proyecto_id === p.id);

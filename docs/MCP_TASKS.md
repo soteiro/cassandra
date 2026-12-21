@@ -104,12 +104,13 @@ reintento nunca la restaura. Para leer su estado actual usar `obtener_tarea`.
 
 La autenticación y los permisos se comprueban en cada petición, incluidos
 reintentos. Una clave revocada o vencida deja de poder recuperar resultados.
-Las instrucciones del MCP piden crear tareas solo por solicitud del usuario;
-los próximos pasos de la memoria no se convierten automáticamente en tareas.
-También indican al asistente proponer o registrar `estimacion_min` al pasar una
-tarea a `En Curso` (si aún no tiene estimación) y registrar `tiempo_real_min`
-al marcarla `Terminado` cuando haya dato real, para alimentar el cruce
-*Estimado vs. real* en `/analiticas`.
+Las instrucciones del MCP piden crear tareas solo por solicitud o práctica
+habitual del usuario (por ejemplo, crear tareas con `estimacion_min` para
+tomarlas después); los próximos pasos de la memoria no se convierten
+automáticamente en tareas. También indican al asistente proponer o registrar
+`estimacion_min` al pasar una tarea a `En Curso` (si aún no tiene estimación) y
+registrar `tiempo_real_min` al marcarla `Terminado` cuando haya dato real, para
+alimentar el cruce *Estimado vs. real* en `/analiticas`.
 
 | HTTP | Significado |
 |---|---|

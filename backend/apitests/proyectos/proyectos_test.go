@@ -128,10 +128,42 @@ func TestProyectoValoresFueraDeCheck(t *testing.T) {
 	expect4xx(t, api.Do(ana, http.MethodPost, "/api/proyects", body), "POST prioridad inválida")
 
 	path := apitest.Path("/api/proyects/%d", p.ID)
+	bodyEstado := proyectoBody("Estado malo")
+	bodyEstado["estado"] = "Inventado"
+	expect4xx(t, api.Do(ana, http.MethodPost, "/api/proyects", bodyEstado), "POST estado inválido")
 	expect4xx(t, api.Do(ana, http.MethodPut, path, map[string]any{"estado": "Inventado"}), "PUT estado inválido")
 	expect4xx(t, api.Do(ana, http.MethodPut, path, map[string]any{"prioridad": "Inventada"}), "PUT prioridad inválida")
 	if got := getProyecto(t, api, ana, p.ID); got.Estado != "No Listado" || got.Prioridad != "Media" {
 		t.Errorf("proyecto modificado: %+v", got)
+	}
+}
+
+func TestProyectoEstadosMantenimientoYLegacy(t *testing.T) {
+	api, ana, _ := setup(t)
+
+	// Se puede crear con estado explícito Mantenimiento o Legacy.
+	pMant := crearProyecto(t, api, ana, "App estable", map[string]any{"estado": "Mantenimiento"})
+	if pMant.Estado != "Mantenimiento" || pMant.FechaTerminado != nil {
+		t.Fatalf("POST estado=Mantenimiento: estado=%q fecha_terminado=%v", pMant.Estado, pMant.FechaTerminado)
+	}
+
+	pLeg := crearProyecto(t, api, ana, "Sistema viejo", map[string]any{"estado": "Legacy"})
+	if pLeg.Estado != "Legacy" || pLeg.FechaTerminado != nil {
+		t.Fatalf("POST estado=Legacy: estado=%q fecha_terminado=%v", pLeg.Estado, pLeg.FechaTerminado)
+	}
+
+	// También se puede transicionar por PUT (y al salir de Completado limpia fecha_terminado).
+	path := apitest.Path("/api/proyects/%d", pMant.ID)
+	api.Do(ana, http.MethodPut, path, map[string]any{"estado": "Completado"}).Expect(t, http.StatusOK)
+
+	var upd models.ProjectUpdateResponse
+	api.Do(ana, http.MethodPut, path, map[string]any{"estado": "Legacy"}).Expect(t, http.StatusOK).JSON(t, &upd)
+	if upd.Estado != "Legacy" || upd.FechaTerminado != nil {
+		t.Errorf("PUT estado=Legacy: estado=%q fecha_terminado=%v", upd.Estado, upd.FechaTerminado)
+	}
+	api.Do(ana, http.MethodPut, path, map[string]any{"estado": "Mantenimiento"}).Expect(t, http.StatusOK).JSON(t, &upd)
+	if upd.Estado != "Mantenimiento" || upd.FechaTerminado != nil {
+		t.Errorf("PUT estado=Mantenimiento: estado=%q fecha_terminado=%v", upd.Estado, upd.FechaTerminado)
 	}
 }
 
