@@ -41,6 +41,7 @@ import {
   sumarMeses,
 } from '../../utils/dias.util';
 import { COLOR_DEADLINE, COLOR_PLANIFICADO } from '../../utils/estilo.util';
+import { CapaLocal, guardarCapaLocal, leerCapasLocales } from '../../utils/capas.util';
 import { Bloque } from '../../utils/timeline.util';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-button';
@@ -84,15 +85,6 @@ type Hoja =
   | { tipo: 'planificar' };
 
 const CLAVE_VISTA = 'cassandra.calendario.vista';
-/**
- * Capas que no son calendarios del servidor (bloques de trabajo y tiempo para trabajar):
- * se recuerdan en el navegador.
- */
-const CAPAS_LOCALES = {
-  planificado: 'cassandra.calendario.planificado',
-  libre: 'cassandra.calendario.libre',
-} as const;
-type CapaLocal = keyof typeof CAPAS_LOCALES;
 const CAPA_LIBRE = 'Para trabajar';
 const COLOR_LIBRE = 'var(--theme-success)';
 const VISTAS: { valor: Vista; nombre: string }[] = [
@@ -108,14 +100,6 @@ function vistaDe(v: string | null): Vista | null {
 
 function fechaValida(f: string | null): string | null {
   return f && /^\d{4}-\d{2}-\d{2}$/.test(f) ? f : null;
-}
-
-function leerCapaLocal(capa: CapaLocal): boolean {
-  try {
-    return localStorage.getItem(CAPAS_LOCALES[capa]) !== 'oculto';
-  } catch {
-    return true;
-  }
 }
 
 function leerVista(): Vista {
@@ -183,10 +167,7 @@ export class CalendarioPage {
   /** Visibilidad cambiada aquí mientras el servidor confirma. */
   private readonly visibilidadLocal = signal<Record<string, boolean>>({});
   /** Capas guardadas en el navegador: bloques de trabajo y tiempo para trabajar. */
-  readonly capasLocales = signal<Record<CapaLocal, boolean>>({
-    planificado: leerCapaLocal('planificado'),
-    libre: leerCapaLocal('libre'),
-  });
+  readonly capasLocales = signal<Record<CapaLocal, boolean>>(leerCapasLocales());
 
   constructor() {
     effect(() => {
@@ -434,11 +415,7 @@ export class CalendarioPage {
     if (capa.clave === 'planificado' || capa.clave === 'libre') {
       const clave = capa.clave;
       this.capasLocales.update((c) => ({ ...c, [clave]: visible }));
-      try {
-        localStorage.setItem(CAPAS_LOCALES[clave], visible ? 'visible' : 'oculto');
-      } catch {
-        // Sin almacenamiento la capa solo dura la sesión.
-      }
+      guardarCapaLocal(clave, visible);
       return;
     }
     this.visibilidadLocal.update((v) => ({ ...v, [capa.clave]: visible }));

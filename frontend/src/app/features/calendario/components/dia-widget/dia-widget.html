@@ -1,0 +1,208 @@
+<div
+  class="h-full bg-surface border border-surface-border rounded-2xl shadow-xs overflow-clip flex flex-col"
+>
+  <!-- HEADER DEL WIDGET -->
+  <div
+    class="p-3 sm:px-4 sm:py-3 border-b border-surface-border flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-surface/80"
+  >
+    <div class="flex items-center gap-2 min-w-0">
+      <div
+        class="w-6 h-6 rounded-lg bg-primary/15 border border-primary/30 text-primary-text flex items-center justify-center shrink-0"
+      >
+        <svg lucideCalendar class="w-3.5 h-3.5" aria-hidden="true" />
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h2 class="text-xs sm:text-sm font-bold text-text-main truncate">Agenda del día</h2>
+          @if (rango() && !error()) {
+            <span
+              class="px-1.5 py-0.5 bg-background border border-surface-border rounded-md text-[10px] font-mono text-text-muted shrink-0"
+            >
+              {{ actividades().length }}
+            </span>
+          }
+        </div>
+        <p class="text-[11px] text-text-muted truncate">{{ fechaEtiqueta() }}</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <div
+        role="group"
+        aria-label="Elegir día"
+        class="inline-flex items-center rounded-lg border border-control-border bg-control-background p-0.5"
+      >
+        @for (opcion of opcionesDia; track opcion.offset) {
+          <button
+            type="button"
+            (click)="elegirDia(opcion.offset)"
+            [attr.aria-pressed]="opcion.offset === offset()"
+            class="min-h-7 px-2.5 rounded-md text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            [class]="
+              opcion.offset === offset()
+                ? 'bg-primary text-on-primary shadow-2xs'
+                : 'text-text-muted hover:text-text-main'
+            "
+          >
+            {{ opcion.etiqueta }}
+          </button>
+        }
+      </div>
+
+      <a
+        [routerLink]="['/calendario']"
+        [queryParams]="queryCalendario()"
+        class="min-h-8 px-2 inline-flex items-center gap-1 rounded-lg text-xs font-medium text-primary-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+      >
+        <span>Calendario</span>
+        <svg lucideArrowRight class="w-3.5 h-3.5" aria-hidden="true" />
+      </a>
+    </div>
+  </div>
+
+  <!-- CONTENIDO DE LA AGENDA -->
+  <div
+    class="flex-1 min-h-0 p-2 sm:p-3 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] flex flex-col gap-2.5"
+  >
+    @if (isLoading() && !rango()) {
+      <div class="space-y-1.5">
+        @for (item of [1, 2, 3]; track item) {
+          <div
+            class="p-2.5 bg-background/50 border border-surface-border/60 rounded-xl animate-pulse flex items-center gap-3"
+          >
+            <div class="w-11 h-3 bg-background rounded-md shrink-0"></div>
+            <div class="flex-1 space-y-1.5">
+              <div class="w-36 h-3 bg-background rounded-md"></div>
+              <div class="w-24 h-2.5 bg-background rounded-md"></div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else if (error()) {
+      <div class="p-4 space-y-3" role="alert">
+        <p class="text-sm text-danger">No se pudo cargar la agenda del día.</p>
+        <button
+          type="button"
+          (click)="recargar()"
+          class="min-h-8 text-sm text-primary-text underline cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+        >
+          Reintentar
+        </button>
+      </div>
+    } @else if (rango()) {
+      @if (turnos().length) {
+        <div class="flex flex-wrap gap-1.5">
+          @for (t of turnos(); track t.calendario.id) {
+            <a
+              [routerLink]="['/calendario']"
+              [queryParams]="queryCalendario()"
+              class="min-h-7 px-2.5 py-0.5 inline-flex items-center rounded-full text-xs font-semibold border text-text-main hover:opacity-90 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+              [class.border-dashed]="t.turno.cambio"
+              [style.border-color]="t.calendario.color"
+              [style.background]="trabaja(t) ? tinte(t.calendario.color) : 'transparent'"
+            >
+              {{ t.calendario.nombre }} · {{ textoTurno(t) }}
+            </a>
+          }
+        </div>
+      }
+
+      @if (libre()) {
+        <p class="px-1 text-xs text-text-muted">
+          <span class="font-semibold text-success">Para trabajar:</span> {{ libre() }}
+        </p>
+      }
+
+      @if (actividades().length) {
+        <ol role="list" class="space-y-1.5">
+          @for (a of actividades(); track a.clave) {
+            <li>
+              @if (a.trabajo; as bloque) {
+                <button
+                  type="button"
+                  (click)="abrirTarea.emit(bloque.tarea_id)"
+                  class="w-full min-h-11 p-2.5 bg-background/60 hover:bg-background border border-surface-border/60 hover:border-primary/40 rounded-xl transition-all flex items-start gap-2.5 text-left group shadow-2xs cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+                >
+                  <span
+                    class="w-11 shrink-0 text-[11px] leading-5 font-mono text-text-muted tabular-nums"
+                  >
+                    {{ a.hora_inicio }}
+                  </span>
+                  <span class="h-5 flex items-center shrink-0" aria-hidden="true">
+                    <span class="w-2 h-2 rounded-full" [style.background]="a.color"></span>
+                  </span>
+                  <span class="flex-1 min-w-0">
+                    <span class="flex items-center gap-1.5 min-w-0">
+                      <span
+                        class="text-[10px] font-mono text-text-muted bg-surface px-1.5 py-0.5 rounded border border-surface-border shrink-0"
+                      >
+                        #{{ bloque.tarea_id }}
+                      </span>
+                      <span
+                        class="text-xs leading-5 font-medium text-text-main group-hover:text-primary-text truncate transition-colors"
+                      >
+                        {{ a.titulo }}
+                      </span>
+                    </span>
+                    <span class="block text-[11px] leading-4 text-text-muted truncate">
+                      {{ subtituloActividad(a) }}
+                    </span>
+                    @if (a.choques.length) {
+                      <span class="block text-[11px] leading-4 font-semibold text-danger">
+                        Choca con {{ a.choques.join(' y ') }}
+                      </span>
+                    }
+                  </span>
+                </button>
+              } @else {
+                <a
+                  [routerLink]="['/calendario']"
+                  [queryParams]="queryCalendario()"
+                  class="w-full min-h-11 p-2.5 bg-background/60 hover:bg-background border border-surface-border/60 hover:border-primary/40 rounded-xl transition-all flex items-start gap-2.5 text-left group shadow-2xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+                >
+                  <span
+                    class="w-11 shrink-0 text-[11px] leading-5 font-mono text-text-muted tabular-nums"
+                  >
+                    {{ a.hora_inicio }}
+                  </span>
+                  <span class="h-5 flex items-center shrink-0" aria-hidden="true">
+                    <span class="w-2 h-2 rounded-full" [style.background]="a.color"></span>
+                  </span>
+                  <span class="flex-1 min-w-0">
+                    <span
+                      class="block text-xs leading-5 font-medium truncate transition-colors"
+                      [class]="
+                        a.cancelada
+                          ? 'line-through text-text-muted'
+                          : 'text-text-main group-hover:text-primary-text'
+                      "
+                    >
+                      {{ a.titulo }}
+                    </span>
+                    <span class="block text-[11px] leading-4 text-text-muted truncate">
+                      {{ subtituloActividad(a) }}
+                    </span>
+                    @if (a.choques.length && !a.cancelada) {
+                      <span class="block text-[11px] leading-4 font-semibold text-danger">
+                        Choca con {{ a.choques.join(' y ') }}
+                      </span>
+                    }
+                  </span>
+                </a>
+              }
+            </li>
+          }
+        </ol>
+      } @else {
+        <div
+          class="flex-1 py-8 flex flex-col items-center justify-center text-center text-text-muted space-y-1"
+        >
+          <p class="text-xs font-medium text-text-main">{{ textoVacio() }}</p>
+          <p class="text-[11px] text-text-muted/80">
+            Revisa tu semana o planifica un bloque desde Calendario.
+          </p>
+        </div>
+      }
+    }
+  </div>
+</div>
