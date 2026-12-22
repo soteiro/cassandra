@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.39.0](https://github.com/soteiro/cassandra/compare/v0.38.0...v0.39.0) (2026-12-22)
+
+
+### Features
+
+* **home:** agregar widget de agenda del día y reordenar layout ([51ee178](https://github.com/soteiro/cassandra/commit/51ee1786b22ec88a2011574b2f65b27c8a5ae223))
+* **home:** agregar widget de agenda del día y reordenar layout ([f07221f](https://github.com/soteiro/cassandra/commit/f07221f465666af9eaa6b4913e0adb4c147af65c))
+
 ## [0.38.0](https://github.com/soteiro/cassandra/compare/v0.37.0...v0.38.0) (2026-12-21)
 
 
