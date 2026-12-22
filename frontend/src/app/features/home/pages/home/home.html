@@ -18,11 +18,16 @@
     <app-revision-card />
   </section>
 
-  <!-- GRID DE WIDGETS MODULARES -->
-  <div class="flex flex-col gap-4">
+  <!-- GRID PRINCIPAL: AGENDA DEL DÍA + TAREAS & FOCO (MISMA ALTURA Y TAMAÑO) -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+    <!-- WIDGET: AGENDA DEL DÍA -->
+    <div class="min-w-0 h-104">
+      <app-calendario-dia-widget (abrirTarea)="abrirTarea($event)" />
+    </div>
+
     <!-- WIDGET: TAREAS & FOCO (COMPACTO) -->
     <div
-      class="bg-surface border border-surface-border rounded-2xl shadow-xs overflow-hidden flex flex-col"
+      class="min-w-0 h-104 bg-surface border border-surface-border rounded-2xl shadow-xs overflow-clip flex flex-col"
     >
       <!-- HEADER DEL WIDGET -->
       <div
@@ -89,7 +94,9 @@
       </div>
 
       <!-- LISTADO DE TAREAS COMPACTO -->
-      <div class="p-2 sm:p-3 space-y-1.5 max-h-95 overflow-y-auto">
+      <div
+        class="flex-1 min-h-0 p-2 sm:p-3 space-y-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
+      >
         @if (tasksResource?.isLoading() && !tasksResource.value()) {
           <!-- SKELETON COMPACTO -->
           @for (item of [1, 2, 3]; track item) {
@@ -189,7 +196,9 @@
               />
             </div>
           } @empty {
-            <div class="py-8 text-center text-text-muted space-y-1">
+            <div
+              class="h-full py-8 flex flex-col items-center justify-center text-center text-text-muted space-y-1"
+            >
               <p class="text-xs font-medium text-text-main">
                 {{
                   selectedProjectId() !== null
@@ -207,12 +216,13 @@
         }
       </div>
     </div>
-
-    <!-- WIDGET: LO QUE HICISTE -->
-    <app-semana-widget />
   </div>
 
-  <app-ticktick-widget />
+  <!-- WIDGET: TICKTICK (ANCHO COMPLETO) -->
+  <app-ticktick-widget class="block" />
+
+  <!-- WIDGET: LO QUE HICISTE (ESTA SEMANA, AL FINAL) -->
+  <app-semana-widget class="block" />
 
   <!-- MODAL DRAWER LATERAL DERECHO PARA EDITAR TAREA -->
   <app-task-detail-modal

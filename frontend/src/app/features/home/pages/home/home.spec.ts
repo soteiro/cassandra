@@ -285,16 +285,69 @@ describe('Home', () => {
     expect(resource.reload).toHaveBeenCalled();
   });
 
-  it('completar una tarea recarga también «Esta semana»', () => {
+  it('completar una tarea recarga también «Agenda del día» y «Esta semana»', () => {
     fixture.detectChanges();
+    const dia = fixture.debugElement.query(
+      (d) => d.name === 'app-calendario-dia-widget',
+    ).componentInstance;
     const semana = fixture.debugElement.query(
       (d) => d.name === 'app-semana-widget',
     ).componentInstance;
-    const recargar = vi.spyOn(semana, 'recargar');
+    const recargarDia = vi.spyOn(dia, 'recargar');
+    const recargarSemana = vi.spyOn(semana, 'recargar');
     const t = task({ id: 4, estado: 'En Curso' });
     resource.value.set([t]);
     component.toggleTaskComplete(t);
-    expect(recargar).toHaveBeenCalled();
+    expect(recargarDia).toHaveBeenCalled();
+    expect(recargarSemana).toHaveBeenCalled();
+  });
+
+  it('mantiene el orden acordado de widgets: Revisión → Día + Tareas → TickTick → Esta semana', () => {
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const revision = root.querySelector('app-revision-card')!;
+    const dia = root.querySelector('app-calendario-dia-widget')!;
+    const tareas = Array.from(root.querySelectorAll('h2')).find(
+      (h) => h.textContent?.trim() === 'Tareas & Foco',
+    )!;
+    const ticktick = root.querySelector('app-ticktick-widget')!;
+    const semana = root.querySelector('app-semana-widget')!;
+
+    expect(revision.compareDocumentPosition(dia) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dia.compareDocumentPosition(tareas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      tareas.compareDocumentPosition(ticktick) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      ticktick.compareDocumentPosition(semana) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('abre el modal de detalle cuando el widget del día emite abrirTarea', () => {
+    const t = task({ id: 41, nombre: 'Planificada en calendario' });
+    taskService.getTaskById.mockReturnValue(of(t));
+    fixture.detectChanges();
+
+    const dia = fixture.debugElement.query(
+      (d) => d.name === 'app-calendario-dia-widget',
+    ).componentInstance;
+    dia.abrirTarea.emit(41);
+    fixture.detectChanges();
+
+    expect(taskService.getTaskById).toHaveBeenCalledWith(41);
+    expect(component.selectedTask()).toEqual(t);
+  });
+
+  it('reload recarga también la agenda del día', () => {
+    fixture.detectChanges();
+    const dia = fixture.debugElement.query(
+      (d) => d.name === 'app-calendario-dia-widget',
+    ).componentInstance;
+    const recargarDia = vi.spyOn(dia, 'recargar');
+
+    component.reload();
+
+    expect(recargarDia).toHaveBeenCalled();
   });
 
   it('changeTaskStatus rolls back on error', () => {

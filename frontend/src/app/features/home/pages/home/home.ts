@@ -22,6 +22,7 @@ import { ProjectService } from '../../../proyectos/data/project.service';
 import { TaskDetailModal } from '../../../tareas/components/task-detail-modal/task-detail-modal';
 import { TaskStatusSelect } from '../../../tareas/components/task-status-select/task-status-select';
 import { SemanaWidget } from '../../../actividad/components/semana-widget/semana-widget';
+import { CalendarioDiaWidget } from '../../../calendario/components/dia-widget/dia-widget';
 import { TickTickWidget } from '../../../ticktick/components/ticktick-widget/ticktick-widget';
 import { RevisionCard } from '../../../revision/components/revision-card/revision-card';
 import {
@@ -40,6 +41,7 @@ import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-butt
     RouterLink,
     TaskDetailModal,
     TaskStatusSelect,
+    CalendarioDiaWidget,
     SemanaWidget,
     TickTickWidget,
     RevisionCard,
@@ -99,17 +101,20 @@ export class Home {
     },
   );
 
+  private readonly diaWidget = viewChild(CalendarioDiaWidget);
   private readonly semana = viewChild(SemanaWidget);
   protected readonly isRefreshing = computed(
     () =>
       !!this.tasksResource?.isLoading() ||
       this.projectsResource.isLoading() ||
+      !!this.diaWidget()?.isLoading() ||
       !!this.semana()?.isLoading(),
   );
 
-  /** Recarga las tareas y "Esta semana" (lo terminado debe aparecer sin cambiar de semana). */
+  /** Recarga las tareas, la agenda del día y "Esta semana" (lo terminado aparece sin recargar). */
   recargarTareas() {
     this.tasksResource?.reload();
+    this.diaWidget()?.recargar();
     this.semana()?.recargar();
     this.autofetchTareas.reiniciar();
   }
