@@ -176,6 +176,7 @@ func NewRouter(opts Options) http.Handler {
 
 		// Analíticas (tareas, proyectos, memoria del agente, capacidad y finanzas)
 		r.Get("/api/analiticas", analiticasHandler.Resumen)
+		r.Get("/api/analiticas/rentabilidad", analiticasHandler.Rentabilidad)
 
 		// Calendario: deadlines, turnos y actividades
 		r.Get("/api/calendario", calendarioHandler.Rango)

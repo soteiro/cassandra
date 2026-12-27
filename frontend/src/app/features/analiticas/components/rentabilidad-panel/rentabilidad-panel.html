@@ -1,0 +1,388 @@
+<section class="space-y-4" aria-label="Rentabilidad por proyecto">
+  <!-- Cabecera y controles propios -->
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold text-text-main">Rentabilidad por proyecto</h2>
+      <p class="text-sm text-text-muted">
+        Tiempo estimado (tareas terminadas) frente a ingresos consolidados por proyecto padre
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <!-- Selector de período -->
+      <div
+        class="inline-flex flex-wrap items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
+        role="group"
+        aria-label="Horizonte de rentabilidad"
+      >
+        @for (p of periodos; track p.id) {
+          <button
+            type="button"
+            (click)="periodoChange.emit(p.id)"
+            class="min-h-8 cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            [class.bg-primary]="periodo() === p.id"
+            [class.text-on-primary]="periodo() === p.id"
+            [class.text-text-muted]="periodo() !== p.id"
+            [class.hover:text-text-main]="periodo() !== p.id"
+            [attr.aria-pressed]="periodo() === p.id"
+          >
+            {{ p.label }}
+          </button>
+        }
+      </div>
+
+      <!-- Navegación de período ancla -->
+      @if (periodo() !== 'historico') {
+        <div
+          class="inline-flex items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
+          role="group"
+          aria-label="Cambiar período de rentabilidad"
+        >
+          <button
+            type="button"
+            (click)="navegar.emit(-1)"
+            class="grid size-8 cursor-pointer place-items-center rounded-lg text-text-muted transition-colors hover:bg-background hover:text-text-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            aria-label="Período anterior"
+            title="Período anterior"
+          >
+            <svg lucideChevronLeft class="size-4" aria-hidden="true" />
+          </button>
+          <span class="min-w-24 px-2 text-center font-mono text-xs font-semibold text-text-main">
+            {{ datos()?.etiqueta ?? '—' }}
+          </span>
+          <button
+            type="button"
+            (click)="navegar.emit(1)"
+            class="grid size-8 cursor-pointer place-items-center rounded-lg text-text-muted transition-colors hover:bg-background hover:text-text-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            aria-label="Período siguiente"
+            title="Período siguiente"
+          >
+            <svg lucideChevronRight class="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      }
+
+      <!-- Filtro de estado de cobro -->
+      <button
+        type="button"
+        (click)="soloCobradosChange.emit(!soloCobrados())"
+        [attr.aria-pressed]="soloCobrados()"
+        class="min-h-10 cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+        [class.border-success/40]="soloCobrados()"
+        [class.bg-success/15]="soloCobrados()"
+        [class.text-success]="soloCobrados()"
+        [class.border-surface-border]="!soloCobrados()"
+        [class.bg-surface]="!soloCobrados()"
+        [class.text-text-muted]="!soloCobrados()"
+      >
+        {{ soloCobrados() ? 'Solo cobrados' : 'Todos los estados' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Error -->
+  @if (error(); as err) {
+    <div
+      role="alert"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/40 bg-surface p-4 text-sm text-text-main"
+    >
+      <span>{{ err }}</span>
+      <button type="button" (click)="reintentar.emit()" class="button-secondary">Reintentar</button>
+    </div>
+  }
+
+  <!-- Carga inicial -->
+  @if (cargando() && !datos()) {
+    <div class="space-y-4" aria-busy="true" aria-label="Cargando rentabilidad por proyecto">
+      <div class="h-24 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
+      <div class="h-52 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
+    </div>
+  }
+
+  @if (datos(); as d) {
+    <!-- Cinta KPI -->
+    <div
+      class="grid grid-cols-1 divide-y divide-surface-border rounded-2xl border border-surface-border bg-surface sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+    >
+      <div class="p-4">
+        <p class="text-xs text-text-muted">Revenue atribuido</p>
+        <p class="mt-1 font-mono text-lg font-semibold tabular-nums text-success">
+          {{ formatCLP(d.revenue_atribuido) }}
+        </p>
+        <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+          {{ d.con_revenue.length }}
+          {{ d.con_revenue.length === 1 ? 'proyecto' : 'proyectos' }} con ingreso
+          @if (d.revenue_sin_proyecto > 0) {
+            · +{{ formatCLP(d.revenue_sin_proyecto) }} sin proyecto
+          }
+        </p>
+      </div>
+
+      <div class="p-4">
+        <p class="text-xs text-text-muted">Tarifa efectiva (con revenue)</p>
+        <p class="mt-1 font-mono text-lg font-semibold tabular-nums text-text-main">
+          @if (d.tarifa_hora_facturable !== undefined && d.tarifa_hora_facturable !== null) {
+            {{ formatCLP(d.tarifa_hora_facturable) }}/h
+          } @else {
+            —
+          }
+        </p>
+        <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+          {{ horasTexto(d.minutos_con_revenue) }} estimadas en proyectos con revenue
+        </p>
+      </div>
+
+      <div class="p-4">
+        <p class="text-xs text-text-muted">Tarifa efectiva global</p>
+        <p class="mt-1 font-mono text-lg font-semibold tabular-nums text-text-main">
+          @if (d.tarifa_hora_global !== undefined && d.tarifa_hora_global !== null) {
+            {{ formatCLP(d.tarifa_hora_global) }}/h
+          } @else {
+            —
+          }
+        </p>
+        <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+          {{ formatCLP(d.revenue_total) }} sobre {{ horasTexto(d.minutos_totales) }} totales
+        </p>
+      </div>
+    </div>
+
+    <!-- Barra de mix de tiempo -->
+    @if (d.minutos_totales > 0) {
+      <div class="rounded-2xl border border-surface-border bg-surface p-4 space-y-2.5">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+          <span class="font-medium text-text-main">Distribución de tiempo estimado</span>
+          <div class="flex flex-wrap items-center gap-3 font-mono tabular-nums text-text-muted">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-block size-2.5 rounded-xs bg-success"></span>
+              Con revenue: {{ d.pct_tiempo_con_revenue ?? 0 }}% ({{
+                horasTexto(d.minutos_con_revenue)
+              }})
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-block size-2.5 rounded-xs bg-accent"></span>
+              Sin revenue: {{ d.pct_tiempo_sin_revenue ?? 0 }}% ({{
+                horasTexto(d.minutos_sin_revenue)
+              }})
+            </span>
+          </div>
+        </div>
+        <div
+          class="flex h-2.5 w-full overflow-hidden rounded-full bg-background"
+          role="img"
+          [attr.aria-label]="
+            'Distribución de tiempo: ' +
+            (d.pct_tiempo_con_revenue ?? 0) +
+            '% con revenue y ' +
+            (d.pct_tiempo_sin_revenue ?? 0) +
+            '% sin revenue'
+          "
+        >
+          @if ((d.pct_tiempo_con_revenue ?? 0) > 0) {
+            <div
+              class="h-full bg-success transition-all duration-300"
+              [style.width.%]="d.pct_tiempo_con_revenue ?? 0"
+            ></div>
+          }
+          @if ((d.pct_tiempo_sin_revenue ?? 0) > 0) {
+            <div
+              class="h-full bg-accent transition-all duration-300"
+              [style.width.%]="d.pct_tiempo_sin_revenue ?? 0"
+            ></div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- Aviso de ingresos sin proyecto asignado -->
+    @if (d.revenue_sin_proyecto > 0) {
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-border bg-surface px-4 py-3 text-xs text-text-muted"
+      >
+        <div class="flex items-center gap-2">
+          <svg lucideInfo class="size-4 shrink-0 text-primary-text" aria-hidden="true" />
+          <span>
+            Hay
+            <strong class="font-mono font-semibold text-text-main">{{
+              formatCLP(d.revenue_sin_proyecto)
+            }}</strong>
+            en ingresos sin proyecto asignado en {{ d.etiqueta }}.
+          </span>
+        </div>
+        <a
+          routerLink="/finanzas"
+          class="inline-flex items-center gap-1 font-medium text-primary-text hover:underline"
+        >
+          <span>Asignar en finanzas</span>
+          <svg lucideArrowRight class="size-3.5" aria-hidden="true" />
+        </a>
+      </div>
+    }
+
+    <!-- Proyectos con revenue -->
+    <div class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-semibold text-text-main">Proyectos con revenue</h3>
+          <p class="text-xs text-text-muted">
+            Proyectos padre con ingresos registrados en {{ d.etiqueta }}
+          </p>
+        </div>
+        <span class="font-mono text-xs tabular-nums text-text-muted">
+          {{ d.con_revenue.length }} {{ d.con_revenue.length === 1 ? 'proyecto' : 'proyectos' }}
+        </span>
+      </div>
+
+      @if (d.con_revenue.length === 0) {
+        <p class="py-5 text-center text-sm text-text-muted">
+          Sin ingresos vinculados a proyectos padre en {{ d.etiqueta }}.
+          <a routerLink="/finanzas" class="font-medium text-primary-text hover:underline">
+            Vincula un ingreso en Finanzas
+          </a>
+        </p>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[560px] text-left text-sm">
+            <thead>
+              <tr class="border-b border-surface-border text-xs text-text-muted">
+                <th scope="col" class="pb-2.5 pr-4 font-medium">Proyecto padre</th>
+                <th scope="col" class="pb-2.5 px-3 text-right font-medium">Ingresos</th>
+                <th scope="col" class="pb-2.5 px-3 text-right font-medium">Tiempo estimado</th>
+                <th scope="col" class="pb-2.5 px-3 text-right font-medium">Tarifa efectiva</th>
+                <th scope="col" class="pb-2.5 pl-3 text-right font-medium">% Tiempo / % Rev.</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-surface-border/60">
+              @for (p of d.con_revenue; track p.proyecto_id) {
+                <tr class="hover:bg-background/50">
+                  <td class="py-3 pr-4">
+                    <a
+                      [routerLink]="['/proyectos', p.proyecto_id]"
+                      class="block font-medium text-text-main hover:text-primary-text hover:underline"
+                    >
+                      {{ p.nombre }}
+                    </a>
+                    <span class="text-xs text-text-muted">{{ p.estado }}</span>
+                  </td>
+                  <td class="py-3 px-3 text-right">
+                    <span class="block font-mono font-semibold tabular-nums text-success">
+                      {{ formatCLP(p.revenue) }}
+                    </span>
+                    <span class="text-xs text-text-muted tabular-nums">
+                      {{ p.ingresos_count }} {{ p.ingresos_count === 1 ? 'ingreso' : 'ingresos' }}
+                    </span>
+                  </td>
+                  <td class="py-3 px-3 text-right">
+                    <span class="block font-mono tabular-nums text-text-main">
+                      {{ horasTexto(p.minutos_estimados) }}
+                    </span>
+                    @if (p.tareas_sin_estimacion > 0) {
+                      <span class="text-xs text-warning-text tabular-nums">
+                        {{ p.tareas_sin_estimacion }} sin estimar
+                      </span>
+                    } @else if (p.tareas_terminadas > 0) {
+                      <span class="text-xs text-text-muted tabular-nums">
+                        {{ p.tareas_terminadas }}
+                        {{ p.tareas_terminadas === 1 ? 'tarea' : 'tareas' }}
+                      </span>
+                    }
+                  </td>
+                  <td class="py-3 px-3 text-right font-mono tabular-nums">
+                    @if (p.tarifa_hora !== undefined && p.tarifa_hora !== null) {
+                      <span class="font-semibold text-text-main">
+                        {{ formatCLP(p.tarifa_hora) }}/h
+                      </span>
+                    } @else {
+                      <span class="font-sans text-xs text-text-muted">Sin horas estimadas</span>
+                    }
+                  </td>
+                  <td class="py-3 pl-3 text-right font-mono text-xs tabular-nums text-text-muted">
+                    {{ p.pct_tiempo ?? 0 }}% / {{ p.pct_revenue ?? 0 }}%
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+
+    <!-- Proyectos sin revenue -->
+    <div class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-semibold text-text-main">Proyectos sin revenue</h3>
+          <p class="text-xs text-text-muted">
+            Proyectos internos, propios o sin ingresos atribuidos en {{ d.etiqueta }}
+          </p>
+        </div>
+        <span class="font-mono text-xs tabular-nums text-text-muted">
+          {{ horasTexto(d.minutos_sin_revenue) }}
+        </span>
+      </div>
+
+      @if (d.sin_revenue.length === 0) {
+        <p class="py-4 text-center text-sm text-text-muted">
+          Sin tareas terminadas en proyectos sin revenue durante {{ d.etiqueta }}.
+        </p>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[420px] text-left text-sm">
+            <thead>
+              <tr class="border-b border-surface-border text-xs text-text-muted">
+                <th scope="col" class="pb-2.5 pr-4 font-medium">Proyecto padre</th>
+                <th scope="col" class="pb-2.5 px-3 text-right font-medium">Tiempo estimado</th>
+                <th scope="col" class="pb-2.5 pl-3 text-right font-medium">% del tiempo total</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-surface-border/60">
+              @for (p of d.sin_revenue; track p.proyecto_id) {
+                <tr class="hover:bg-background/50">
+                  <td class="py-3 pr-4">
+                    <a
+                      [routerLink]="['/proyectos', p.proyecto_id]"
+                      class="block font-medium text-text-main hover:text-primary-text hover:underline"
+                    >
+                      {{ p.nombre }}
+                    </a>
+                    <span class="text-xs text-text-muted">{{ p.estado }}</span>
+                  </td>
+                  <td class="py-3 px-3 text-right">
+                    <span class="block font-mono tabular-nums text-text-main">
+                      {{ horasTexto(p.minutos_estimados) }}
+                    </span>
+                    @if (p.tareas_sin_estimacion > 0) {
+                      <span class="text-xs text-warning-text tabular-nums">
+                        {{ p.tareas_sin_estimacion }} sin estimar
+                      </span>
+                    } @else if (p.tareas_terminadas > 0) {
+                      <span class="text-xs text-text-muted tabular-nums">
+                        {{ p.tareas_terminadas }}
+                        {{ p.tareas_terminadas === 1 ? 'tarea' : 'tareas' }}
+                      </span>
+                    }
+                  </td>
+                  <td class="py-3 pl-3 text-right">
+                    <div class="flex items-center justify-end gap-2">
+                      <div
+                        class="hidden h-1.5 w-20 overflow-hidden rounded-full bg-background sm:block"
+                      >
+                        <div
+                          class="h-full rounded-full bg-accent"
+                          [style.width.%]="p.pct_tiempo ?? 0"
+                        ></div>
+                      </div>
+                      <span class="font-mono text-xs tabular-nums text-text-muted">
+                        {{ p.pct_tiempo ?? 0 }}%
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+  }
+</section>

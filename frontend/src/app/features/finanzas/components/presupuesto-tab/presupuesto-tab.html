@@ -5,6 +5,7 @@
     [anio]="selectedAnio()"
     [bancos]="bancos()"
     [grupos]="grupos()"
+    [proyectos]="proyectos()"
     [(statusFilter)]="statusFilter"
     (created)="reload.emit()"
   />
@@ -296,6 +297,7 @@
     [bancos]="bancos()"
     [grupos]="grupos()"
     [movimientosEsperados]="movimientosEsperados()"
+    [proyectos]="proyectos()"
     (saved)="reload.emit()"
   />
 

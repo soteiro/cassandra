@@ -1,4 +1,11 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
@@ -14,11 +21,15 @@ import {
   AnaliticasResumen,
   DominioAnaliticas,
   FiltroAnaliticas,
+  FiltroRentabilidad,
+  PeriodoRentabilidad,
   RangoPreset,
+  RentabilidadResumen,
 } from '../../data/analiticas.model';
 import { LogsChart } from '../../components/logs-chart/logs-chart';
 import { FlowChart } from '../../components/flow-chart/flow-chart';
 import { FinanzasPanel } from '../../components/finanzas-panel/finanzas-panel';
+import { RentabilidadPanel } from '../../components/rentabilidad-panel/rentabilidad-panel';
 
 function fechaISO(d: Date): string {
   const y = d.getFullYear();
@@ -36,12 +47,14 @@ function fechaISO(d: Date): string {
     LogsChart,
     FlowChart,
     FinanzasPanel,
+    RentabilidadPanel,
     LucideBot,
     LucideAlertTriangle,
     LucideArrowRight,
     LucideCalendarRange,
   ],
   templateUrl: './analiticas.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Analiticas implements OnInit {
   private readonly service = inject(AnaliticasService);
@@ -55,20 +68,31 @@ export class Analiticas implements OnInit {
     { id: 'personalizado', label: 'Personalizado' },
   ];
 
-  protected readonly rangoActivo = signal<RangoPreset>('7d');
-  protected readonly dominioActivo = signal<DominioAnaliticas>('todo');
-  protected readonly finanzasMesSel = signal<{ anio: number; mes: number } | null>(null);
-  protected readonly cargando = signal(false);
-  protected readonly error = signal<string | null>(null);
-  protected readonly errorRango = signal<string | null>(null);
-  protected readonly datos = signal<AnaliticasResumen | null>(null);
-
   private readonly hoy = new Date();
   private readonly hace7 = new Date(
     this.hoy.getFullYear(),
     this.hoy.getMonth(),
     this.hoy.getDate() - 6,
   );
+
+  protected readonly rangoActivo = signal<RangoPreset>('7d');
+  protected readonly dominioActivo = signal<DominioAnaliticas>('tareas');
+  protected readonly finanzasMesSel = signal<{ anio: number; mes: number } | null>(null);
+  protected readonly cargando = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly errorRango = signal<string | null>(null);
+  protected readonly datos = signal<AnaliticasResumen | null>(null);
+
+  // Estado propio de rentabilidad por proyecto (pestaña Finanzas)
+  protected readonly rentabilidadPeriodo = signal<PeriodoRentabilidad>('mes');
+  protected readonly rentabilidadAncla = signal<{ anio: number; mes: number }>({
+    anio: this.hoy.getFullYear(),
+    mes: this.hoy.getMonth() + 1,
+  });
+  protected readonly rentabilidadSoloCobrados = signal(false);
+  protected readonly cargandoRentabilidad = signal(false);
+  protected readonly errorRentabilidad = signal<string | null>(null);
+  protected readonly rentabilidad = signal<RentabilidadResumen | null>(null);
 
   protected readonly rangoForm = new FormGroup({
     desde: new FormControl(fechaISO(this.hace7), {
@@ -81,12 +105,14 @@ export class Analiticas implements OnInit {
     }),
   });
 
-  protected readonly mostrarTareas = computed(
-    () => this.dominioActivo() === 'todo' || this.dominioActivo() === 'tareas',
-  );
+  protected readonly mostrarTareas = computed(() => this.dominioActivo() === 'tareas');
 
   protected readonly mostrarFinanzas = computed(
-    () => !this.demo && (this.dominioActivo() === 'todo' || this.dominioActivo() === 'finanzas'),
+    () => !this.demo && this.dominioActivo() === 'finanzas',
+  );
+
+  protected readonly estaCargando = computed(() =>
+    this.mostrarFinanzas() ? this.cargando() || this.cargandoRentabilidad() : this.cargando(),
   );
 
   protected readonly fraseFlujo = computed(() => {
@@ -135,6 +161,21 @@ export class Analiticas implements OnInit {
     this.cargar();
   }
 
+  protected seleccionarDominio(dominio: DominioAnaliticas): void {
+    if (this.demo && dominio === 'finanzas') return;
+    this.dominioActivo.set(dominio);
+    if (dominio === 'finanzas' && !this.rentabilidad() && !this.cargandoRentabilidad()) {
+      this.cargarRentabilidad();
+    }
+  }
+
+  protected recargar(): void {
+    this.cargar();
+    if (this.mostrarFinanzas()) {
+      this.cargarRentabilidad();
+    }
+  }
+
   protected seleccionarRango(rango: RangoPreset): void {
     this.rangoActivo.set(rango);
     this.errorRango.set(null);
@@ -171,6 +212,27 @@ export class Analiticas implements OnInit {
     this.cargar();
   }
 
+  protected cambiarPeriodoRentabilidad(periodo: PeriodoRentabilidad): void {
+    this.rentabilidadPeriodo.set(periodo);
+    this.cargarRentabilidad();
+  }
+
+  protected navegarRentabilidad(delta: number): void {
+    const actual = this.rentabilidadAncla();
+    if (this.rentabilidadPeriodo() === 'anio') {
+      this.rentabilidadAncla.set({ anio: actual.anio + delta, mes: actual.mes });
+    } else {
+      const d = new Date(actual.anio, actual.mes - 1 + delta, 1);
+      this.rentabilidadAncla.set({ anio: d.getFullYear(), mes: d.getMonth() + 1 });
+    }
+    this.cargarRentabilidad();
+  }
+
+  protected cambiarSoloCobrados(valor: boolean): void {
+    this.rentabilidadSoloCobrados.set(valor);
+    this.cargarRentabilidad();
+  }
+
   protected cargar(): void {
     const filtro: FiltroAnaliticas = {
       rango: this.rangoActivo(),
@@ -196,6 +258,37 @@ export class Analiticas implements OnInit {
       error: () => {
         this.error.set('No se pudieron cargar las analíticas. Intenta nuevamente.');
         this.cargando.set(false);
+      },
+    });
+  }
+
+  protected cargarRentabilidad(): void {
+    if (this.demo) return;
+    const periodo = this.rentabilidadPeriodo();
+    const ancla = this.rentabilidadAncla();
+    const filtro: FiltroRentabilidad = {
+      periodo,
+      soloCobrados: this.rentabilidadSoloCobrados(),
+    };
+    if (periodo !== 'historico') {
+      filtro.anio = ancla.anio;
+      if (periodo !== 'anio') {
+        filtro.mes = ancla.mes;
+      }
+    }
+
+    this.cargandoRentabilidad.set(true);
+    this.errorRentabilidad.set(null);
+    this.service.obtenerRentabilidad(filtro).subscribe({
+      next: (res) => {
+        this.rentabilidad.set(res);
+        this.cargandoRentabilidad.set(false);
+      },
+      error: () => {
+        this.errorRentabilidad.set(
+          'No se pudo cargar la rentabilidad por proyecto. Intenta nuevamente.',
+        );
+        this.cargandoRentabilidad.set(false);
       },
     });
   }

@@ -120,8 +120,17 @@
         </div>
       }
 
-      <!-- BADGES DE CUENTA, CATEGORÍA Y MECANISMO -->
+      <!-- BADGES DE PROYECTO, CUENTA, CATEGORÍA Y MECANISMO -->
       <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[10px]">
+        @if (item.proyecto_nombre) {
+          <span
+            class="bg-primary/15 text-primary-text px-1.5 py-0.5 rounded-md border border-primary/30 font-medium inline-flex items-center gap-1"
+            title="Proyecto vinculado"
+          >
+            <svg lucideFolder class="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+            <span>{{ item.proyecto_nombre }}</span>
+          </span>
+        }
         @if (item.banco_nombre) {
           <span
             class="bg-background text-text-muted px-1.5 py-0.5 rounded-md border border-surface-border"

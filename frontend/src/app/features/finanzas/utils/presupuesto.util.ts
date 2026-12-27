@@ -42,7 +42,7 @@ export function filtrarMovimientos(
       const campos =
         tipo === 'egreso'
           ? [i.nombre, i.banco_nombre, i.grupo_item_nombre, i.movimiento_esperado_nombre]
-          : [i.nombre, i.banco_nombre];
+          : [i.nombre, i.banco_nombre, i.proyecto_nombre];
       return campos.some((c) => c && c.toLowerCase().includes(query));
     });
   }

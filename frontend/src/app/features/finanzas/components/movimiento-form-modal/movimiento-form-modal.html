@@ -26,7 +26,7 @@
           <div class="grid grid-cols-2 gap-2">
             <button
               type="button"
-              (click)="formTipo.set('egreso')"
+              (click)="setTipo('egreso')"
               [class]="
                 formTipo() === 'egreso'
                   ? 'bg-danger/20 text-danger border-danger/40 font-bold'
@@ -38,7 +38,7 @@
             </button>
             <button
               type="button"
-              (click)="formTipo.set('ingreso')"
+              (click)="setTipo('ingreso')"
               [class]="
                 formTipo() === 'ingreso'
                   ? 'bg-success/20 text-success border-success/40 font-bold'
@@ -98,8 +98,11 @@
 
           @if (formTipo() === 'egreso') {
             <div>
-              <label class="block text-text-muted font-medium mb-1">Categoría</label>
+              <label for="mov-form-grupo" class="block text-text-muted font-medium mb-1"
+                >Categoría</label
+              >
               <select
+                id="mov-form-grupo"
                 [ngModel]="formGrupoItemId()"
                 (ngModelChange)="formGrupoItemId.set($event)"
                 name="formGrupoItemId"
@@ -108,6 +111,24 @@
                 <option [ngValue]="null">Sin categoría</option>
                 @for (g of grupos(); track g.id) {
                   <option [ngValue]="g.id">{{ g.nombre }}</option>
+                }
+              </select>
+            </div>
+          } @else {
+            <div>
+              <label for="mov-form-proyecto" class="block text-text-muted font-medium mb-1"
+                >Proyecto (opcional)</label
+              >
+              <select
+                id="mov-form-proyecto"
+                [ngModel]="formProyectoId()"
+                (ngModelChange)="formProyectoId.set($event)"
+                name="formProyectoId"
+                class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2.5 text-xs outline-none cursor-pointer"
+              >
+                <option [ngValue]="null">Sin proyecto</option>
+                @for (p of proyectos(); track p.id) {
+                  <option [ngValue]="p.id">{{ p.nombre }}</option>
                 }
               </select>
             </div>

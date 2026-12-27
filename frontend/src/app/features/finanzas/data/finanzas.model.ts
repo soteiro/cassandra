@@ -40,6 +40,11 @@ export interface MovimientoEsperadoFinanzasRequest {
   nombre: string;
 }
 
+export interface ProyectoOpcionFinanzas {
+  id: number;
+  nombre: string;
+}
+
 export interface FinanzasPlantillaItem {
   id: number;
   user_id: number;
@@ -57,6 +62,8 @@ export interface FinanzasPlantillaItem {
   grupo_item_nombre?: string | null;
   movimiento_esperado_id?: number | null;
   movimiento_esperado_nombre?: string | null;
+  proyecto_id?: number | null;
+  proyecto_nombre?: string | null;
 }
 
 export interface FinanzasPlantillaRequest {
@@ -69,6 +76,7 @@ export interface FinanzasPlantillaRequest {
   banco_id?: number | null;
   grupo_item_id?: number | null;
   movimiento_esperado_id?: number | null;
+  proyecto_id?: number | null;
 }
 
 export interface FinanzasPlantillaUpdateRequest {
@@ -81,6 +89,8 @@ export interface FinanzasPlantillaUpdateRequest {
   banco_id?: number | null;
   grupo_item_id?: number | null;
   movimiento_esperado_id?: number | null;
+  proyecto_id?: number | null;
+  clear_proyecto_id?: boolean;
   eliminado?: boolean;
 }
 

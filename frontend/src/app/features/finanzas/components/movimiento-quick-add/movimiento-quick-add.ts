@@ -15,6 +15,7 @@ import {
   Banco,
   FinanzasPlantillaRequest,
   GrupoItemFinanzas,
+  ProyectoOpcionFinanzas,
   TipoMovimientoFinanzas,
 } from '../../data/finanzas.model';
 import { FiltroEstadoFinanzas } from '../../utils/presupuesto.util';
@@ -32,6 +33,7 @@ export class MovimientoQuickAdd {
   readonly anio = input.required<number>();
   readonly bancos = input<Banco[]>([]);
   readonly grupos = input<GrupoItemFinanzas[]>([]);
+  readonly proyectos = input<ProyectoOpcionFinanzas[]>([]);
   readonly statusFilter = model<FiltroEstadoFinanzas>('all');
 
   readonly created = output<void>();
@@ -44,7 +46,15 @@ export class MovimientoQuickAdd {
   quickMonto = signal<number | null>(null);
   quickBancoId = signal<number | null>(null);
   quickGrupoId = signal<number | null>(null);
+  quickProyectoId = signal<number | null>(null);
   isSubmittingQuick = signal<boolean>(false);
+
+  setQuickTipo(tipo: TipoMovimientoFinanzas): void {
+    this.quickTipo.set(tipo);
+    if (tipo === 'egreso') {
+      this.quickProyectoId.set(null);
+    }
+  }
 
   createQuick(): void {
     const nombre = this.quickNombre().trim();
@@ -52,6 +62,7 @@ export class MovimientoQuickAdd {
 
     this.isSubmittingQuick.set(true);
     const monto = Number(this.quickMonto()) || 0;
+    const proyectoId = this.quickTipo() === 'ingreso' ? this.quickProyectoId() : null;
 
     const req: FinanzasPlantillaRequest = {
       tipo: this.quickTipo(),
@@ -62,6 +73,7 @@ export class MovimientoQuickAdd {
       estado: 'pendiente',
       banco_id: this.quickBancoId(),
       grupo_item_id: this.quickTipo() === 'egreso' ? this.quickGrupoId() : null,
+      ...(proyectoId !== null ? { proyecto_id: proyectoId } : {}),
     };
 
     this.finanzasService.createPlantillaItem(req).subscribe({

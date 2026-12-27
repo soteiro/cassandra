@@ -2,7 +2,12 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { ServerConfigService } from '../../../core/server/server-config.service';
-import { AnaliticasResumen, FiltroAnaliticas } from './analiticas.model';
+import {
+  AnaliticasResumen,
+  FiltroAnaliticas,
+  FiltroRentabilidad,
+  RentabilidadResumen,
+} from './analiticas.model';
 
 @Injectable({
   providedIn: 'root',
@@ -28,5 +33,20 @@ export class AnaliticasService {
         .set('finanzas_mes', String(filtro.finanzasMes));
     }
     return this.http.get<AnaliticasResumen>(`${this.apiUrl}/analiticas`, { params });
+  }
+
+  obtenerRentabilidad(filtro: FiltroRentabilidad): Observable<RentabilidadResumen> {
+    let params = new HttpParams().set('periodo', filtro.periodo);
+    if (filtro.periodo !== 'historico') {
+      if (filtro.periodo === 'anio' && filtro.anio) {
+        params = params.set('anio', String(filtro.anio));
+      } else if (filtro.anio && filtro.mes) {
+        params = params.set('anio', String(filtro.anio)).set('mes', String(filtro.mes));
+      }
+    }
+    if (filtro.soloCobrados) {
+      params = params.set('solo_cobrados', 'true');
+    }
+    return this.http.get<RentabilidadResumen>(`${this.apiUrl}/analiticas/rentabilidad`, { params });
   }
 }

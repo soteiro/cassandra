@@ -70,8 +70,9 @@
     <div class="md:col-span-2">
       <select
         [ngModel]="quickTipo()"
-        (ngModelChange)="quickTipo.set($event)"
+        (ngModelChange)="setQuickTipo($event)"
         name="quickTipo"
+        aria-label="Tipo de movimiento"
         class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl px-3 py-2 text-xs outline-none transition-all font-medium cursor-pointer"
       >
         <option value="egreso">Egreso (Gasto)</option>
@@ -118,20 +119,35 @@
       </select>
     </div>
 
-    <!-- CATEGORÍA (SOLO SI ES EGRESO) -->
+    <!-- CATEGORÍA (EGRESO) O PROYECTO PADRE (INGRESO) -->
     <div class="md:col-span-2">
-      <select
-        [disabled]="quickTipo() === 'ingreso'"
-        [ngModel]="quickGrupoId()"
-        (ngModelChange)="quickGrupoId.set($event)"
-        name="quickGrupoId"
-        class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl px-3 py-2 text-xs outline-none transition-all cursor-pointer disabled:opacity-30"
-      >
-        <option [ngValue]="null">Categoría</option>
-        @for (g of grupos(); track g.id) {
-          <option [ngValue]="g.id">{{ g.nombre }}</option>
-        }
-      </select>
+      @if (quickTipo() === 'egreso') {
+        <select
+          [ngModel]="quickGrupoId()"
+          (ngModelChange)="quickGrupoId.set($event)"
+          name="quickGrupoId"
+          aria-label="Categoría"
+          class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl px-3 py-2 text-xs outline-none transition-all cursor-pointer"
+        >
+          <option [ngValue]="null">Categoría</option>
+          @for (g of grupos(); track g.id) {
+            <option [ngValue]="g.id">{{ g.nombre }}</option>
+          }
+        </select>
+      } @else {
+        <select
+          [ngModel]="quickProyectoId()"
+          (ngModelChange)="quickProyectoId.set($event)"
+          name="quickProyectoId"
+          aria-label="Proyecto"
+          class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl px-3 py-2 text-xs outline-none transition-all cursor-pointer"
+        >
+          <option [ngValue]="null">Proyecto (Opcional)</option>
+          @for (p of proyectos(); track p.id) {
+            <option [ngValue]="p.id">{{ p.nombre }}</option>
+          }
+        </select>
+      }
     </div>
 
     <!-- BOTÓN ENTER / GUARDAR -->

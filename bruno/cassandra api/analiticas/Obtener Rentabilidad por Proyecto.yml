@@ -1,0 +1,34 @@
+info:
+  name: Obtener Rentabilidad por Proyecto
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{base_url}}/api/analiticas/rentabilidad?periodo=mes&anio={{anio}}&mes={{mes}}&solo_cobrados=false"
+  params:
+    - name: periodo
+      value: mes
+      type: query
+      enabled: true
+    - name: anio
+      value: "{{anio}}"
+      type: query
+      enabled: true
+    - name: mes
+      value: "{{mes}}"
+      type: query
+      enabled: true
+    - name: solo_cobrados
+      value: "false"
+      type: query
+      enabled: true
+  body:
+    type: none
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

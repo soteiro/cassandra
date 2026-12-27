@@ -155,19 +155,46 @@ const MOCK_RESUMEN: AnaliticasResumen = {
 };
 
 describe('Analiticas', () => {
-  function setup(obtenerResumen = vi.fn(() => of(MOCK_RESUMEN))) {
+  function setup(
+    obtenerResumen = vi.fn(() => of(MOCK_RESUMEN)),
+    obtenerRentabilidad = vi.fn(() =>
+      of({
+        periodo: 'mes',
+        anio: 2026,
+        mes: 12,
+        etiqueta: 'Dic 2026',
+        solo_cobrados: false,
+        revenue_total: 1500000,
+        revenue_atribuido: 1500000,
+        revenue_sin_proyecto: 0,
+        minutos_totales: 180,
+        minutos_con_revenue: 180,
+        minutos_sin_revenue: 0,
+        pct_tiempo_con_revenue: 100,
+        pct_tiempo_sin_revenue: 0,
+        tarifa_hora_facturable: 500000,
+        tarifa_hora_global: 500000,
+        con_revenue: [],
+        sin_revenue: [],
+      }),
+    ),
+  ) {
     TestBed.configureTestingModule({
       imports: [Analiticas],
-      providers: [provideRouter([]), { provide: AnaliticasService, useValue: { obtenerResumen } }],
+      providers: [
+        provideRouter([]),
+        { provide: AnaliticasService, useValue: { obtenerResumen, obtenerRentabilidad } },
+      ],
     });
     const fixture = TestBed.createComponent(Analiticas);
     fixture.detectChanges();
-    return { fixture, obtenerResumen };
+    return { fixture, obtenerResumen, obtenerRentabilidad };
   }
 
-  it('carga el resumen de 7d al iniciar y renderiza métricas de logs, tareas, proyectos y finanzas', () => {
-    const { fixture, obtenerResumen } = setup();
+  it('carga el resumen de 7d al iniciar en la pestaña Tareas y proyectos y oculta Finanzas hasta seleccionarla', () => {
+    const { fixture, obtenerResumen, obtenerRentabilidad } = setup();
     expect(obtenerResumen).toHaveBeenCalledWith({ rango: '7d' });
+    expect(obtenerRentabilidad).not.toHaveBeenCalled();
 
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Analíticas');
@@ -175,7 +202,7 @@ describe('Analiticas', () => {
     expect(text).toContain('Decisión analíticas');
     expect(text).toContain('Sin avance');
     expect(text).toContain('2 tareas abiertas sin estimación');
-    expect(text).toContain('Dic 2026');
+    expect(text).not.toContain('Presupuesto mensual');
   });
 
   it('cambia de rango preset y vuelve a consultar la API', () => {
@@ -216,5 +243,78 @@ describe('Analiticas', () => {
     const obtenerResumen = vi.fn(() => throwError(() => new Error('fallo red')));
     const { fixture } = setup(obtenerResumen);
     expect(fixture.nativeElement.textContent).toContain('No se pudieron cargar las analíticas');
+  });
+
+  it('separa Tareas y proyectos de Finanzas sin opción Todo y oculta controles diarios en Finanzas', () => {
+    const { fixture, obtenerRentabilidad } = setup();
+    const botones = () =>
+      Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+
+    expect(botones().find((b) => b.textContent?.trim() === 'Todo')).toBeUndefined();
+    expect(botones().find((b) => b.textContent?.trim() === '7d')).toBeTruthy();
+
+    const tabFinanzas = botones().find((b) => b.textContent?.trim() === 'Finanzas');
+    expect(tabFinanzas).toBeTruthy();
+    tabFinanzas!.click();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(obtenerRentabilidad).toHaveBeenCalledTimes(1);
+    expect(botones().find((b) => b.textContent?.trim() === '7d')).toBeUndefined();
+    expect(text).toContain('Presupuesto mensual');
+    expect(text).toContain('Rentabilidad por proyecto');
+    expect(text).toContain('Dic 2026');
+  });
+
+  it('consulta rentabilidad al cambiar período, navegar mes o filtrar solo cobrados', () => {
+    const { fixture, obtenerRentabilidad } = setup();
+    const clickButton = (label: string) => {
+      const btn = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+        (b) => (b as HTMLButtonElement).textContent?.trim() === label,
+      ) as HTMLButtonElement;
+      expect(btn).toBeTruthy();
+      btn.click();
+      fixture.detectChanges();
+    };
+
+    clickButton('Finanzas');
+    obtenerRentabilidad.mockClear();
+
+    clickButton('Histórico');
+    expect(obtenerRentabilidad).toHaveBeenLastCalledWith({
+      periodo: 'historico',
+      soloCobrados: false,
+    });
+
+    clickButton('Todos los estados');
+    expect(obtenerRentabilidad).toHaveBeenLastCalledWith({
+      periodo: 'historico',
+      soloCobrados: true,
+    });
+  });
+
+  it('oculta la pestaña Finanzas y sus paneles en modo demo', () => {
+    const obtenerResumen = vi.fn(() => of(MOCK_RESUMEN));
+    const obtenerRentabilidad = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [Analiticas],
+      providers: [
+        provideRouter([]),
+        { provide: AnaliticasService, useValue: { obtenerResumen, obtenerRentabilidad } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Analiticas);
+    const comp = fixture.componentInstance as unknown as {
+      demo: boolean;
+      seleccionarDominio: (d: 'tareas' | 'finanzas') => void;
+    };
+    comp.demo = true;
+    fixture.detectChanges();
+    comp.seleccionarDominio('finanzas');
+    fixture.detectChanges();
+
+    expect(obtenerRentabilidad).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('[role="tablist"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Rentabilidad por proyecto');
   });
 });

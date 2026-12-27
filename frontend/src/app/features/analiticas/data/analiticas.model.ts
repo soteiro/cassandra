@@ -1,6 +1,15 @@
 export type RangoPreset = '1d' | '7d' | '14d' | '30d' | 'personalizado';
 
-export type DominioAnaliticas = 'todo' | 'tareas' | 'finanzas';
+export type DominioAnaliticas = 'tareas' | 'finanzas';
+
+export type PeriodoRentabilidad = 'mes' | '3m' | '6m' | 'anio' | 'historico';
+
+export interface FiltroRentabilidad {
+  periodo: PeriodoRentabilidad;
+  anio?: number;
+  mes?: number;
+  soloCobrados?: boolean;
+}
 
 export interface FiltroAnaliticas {
   rango: RangoPreset;
@@ -163,4 +172,39 @@ export interface FinanzasDesgloseItem {
   monto: number;
   porcentaje: number;
   items: number;
+}
+
+export interface RentabilidadResumen {
+  periodo: PeriodoRentabilidad;
+  anio: number;
+  mes: number;
+  etiqueta: string;
+  solo_cobrados: boolean;
+  revenue_total: number;
+  revenue_atribuido: number;
+  revenue_sin_proyecto: number;
+  minutos_totales: number;
+  minutos_con_revenue: number;
+  minutos_sin_revenue: number;
+  pct_tiempo_con_revenue?: number;
+  pct_tiempo_sin_revenue?: number;
+  tarifa_hora_facturable?: number;
+  tarifa_hora_global?: number;
+  con_revenue: RentabilidadProyecto[];
+  sin_revenue: RentabilidadProyecto[];
+}
+
+export interface RentabilidadProyecto {
+  proyecto_id: number;
+  nombre: string;
+  estado: string;
+  revenue: number;
+  ingresos_count: number;
+  minutos_estimados: number;
+  tareas_terminadas: number;
+  tareas_con_estimacion: number;
+  tareas_sin_estimacion: number;
+  tarifa_hora?: number;
+  pct_revenue?: number;
+  pct_tiempo?: number;
 }

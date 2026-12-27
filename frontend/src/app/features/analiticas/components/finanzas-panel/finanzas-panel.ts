@@ -13,9 +13,7 @@ type VistaDesglose = 'grupo' | 'banco';
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-semibold text-text-main">Finanzas · Presupuesto mensual</h2>
-          <p class="text-sm text-text-muted">
-            Plantilla de sobres del mes (independiente del rango diario)
-          </p>
+          <p class="text-sm text-text-muted">Plantilla mensual de ingresos, egresos y balance</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-3">

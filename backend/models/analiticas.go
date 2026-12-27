@@ -159,3 +159,40 @@ type FinanzasDesgloseItem struct {
 	Porcentaje float64 `json:"porcentaje"`
 	Items      int     `json:"items"`
 }
+
+// RentabilidadResumen cruza tiempo estimado (estimacion_min) con ingresos
+// (finanzas_plantilla) consolidados por proyecto padre.
+type RentabilidadResumen struct {
+	Periodo              string                 `json:"periodo"` // mes | 3m | 6m | anio | historico
+	Anio                 int                    `json:"anio"`
+	Mes                  int                    `json:"mes"`
+	Etiqueta             string                 `json:"etiqueta"`
+	SoloCobrados         bool                   `json:"solo_cobrados"`
+	RevenueTotal         int                    `json:"revenue_total"`
+	RevenueAtribuido     int                    `json:"revenue_atribuido"`
+	RevenueSinProyecto   int                    `json:"revenue_sin_proyecto"`
+	MinutosTotales       int                    `json:"minutos_totales"`
+	MinutosConRevenue    int                    `json:"minutos_con_revenue"`
+	MinutosSinRevenue    int                    `json:"minutos_sin_revenue"`
+	PctTiempoConRevenue  *float64               `json:"pct_tiempo_con_revenue,omitempty"`
+	PctTiempoSinRevenue  *float64               `json:"pct_tiempo_sin_revenue,omitempty"`
+	TarifaHoraFacturable *int                   `json:"tarifa_hora_facturable,omitempty"`
+	TarifaHoraGlobal     *int                   `json:"tarifa_hora_global,omitempty"`
+	ConRevenue           []RentabilidadProyecto `json:"con_revenue"`
+	SinRevenue           []RentabilidadProyecto `json:"sin_revenue"`
+}
+
+type RentabilidadProyecto struct {
+	ProyectoID          int      `json:"proyecto_id"`
+	Nombre              string   `json:"nombre"`
+	Estado              string   `json:"estado"`
+	Revenue             int      `json:"revenue"`
+	IngresosCount       int      `json:"ingresos_count"`
+	MinutosEstimados    int      `json:"minutos_estimados"`
+	TareasTerminadas    int      `json:"tareas_terminadas"`
+	TareasConEstimacion int      `json:"tareas_con_estimacion"`
+	TareasSinEstimacion int      `json:"tareas_sin_estimacion"`
+	TarifaHora          *int     `json:"tarifa_hora,omitempty"`
+	PctRevenue          *float64 `json:"pct_revenue,omitempty"`
+	PctTiempo           *float64 `json:"pct_tiempo,omitempty"`
+}
