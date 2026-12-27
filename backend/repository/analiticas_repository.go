@@ -745,18 +745,17 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 		SinRevenue:   []models.RentabilidadProyecto{},
 	}
 
-	// 1. Ingresos sin proyecto asignado en la ventana (para cuadrar con /finanzas).
+	// 1. Ingresos sin proyecto asignado (para cuadrar con /finanzas) y egresos presupuestados del período
+	// (todos los estados, reflejando el costo de vida presupuestado en la ventana).
 	if err := r.db.QueryRow(ctx, `
-		SELECT COALESCE(SUM(monto), 0)::int
+		SELECT COALESCE(SUM(CASE WHEN tipo = 'ingreso' AND proyecto_id IS NULL AND (NOT $5::boolean OR estado = 'completado') THEN monto ELSE 0 END), 0)::int,
+		       COALESCE(SUM(CASE WHEN tipo = 'egreso' THEN monto ELSE 0 END), 0)::int
 		FROM finanzas_plantilla
 		WHERE user_id = $1
 		  AND eliminado = false
-		  AND tipo = 'ingreso'
-		  AND proyecto_id IS NULL
 		  AND ($2::boolean OR (anio * 100 + mes) BETWEEN $3 AND $4)
-		  AND (NOT $5::boolean OR estado = 'completado')
-	`, userID, historico, ymIni, ymFin, soloCobrados).Scan(&out.RevenueSinProyecto); err != nil {
-		log.Printf("[REPO:Analiticas.Rentabilidad.sinProyecto] Error en SQL: %v | user_id=%d", err, userID)
+	`, userID, historico, ymIni, ymFin, soloCobrados).Scan(&out.RevenueSinProyecto, &out.EgresosPeriodo); err != nil {
+		log.Printf("[REPO:Analiticas.Rentabilidad.plantillaResumen] Error en SQL: %v | user_id=%d", err, userID)
 		return nil, err
 	}
 
@@ -893,6 +892,17 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 
 	out.TarifaHoraFacturable = tarifaPorHora(out.RevenueAtribuido, out.MinutosConRevenue)
 	out.TarifaHoraGlobal = tarifaPorHora(out.RevenueTotal, out.MinutosTotales)
+
+	if out.TarifaHoraFacturable != nil && *out.TarifaHoraFacturable > 0 {
+		minEq := int(math.Round(float64(out.EgresosPeriodo) * 60.0 / float64(*out.TarifaHoraFacturable)))
+		superavit := out.MinutosConRevenue - minEq
+		out.MinutosEquilibrio = &minEq
+		out.MinutosSuperavitEquilibrio = &superavit
+	}
+	if out.EgresosPeriodo > 0 {
+		pctCob := math.Round(float64(out.RevenueTotal)/float64(out.EgresosPeriodo)*1000) / 10
+		out.PctEquilibrioCubierto = &pctCob
+	}
 
 	for i := range out.ConRevenue {
 		if out.RevenueAtribuido > 0 {
