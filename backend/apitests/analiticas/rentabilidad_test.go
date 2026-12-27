@@ -361,6 +361,9 @@ func TestRentabilidadCapacidadVendible(t *testing.T) {
 	}
 	if cv.RevenuePotencialNeto == nil || *cv.RevenuePotencialNeto != 4_500_000 {
 		t.Fatalf("revenue_potencial_neto=%v, want 4500000", cv.RevenuePotencialNeto)
+	}
+}
+
 func TestRentabilidadPuntoEquilibrio(t *testing.T) {
 	api, ana, beto := setup(t)
 	loc := time.Now().Location()
@@ -521,5 +524,148 @@ func TestRentabilidadPuntoEquilibrio(t *testing.T) {
 	ok(t, api.Do(beto, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=12", nil)).JSON(t, &resBeto)
 	if resBeto.EgresosPeriodo != 5_000_000 || resBeto.MinutosEquilibrio != nil || resBeto.PctEquilibrioCubierto == nil || *resBeto.PctEquilibrioCubierto != 0 {
 		t.Fatalf("aislamiento equilibrio Beto inesperado: %+v", resBeto)
+	}
+}
+
+func crearTareaTerminadaConReal(t *testing.T, api *apitest.API, u *apitest.User, proyectoID int, padreID *int, nombre string, estMin, realMin *int, fechaTerminado time.Time) int {
+	t.Helper()
+	id := crearTareaTerminadaEn(t, api, u, proyectoID, padreID, nombre, estMin, fechaTerminado)
+	if realMin != nil {
+		if _, err := api.DB.Exec(context.Background(), `
+			UPDATE tareas_proyectos
+			SET tiempo_real_min = $1
+			WHERE id = $2 AND user_id = $3
+		`, *realMin, id, u.ID); err != nil {
+			t.Fatalf("actualizando tiempo_real_min tarea %d: %v", id, err)
+		}
+	}
+	return id
+}
+
+func insertarLogAgenteEn(t *testing.T, api *apitest.API, u *apitest.User, proyectoID int, titulo string, gestionado bool, fecha time.Time) {
+	t.Helper()
+	var logID int
+	if err := api.DB.QueryRow(context.Background(), `
+		INSERT INTO project_logs (proyecto_id, user_id, titulo, contenido_raw, gestionado)
+		VALUES ($1, $2, $3, 'avance', $4)
+		RETURNING id
+	`, proyectoID, u.ID, titulo, gestionado).Scan(&logID); err != nil {
+		t.Fatalf("insertando project_log: %v", err)
+	}
+	if _, err := api.DB.Exec(context.Background(), `
+		UPDATE eventos
+		SET ocurrido_en = $1
+		WHERE user_id = $2 AND entidad = 'log' AND entidad_id = $3
+	`, fecha, u.ID, logID); err != nil {
+		t.Fatalf("actualizando fecha de evento de log %d: %v", logID, err)
+	}
+}
+
+func TestRentabilidadTarifaRealYAgenteMCP(t *testing.T) {
+	api, ana, beto := setup(t)
+	loc := time.Now().Location()
+	dic15 := time.Date(2026, time.December, 15, 12, 0, 0, 0, loc)
+	nov15 := time.Date(2026, time.November, 15, 12, 0, 0, 0, loc)
+
+	// 1. Proyecto padre con subproyecto (con revenue + anti-doble conteo en tiempo_real_min + cobertura parcial + logs agente)
+	pCliente := crearProyectoTest(t, api, ana, "Cliente MCP", nil)
+	subCliente := crearProyectoTest(t, api, ana, "API Cliente", &pCliente)
+
+	// Tarea padre (est 200, real 100) + 2 subtareas (est 60/real 30 y est 60/real 30) en subCliente:
+	// anti-doble conteo -> est = 120, real = 60 (ratio 2.0x), 2 tareas con tiempo real.
+	tPadre := crearTareaTerminadaConReal(t, api, ana, subCliente, nil, "Epic", intPtr(200), intPtr(100), dic15)
+	crearTareaTerminadaConReal(t, api, ana, subCliente, &tPadre, "Sub 1", intPtr(60), intPtr(30), dic15)
+	crearTareaTerminadaConReal(t, api, ana, subCliente, &tPadre, "Sub 2", intPtr(60), intPtr(30), dic15)
+
+	// Cobertura parcial: tarea adicional con estimación 240 min pero SIN tiempo_real_min ->
+	// NO debe sesgar ratio_estimado_real (sigue siendo 120 / 60 = 2.0, no 360 / 60 = 6.0).
+	crearTareaTerminadaConReal(t, api, ana, pCliente, nil, "Sin tiempo real", intPtr(240), nil, dic15)
+
+	// Ingreso en Dic 2026: 1_200_000 -> tarifa estimada = 1_200_000 / 6h = 200_000/h; tarifa real = 1_200_000 / 1h = 1_200_000/h
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "completado", "anio": 2026, "mes": 12,
+		"nombre": "Factura Dic", "monto": 1_200_000, "proyecto_id": pCliente,
+	}))
+
+	// Movimientos de agente MCP en pCliente y subCliente dentro de Dic 2026 (2 gestionados) + 1 manual (no cuenta) + 1 gestionado fuera de ventana (Nov 2026, no cuenta en mes=12)
+	insertarLogAgenteEn(t, api, ana, pCliente, "Avance raíz", true, dic15)
+	insertarLogAgenteEn(t, api, ana, subCliente, "Avance subproyecto", true, dic15)
+	insertarLogAgenteEn(t, api, ana, pCliente, "Nota manual", false, dic15)
+	insertarLogAgenteEn(t, api, ana, subCliente, "Avance pasado", true, nov15)
+
+	// 2. Proyecto con revenue pero minutos_reales == 0 (sin división por cero -> tarifa_hora_real y ratio nil)
+	pSinReal := crearProyectoTest(t, api, ana, "Cliente Sin Real", nil)
+	crearTareaTerminadaConReal(t, api, ana, pSinReal, nil, "Solo estimada", intPtr(120), nil, dic15)
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "completado", "anio": 2026, "mes": 12,
+		"nombre": "Pago fijo", "monto": 600_000, "proyecto_id": pSinReal,
+	}))
+
+	// 3. Proyecto sin revenue (interno) con tiempo real (est 90, real 30 -> ratio 3.0x) y 1 movimiento de agente en subproyecto
+	pInterno := crearProyectoTest(t, api, ana, "Cassandra Interno", nil)
+	subInterno := crearProyectoTest(t, api, ana, "MCP", &pInterno)
+	crearTareaTerminadaConReal(t, api, ana, subInterno, nil, "Feature interna", intPtr(90), intPtr(30), dic15)
+	insertarLogAgenteEn(t, api, ana, subInterno, "Memoria interna", true, dic15)
+
+	// 4. Datos de Beto (aislamiento)
+	pBeto := crearProyectoTest(t, api, beto, "Proyecto Beto", nil)
+	crearTareaTerminadaConReal(t, api, beto, pBeto, nil, "Tarea Beto", intPtr(60), intPtr(60), dic15)
+	insertarLogAgenteEn(t, api, beto, pBeto, "Log Beto", true, dic15)
+
+	var res models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=12", nil)).JSON(t, &res)
+
+	// Totales resumen:
+	// revenue_total = revenue_atribuido = 1_800_000
+	// minutos_reales_con_revenue = 60 (1 h), minutos_reales_totales = 60 + 30 = 90 (1.5 h)
+	// tarifa_hora_facturable_real = 1_800_000 / 1h = 1_800_000
+	// tarifa_hora_global_real = 1_800_000 / 1.5h = 1_200_000
+	// comparables globales: comp_est = 120 + 90 = 210, comp_real = 60 + 30 = 90 -> 210/90 = 2.33
+	if res.MinutosRealesConRevenue != 60 || res.MinutosRealesTotales != 90 {
+		t.Fatalf("minutos reales resumen inesperados: con=%d totales=%d", res.MinutosRealesConRevenue, res.MinutosRealesTotales)
+	}
+	if res.TarifaHoraFacturableReal == nil || *res.TarifaHoraFacturableReal != 1_800_000 {
+		t.Fatalf("tarifa_hora_facturable_real=%v, want 1800000", res.TarifaHoraFacturableReal)
+	}
+	if res.TarifaHoraGlobalReal == nil || *res.TarifaHoraGlobalReal != 1_200_000 {
+		t.Fatalf("tarifa_hora_global_real=%v, want 1200000", res.TarifaHoraGlobalReal)
+	}
+	if res.RatioEstimadoRealGlobal == nil || *res.RatioEstimadoRealGlobal != 2.33 {
+		t.Fatalf("ratio_estimado_real_global=%v, want 2.33", res.RatioEstimadoRealGlobal)
+	}
+
+	// Verificar proyectos con revenue (ordenados por revenue DESC: pCliente, pSinReal)
+	if len(res.ConRevenue) != 2 {
+		t.Fatalf("esperaba 2 proyectos con revenue, obtuve %d", len(res.ConRevenue))
+	}
+	c0 := res.ConRevenue[0]
+	if c0.ProyectoID != pCliente || c0.MinutosEstimados != 360 || c0.MinutosReales != 60 ||
+		c0.TareasConTiempoReal != 2 || c0.MovimientosAgente != 2 ||
+		c0.TarifaHoraReal == nil || *c0.TarifaHoraReal != 1_200_000 ||
+		c0.RatioEstimadoReal == nil || *c0.RatioEstimadoReal != 2.0 {
+		t.Fatalf("Cliente MCP inesperado: %+v", c0)
+	}
+
+	c1 := res.ConRevenue[1]
+	if c1.ProyectoID != pSinReal || c1.MinutosReales != 0 || c1.TareasConTiempoReal != 0 ||
+		c1.TarifaHoraReal != nil || c1.RatioEstimadoReal != nil || c1.MovimientosAgente != 0 {
+		t.Fatalf("Cliente Sin Real inesperado: %+v", c1)
+	}
+
+	// Verificar proyecto sin revenue (pInterno)
+	if len(res.SinRevenue) != 1 {
+		t.Fatalf("esperaba 1 proyecto sin revenue, obtuve %d", len(res.SinRevenue))
+	}
+	s0 := res.SinRevenue[0]
+	if s0.ProyectoID != pInterno || s0.MinutosReales != 30 || s0.TareasConTiempoReal != 1 ||
+		s0.TarifaHoraReal != nil || s0.RatioEstimadoReal == nil || *s0.RatioEstimadoReal != 3.0 || s0.MovimientosAgente != 1 {
+		t.Fatalf("Cassandra Interno inesperado: %+v", s0)
+	}
+
+	// Caso minutos_reales == 0 global (Nov 2026 para Ana no tiene tareas terminadas, pero sí 1 log agente)
+	var vacio models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=11", nil)).JSON(t, &vacio)
+	if vacio.MinutosRealesTotales != 0 || vacio.TarifaHoraFacturableReal != nil || vacio.TarifaHoraGlobalReal != nil || vacio.RatioEstimadoRealGlobal != nil {
+		t.Fatalf("mes sin tareas reales inesperado: %+v", vacio)
 	}
 }
