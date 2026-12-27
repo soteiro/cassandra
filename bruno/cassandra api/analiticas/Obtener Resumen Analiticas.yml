@@ -1,0 +1,22 @@
+info:
+  name: Obtener Resumen Analiticas
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{base_url}}/api/analiticas?rango=7d"
+  params:
+    - name: rango
+      value: "7d"
+      type: query
+      enabled: true
+  body:
+    type: none
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -11,7 +11,9 @@ http:
     data: |-
       {
         "monto": 140000,
-        "estado": "completado"
+        "estado": "completado",
+        "proyecto_id": 1,
+        "clear_proyecto_id": false
       }
   auth: inherit
 

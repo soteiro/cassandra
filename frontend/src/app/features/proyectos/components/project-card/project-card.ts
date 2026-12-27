@@ -18,7 +18,6 @@ import {
   imports: [
     CommonModule,
     RouterLink,
-    LucideFolder,
     LucideTarget,
     LucideCalendar,
     LucideClock,

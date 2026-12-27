@@ -96,6 +96,13 @@ describe('MovimientoRow', () => {
     expect(el.textContent).not.toContain('PAC');
   });
 
+  it('should display the linked project badge when proyecto_nombre is set', async () => {
+    expect(el.querySelector('[title="Proyecto vinculado"]')).toBeNull();
+    await render({ tipo: 'ingreso', proyecto_id: 5, proyecto_nombre: 'Cliente Alfa' });
+    const badge = el.querySelector('[title="Proyecto vinculado"]');
+    expect(badge?.textContent).toContain('Cliente Alfa');
+  });
+
   it('selection checkbox, edit and remove should emit and stop propagation', () => {
     const event = stopEvent();
     component.onToggleSelect(event);

@@ -691,3 +691,244 @@ func (r *AnaliticasRepository) analiticasFinanzas(ctx context.Context, userID, a
 
 	return out, nil
 }
+
+func ventanaRentabilidad(periodo string, anio, mes int, loc *time.Location) (historico bool, inicioTS, finTS time.Time, ymIni, ymFin int, etiqueta string) {
+	mesBase := time.Date(anio, time.Month(mes), 1, 0, 0, 0, 0, loc)
+	switch periodo {
+	case "historico":
+		return true, time.Time{}, time.Time{}, 0, 0, "Histórico completo"
+	case "anio":
+		ini := time.Date(anio, time.January, 1, 0, 0, 0, 0, loc)
+		fin := time.Date(anio+1, time.January, 1, 0, 0, 0, 0, loc)
+		return false, ini, fin, anio*100 + 1, anio*100 + 12, fmt.Sprintf("Año %d", anio)
+	case "3m":
+		ini := mesBase.AddDate(0, -2, 0)
+		fin := mesBase.AddDate(0, 1, 0)
+		return false, ini, fin, ini.Year()*100 + int(ini.Month()), anio*100 + mes, etiquetaRangoMeses(ini, mesBase)
+	case "6m":
+		ini := mesBase.AddDate(0, -5, 0)
+		fin := mesBase.AddDate(0, 1, 0)
+		return false, ini, fin, ini.Year()*100 + int(ini.Month()), anio*100 + mes, etiquetaRangoMeses(ini, mesBase)
+	default: // "mes"
+		fin := mesBase.AddDate(0, 1, 0)
+		return false, mesBase, fin, anio*100 + mes, anio*100 + mes, fmt.Sprintf("%s %d", mesesCortos[mes], anio)
+	}
+}
+
+func etiquetaRangoMeses(ini, fin time.Time) string {
+	if ini.Year() == fin.Year() {
+		return fmt.Sprintf("%s – %s %d", mesesCortos[ini.Month()], mesesCortos[fin.Month()], fin.Year())
+	}
+	return fmt.Sprintf("%s %d – %s %d", mesesCortos[ini.Month()], ini.Year(), mesesCortos[fin.Month()], fin.Year())
+}
+
+func tarifaPorHora(revenue, minutos int) *int {
+	if minutos <= 0 {
+		return nil
+	}
+	v := int(math.Round(float64(revenue) / (float64(minutos) / 60.0)))
+	return &v
+}
+
+// Rentabilidad cruza tiempo estimado (estimacion_min) de tareas terminadas con ingresos
+// (finanzas_plantilla) consolidados por proyecto padre.
+func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, periodo string, anio, mes int, soloCobrados bool, loc *time.Location) (*models.RentabilidadResumen, error) {
+	historico, inicioTS, finTS, ymIni, ymFin, etiqueta := ventanaRentabilidad(periodo, anio, mes, loc)
+
+	out := &models.RentabilidadResumen{
+		Periodo:      periodo,
+		Anio:         anio,
+		Mes:          mes,
+		Etiqueta:     etiqueta,
+		SoloCobrados: soloCobrados,
+		ConRevenue:   []models.RentabilidadProyecto{},
+		SinRevenue:   []models.RentabilidadProyecto{},
+	}
+
+	// 1. Ingresos sin proyecto asignado en la ventana (para cuadrar con /finanzas).
+	if err := r.db.QueryRow(ctx, `
+		SELECT COALESCE(SUM(monto), 0)::int
+		FROM finanzas_plantilla
+		WHERE user_id = $1
+		  AND eliminado = false
+		  AND tipo = 'ingreso'
+		  AND proyecto_id IS NULL
+		  AND ($2::boolean OR (anio * 100 + mes) BETWEEN $3 AND $4)
+		  AND (NOT $5::boolean OR estado = 'completado')
+	`, userID, historico, ymIni, ymFin, soloCobrados).Scan(&out.RevenueSinProyecto); err != nil {
+		log.Printf("[REPO:Analiticas.Rentabilidad.sinProyecto] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+
+	// 2. Consolidado por proyecto padre: rollup multinivel de subproyectos, anti-doble conteo
+	// de estimacion_min en tareas padre + subtareas, e ingresos vinculados.
+	rows, err := r.db.Query(ctx, `
+		WITH RECURSIVE proyecto_raiz AS (
+			SELECT p.id,
+			       p.id AS raiz_id,
+			       p.nombre AS raiz_nombre,
+			       p.estado AS raiz_estado,
+			       NOT p.eliminado AS cadena_activa,
+			       ARRAY[p.id] AS path
+			FROM proyectos p
+			WHERE p.user_id = $1 AND p.proyecto_padre_id IS NULL
+			UNION ALL
+			SELECT h.id,
+			       pr.raiz_id,
+			       pr.raiz_nombre,
+			       pr.raiz_estado,
+			       pr.cadena_activa AND NOT h.eliminado AS cadena_activa,
+			       pr.path || h.id
+			FROM proyectos h
+			JOIN proyecto_raiz pr ON h.proyecto_padre_id = pr.id
+			WHERE h.user_id = $1 AND NOT (h.id = ANY(pr.path))
+		),
+		tareas_periodo AS (
+			SELECT t.id,
+			       pr.raiz_id,
+			       t.estimacion_min,
+			       EXISTS (
+			           SELECT 1
+			           FROM tareas_proyectos sub
+			           WHERE sub.user_id = t.user_id
+			             AND sub.tarea_padre_id = t.id
+			             AND sub.eliminado = false
+			             AND sub.estimacion_min IS NOT NULL
+			       ) AS tiene_sub_con_est,
+			       EXISTS (
+			           SELECT 1
+			           FROM tareas_proyectos pad
+			           WHERE pad.user_id = t.user_id
+			             AND pad.id = t.tarea_padre_id
+			             AND pad.eliminado = false
+			             AND pad.estimacion_min IS NOT NULL
+			       ) AS padre_tiene_est
+			FROM tareas_proyectos t
+			JOIN proyecto_raiz pr ON pr.id = t.proyecto_id AND pr.cadena_activa = true
+			WHERE t.user_id = $1
+			  AND t.eliminado = false
+			  AND t.fecha_terminado IS NOT NULL
+			  AND ($2::boolean OR (t.fecha_terminado >= $3 AND t.fecha_terminado < $4))
+		),
+		tareas_agg AS (
+			SELECT raiz_id,
+			       COALESCE(SUM(CASE WHEN NOT tiene_sub_con_est THEN COALESCE(estimacion_min, 0) ELSE 0 END), 0)::int AS minutos_estimados,
+			       COUNT(*) FILTER (WHERE NOT tiene_sub_con_est AND NOT (estimacion_min IS NULL AND padre_tiene_est))::int AS tareas_terminadas,
+			       COUNT(*) FILTER (WHERE NOT tiene_sub_con_est AND estimacion_min IS NOT NULL)::int AS tareas_con_estimacion,
+			       COUNT(*) FILTER (WHERE NOT tiene_sub_con_est AND estimacion_min IS NULL AND NOT padre_tiene_est)::int AS tareas_sin_estimacion
+			FROM tareas_periodo
+			GROUP BY raiz_id
+		),
+		ingresos_agg AS (
+			SELECT pr.raiz_id,
+			       COALESCE(SUM(fp.monto), 0)::int AS revenue,
+			       COUNT(*)::int AS ingresos_count
+			FROM finanzas_plantilla fp
+			JOIN proyecto_raiz pr ON pr.id = fp.proyecto_id
+			WHERE fp.user_id = $1
+			  AND fp.eliminado = false
+			  AND fp.tipo = 'ingreso'
+			  AND fp.proyecto_id IS NOT NULL
+			  AND ($2::boolean OR (fp.anio * 100 + fp.mes) BETWEEN $5 AND $6)
+			  AND (NOT $7::boolean OR fp.estado = 'completado')
+			GROUP BY pr.raiz_id
+		)
+		SELECT p.id,
+		       p.nombre,
+		       p.estado,
+		       COALESCE(ia.revenue, 0)::int AS revenue,
+		       COALESCE(ia.ingresos_count, 0)::int AS ingresos_count,
+		       COALESCE(ta.minutos_estimados, 0)::int AS minutos_estimados,
+		       COALESCE(ta.tareas_terminadas, 0)::int AS tareas_terminadas,
+		       COALESCE(ta.tareas_con_estimacion, 0)::int AS tareas_con_estimacion,
+		       COALESCE(ta.tareas_sin_estimacion, 0)::int AS tareas_sin_estimacion
+		FROM proyectos p
+		LEFT JOIN tareas_agg ta ON ta.raiz_id = p.id
+		LEFT JOIN ingresos_agg ia ON ia.raiz_id = p.id
+		WHERE p.user_id = $1
+		  AND p.proyecto_padre_id IS NULL
+		  AND (
+		      COALESCE(ia.revenue, 0) > 0
+		      OR (p.eliminado = false AND (COALESCE(ta.minutos_estimados, 0) > 0 OR COALESCE(ta.tareas_terminadas, 0) > 0))
+		  )
+	`, userID, historico, inicioTS, finTS, ymIni, ymFin, soloCobrados)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.Rentabilidad] Error en SQL: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var item models.RentabilidadProyecto
+		if err := rows.Scan(
+			&item.ProyectoID, &item.Nombre, &item.Estado,
+			&item.Revenue, &item.IngresosCount,
+			&item.MinutosEstimados, &item.TareasTerminadas, &item.TareasConEstimacion, &item.TareasSinEstimacion,
+		); err != nil {
+			return nil, err
+		}
+		if item.Revenue > 0 {
+			item.TarifaHora = tarifaPorHora(item.Revenue, item.MinutosEstimados)
+			out.RevenueAtribuido += item.Revenue
+			out.MinutosConRevenue += item.MinutosEstimados
+			out.ConRevenue = append(out.ConRevenue, item)
+		} else {
+			out.MinutosSinRevenue += item.MinutosEstimados
+			out.SinRevenue = append(out.SinRevenue, item)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	out.RevenueTotal = out.RevenueAtribuido + out.RevenueSinProyecto
+	out.MinutosTotales = out.MinutosConRevenue + out.MinutosSinRevenue
+
+	if out.MinutosTotales > 0 {
+		pctCon := math.Round(float64(out.MinutosConRevenue)/float64(out.MinutosTotales)*1000) / 10
+		pctSin := math.Round((100.0-pctCon)*10) / 10
+		out.PctTiempoConRevenue = &pctCon
+		out.PctTiempoSinRevenue = &pctSin
+	}
+
+	out.TarifaHoraFacturable = tarifaPorHora(out.RevenueAtribuido, out.MinutosConRevenue)
+	out.TarifaHoraGlobal = tarifaPorHora(out.RevenueTotal, out.MinutosTotales)
+
+	for i := range out.ConRevenue {
+		if out.RevenueAtribuido > 0 {
+			pctR := math.Round(float64(out.ConRevenue[i].Revenue)/float64(out.RevenueAtribuido)*1000) / 10
+			out.ConRevenue[i].PctRevenue = &pctR
+		}
+		if out.MinutosTotales > 0 {
+			pctT := math.Round(float64(out.ConRevenue[i].MinutosEstimados)/float64(out.MinutosTotales)*1000) / 10
+			out.ConRevenue[i].PctTiempo = &pctT
+		}
+	}
+	for i := range out.SinRevenue {
+		if out.MinutosTotales > 0 {
+			pctT := math.Round(float64(out.SinRevenue[i].MinutosEstimados)/float64(out.MinutosTotales)*1000) / 10
+			out.SinRevenue[i].PctTiempo = &pctT
+		}
+	}
+
+	sort.Slice(out.ConRevenue, func(i, j int) bool {
+		if out.ConRevenue[i].Revenue != out.ConRevenue[j].Revenue {
+			return out.ConRevenue[i].Revenue > out.ConRevenue[j].Revenue
+		}
+		if out.ConRevenue[i].MinutosEstimados != out.ConRevenue[j].MinutosEstimados {
+			return out.ConRevenue[i].MinutosEstimados > out.ConRevenue[j].MinutosEstimados
+		}
+		return strings.ToLower(out.ConRevenue[i].Nombre) < strings.ToLower(out.ConRevenue[j].Nombre)
+	})
+	sort.Slice(out.SinRevenue, func(i, j int) bool {
+		if out.SinRevenue[i].MinutosEstimados != out.SinRevenue[j].MinutosEstimados {
+			return out.SinRevenue[i].MinutosEstimados > out.SinRevenue[j].MinutosEstimados
+		}
+		if out.SinRevenue[i].TareasTerminadas != out.SinRevenue[j].TareasTerminadas {
+			return out.SinRevenue[i].TareasTerminadas > out.SinRevenue[j].TareasTerminadas
+		}
+		return strings.ToLower(out.SinRevenue[i].Nombre) < strings.ToLower(out.SinRevenue[j].Nombre)
+	})
+
+	return out, nil
+}

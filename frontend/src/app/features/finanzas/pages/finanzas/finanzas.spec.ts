@@ -1,9 +1,11 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 
 import { Finanzas } from './finanzas';
 import { FinanzasService } from '../../data/finanzas.service';
+import { ProjectService } from '../../../proyectos/data/project.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { FinanzasPlantillaItem } from '../../data/finanzas.model';
 
@@ -27,6 +29,10 @@ describe('Finanzas', () => {
   let component: Finanzas;
   let fixture: ComponentFixture<Finanzas>;
   let finanzas: Record<string, ReturnType<typeof vi.fn>>;
+  let projectsMock: {
+    projectsResource: { value: ReturnType<typeof signal> };
+    reload: ReturnType<typeof vi.fn>;
+  };
   let toast: ToastService;
 
   const plantilla = [
@@ -52,9 +58,24 @@ describe('Finanzas', () => {
       ),
     };
 
+    projectsMock = {
+      projectsResource: {
+        value: signal([
+          { id: 10, nombre: 'Zeta', proyecto_padre_id: null },
+          { id: 11, nombre: 'Hijo de Zeta', proyecto_padre_id: 10 },
+          { id: 12, nombre: 'Alfa', proyecto_padre_id: null },
+        ]),
+      },
+      reload: vi.fn(),
+    };
+
     await TestBed.configureTestingModule({
       imports: [Finanzas],
-      providers: [provideRouter([]), { provide: FinanzasService, useValue: finanzas }],
+      providers: [
+        provideRouter([]),
+        { provide: FinanzasService, useValue: finanzas },
+        { provide: ProjectService, useValue: projectsMock },
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(Finanzas);
@@ -208,10 +229,18 @@ describe('Finanzas', () => {
     });
   });
 
-  it('reload should refetch the catalogs, selected period and wish count', () => {
+  it('should expose only parent projects sorted by name', () => {
+    expect(component.proyectosPadre()).toEqual([
+      { id: 12, nombre: 'Alfa' },
+      { id: 10, nombre: 'Zeta' },
+    ]);
+  });
+
+  it('reload should refetch the catalogs, selected period, projects and wish count', () => {
     finanzas['getBancos'].mockClear();
     finanzas['getPlantilla'].mockClear();
     finanzas['getListaDeseos'].mockClear();
+    projectsMock.reload.mockClear();
     component.reload();
     expect(finanzas['getBancos']).toHaveBeenCalled();
     expect(finanzas['getPlantilla']).toHaveBeenCalledWith(
@@ -219,5 +248,6 @@ describe('Finanzas', () => {
       component.selectedMes(),
     );
     expect(finanzas['getListaDeseos']).toHaveBeenCalled();
+    expect(projectsMock.reload).toHaveBeenCalled();
   });
 });

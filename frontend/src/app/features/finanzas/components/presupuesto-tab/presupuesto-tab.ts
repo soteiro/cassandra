@@ -19,6 +19,7 @@ import {
   FinanzasResumenPeriodo,
   GrupoItemFinanzas,
   MovimientoEsperadoFinanzas,
+  ProyectoOpcionFinanzas,
   TipoMovimientoFinanzas,
 } from '../../data/finanzas.model';
 import { ConfirmModal } from '../../../../shared/ui/confirm-modal/confirm-modal';
@@ -71,6 +72,7 @@ export class PresupuestoTab {
   bancos = input<Banco[]>([]);
   grupos = input<GrupoItemFinanzas[]>([]);
   movimientosEsperados = input<MovimientoEsperadoFinanzas[]>([]);
+  proyectos = input<ProyectoOpcionFinanzas[]>([]);
   isLoading = input<boolean>(false);
   searchQuery = input<string>('');
   meses = input<string[]>([
