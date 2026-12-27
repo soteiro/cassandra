@@ -732,7 +732,8 @@ func tarifaPorHora(revenue, minutos int) *int {
 
 // Rentabilidad cruza tiempo estimado (estimacion_min) de tareas terminadas con ingresos
 // (finanzas_plantilla) consolidados por proyecto padre.
-func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, periodo string, anio, mes int, soloCobrados bool, loc *time.Location) (*models.RentabilidadResumen, error) {
+func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, periodo string, anio, mes int, soloCobrados bool, ahora time.Time) (*models.RentabilidadResumen, error) {
+	loc := ahora.Location()
 	historico, inicioTS, finTS, ymIni, ymFin, etiqueta := ventanaRentabilidad(periodo, anio, mes, loc)
 
 	out := &models.RentabilidadResumen{
@@ -893,6 +894,41 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 
 	out.TarifaHoraFacturable = tarifaPorHora(out.RevenueAtribuido, out.MinutosConRevenue)
 	out.TarifaHoraGlobal = tarifaPorHora(out.RevenueTotal, out.MinutosTotales)
+
+	// 3. Capacidad vendible próximos 30 días reutilizando CalendarioRepository.Disponibilidad.
+	// CalendarioRepository opera con fecha/hora de pared en UTC (sin zona horaria).
+	const diasCapacidad = 30
+	ahoraCal := time.Date(ahora.Year(), ahora.Month(), ahora.Day(), ahora.Hour(), ahora.Minute(), 0, 0, time.UTC)
+	hoyCal := calendario.Dia(ahoraCal)
+	hasta30 := hoyCal.AddDate(0, 0, diasCapacidad-1)
+	disp, err := r.cal.Disponibilidad(ctx, userID, hoyCal, hasta30, ahoraCal, nil, nil)
+	if err != nil {
+		log.Printf("[REPO:Analiticas.Rentabilidad.capacidad] Error en Disponibilidad: %v | user_id=%d", err, userID)
+		return nil, err
+	}
+	tieneHorarioBase := len(disp.HorarioBase) > 0
+	pctReserva := 0.0
+	if out.PctTiempoSinRevenue != nil {
+		pctReserva = *out.PctTiempoSinRevenue
+	}
+	minutosVendibles := int(math.Round(float64(disp.MinutosLibres) * (1.0 - pctReserva/100.0)))
+	if minutosVendibles < 0 {
+		minutosVendibles = 0
+	}
+	capVend := models.CapacidadVendibleAnalitica{
+		Dias:                     diasCapacidad,
+		TieneHorarioBase:         tieneHorarioBase,
+		MinutosLibres30d:         disp.MinutosLibres,
+		PctReservaInternos:       pctReserva,
+		MinutosVendiblesNetos30d: minutosVendibles,
+	}
+	if tieneHorarioBase && out.TarifaHoraFacturable != nil && *out.TarifaHoraFacturable > 0 {
+		bruto := int(math.Round((float64(disp.MinutosLibres) / 60.0) * float64(*out.TarifaHoraFacturable)))
+		neto := int(math.Round((float64(minutosVendibles) / 60.0) * float64(*out.TarifaHoraFacturable)))
+		capVend.RevenuePotencialBruto = &bruto
+		capVend.RevenuePotencialNeto = &neto
+	}
+	out.CapacidadVendible = capVend
 
 	for i := range out.ConRevenue {
 		if out.RevenueAtribuido > 0 {

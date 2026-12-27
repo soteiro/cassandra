@@ -265,3 +265,101 @@ func TestRentabilidadPeriodos(t *testing.T) {
 		}
 	}
 }
+
+func TestRentabilidadCapacidadVendible(t *testing.T) {
+	api, ana, beto := setup(t)
+	loc := time.Now().Location()
+
+	// 1. Sin horario_base configurado (Beto y Ana inicialmente) -> tiene_horario_base=false, techos nil.
+	pBeto := crearProyectoTest(t, api, beto, "Proyecto Beto", nil)
+	dic15 := time.Date(2026, time.December, 15, 12, 0, 0, 0, loc)
+	crearTareaTerminadaEn(t, api, beto, pBeto, nil, "Entrega Beto", intPtr(120), dic15)
+	ok(t, api.Do(beto, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "completado", "anio": 2026, "mes": 12,
+		"nombre": "Factura Beto", "monto": 600_000, "proyecto_id": pBeto,
+	}))
+
+	var sinBase models.RentabilidadResumen
+	ok(t, api.Do(beto, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=12&ahora=2026-12-01T00:00", nil)).JSON(t, &sinBase)
+	if sinBase.CapacidadVendible.Dias != 30 || sinBase.CapacidadVendible.TieneHorarioBase {
+		t.Fatalf("sin horario_base: esperaba dias=30 y tiene_horario_base=false, obtuve %+v", sinBase.CapacidadVendible)
+	}
+	if sinBase.CapacidadVendible.MinutosLibres30d != 0 || sinBase.CapacidadVendible.MinutosVendiblesNetos30d != 0 {
+		t.Fatalf("sin horario_base: esperaba minutos=0, obtuve %+v", sinBase.CapacidadVendible)
+	}
+	if sinBase.CapacidadVendible.RevenuePotencialBruto != nil || sinBase.CapacidadVendible.RevenuePotencialNeto != nil {
+		t.Fatalf("sin horario_base: esperaba revenue potencial nil, obtuve %+v", sinBase.CapacidadVendible)
+	}
+
+	// 2. Ana configura horario_base: lunes (dia_semana=0) 09:00-13:00 (240 min).
+	// Ventana 30 días desde 2026-12-01 (mar) hasta 2026-12-30 (mié) incluye 4 lunes: Dic 7, 14, 21, 28 -> 960 min.
+	ok(t, api.Do(ana, http.MethodPut, "/api/calendario/horario-base", models.HorarioBaseRequest{
+		Franjas: []models.FranjaHorario{
+			{DiaSemana: 0, HoraInicio: "09:00", HoraFin: "13:00"},
+		},
+	}))
+
+	// Calendario "libera": actividad puntual el mar 2026-12-01 10:00-12:00 (+120 min -> 1080 min)
+	var calLibera models.Calendario
+	ok(t, api.Do(ana, http.MethodPost, "/api/calendarios", map[string]any{
+		"nombre": "Colegio", "tipo": "actividades", "disponibilidad": "libera",
+	})).JSON(t, &calLibera)
+	ok(t, api.Do(ana, http.MethodPost, apitest.Path("/api/calendarios/%d/actividades", calLibera.ID), map[string]any{
+		"titulo": "Colegio", "fecha": "2026-12-01", "hora_inicio": "10:00", "hora_fin": "12:00",
+	}))
+
+	// Calendario "ocupa": actividad puntual el lun 2026-12-07 10:00-11:00 (-60 min -> 1020 min)
+	var calOcupa models.Calendario
+	ok(t, api.Do(ana, http.MethodPost, "/api/calendarios", map[string]any{
+		"nombre": "Personal", "tipo": "actividades", "disponibilidad": "ocupa",
+	})).JSON(t, &calOcupa)
+	ok(t, api.Do(ana, http.MethodPost, apitest.Path("/api/calendarios/%d/actividades", calOcupa.ID), map[string]any{
+		"titulo": "Médico", "fecha": "2026-12-07", "hora_inicio": "10:00", "hora_fin": "11:00",
+	}))
+
+	// Bloque planificado el lun 2026-12-14 09:00-11:00 (-120 min -> 900 min = 15 h libres reales)
+	pCliente := crearProyectoTest(t, api, ana, "Cliente Ana", nil)
+	tAbierta := ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
+		"nombre": "Desarrollo planificado", "proyect_id": pCliente, "estado": "En Curso",
+	})).ID(t)
+	ok(t, api.Do(ana, http.MethodPost, apitest.Path("/api/integrations/projects/%d/tasks/%d/bloques", pCliente, tAbierta), models.PlanificarRequest{
+		OperacionID: "cap-vendible-bloque-1",
+		Bloques:     []models.BloqueInput{{Fecha: "2026-12-14", HoraInicio: "09:00", HoraFin: "11:00"}},
+	}))
+
+	// Caso A: Ana tiene horario_base y 900 min libres, pero aún sin tarifa efectiva en Nov 2026 -> revenue potencial nil
+	var sinTarifa models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=11&ahora=2026-12-01T00:00", nil)).JSON(t, &sinTarifa)
+	if !sinTarifa.CapacidadVendible.TieneHorarioBase || sinTarifa.CapacidadVendible.MinutosLibres30d != 900 ||
+		sinTarifa.CapacidadVendible.PctReservaInternos != 0 || sinTarifa.CapacidadVendible.MinutosVendiblesNetos30d != 900 {
+		t.Fatalf("con horario_base sin tarifa: capacidad inesperada %+v", sinTarifa.CapacidadVendible)
+	}
+	if sinTarifa.CapacidadVendible.RevenuePotencialBruto != nil || sinTarifa.CapacidadVendible.RevenuePotencialNeto != nil {
+		t.Fatalf("sin tarifa efectiva: esperaba techos nil, obtuve %+v", sinTarifa.CapacidadVendible)
+	}
+
+	// Caso B: Ana tiene mix 60% con revenue (180 min, 1_500_000 -> 500_000/h) y 40% sin revenue (120 min) en Dic 2026.
+	// 900 min libres (15 h) * (1 - 0.40) = 540 min vendibles netos (9 h).
+	// Bruto = 15 h * 500_000 = 7_500_000; Neto = 9 h * 500_000 = 4_500_000.
+	pInterno := crearProyectoTest(t, api, ana, "Cassandra Interno", nil)
+	crearTareaTerminadaEn(t, api, ana, pCliente, nil, "Entrega cliente", intPtr(180), dic15)
+	crearTareaTerminadaEn(t, api, ana, pInterno, nil, "Mejora interna", intPtr(120), dic15)
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "completado", "anio": 2026, "mes": 12,
+		"nombre": "Factura Dic", "monto": 1_500_000, "proyecto_id": pCliente,
+	}))
+
+	var conCap models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=12&ahora=2026-12-01T00:00", nil)).JSON(t, &conCap)
+	cv := conCap.CapacidadVendible
+	if cv.Dias != 30 || !cv.TieneHorarioBase || cv.MinutosLibres30d != 900 ||
+		cv.PctReservaInternos != 40 || cv.MinutosVendiblesNetos30d != 540 {
+		t.Fatalf("capacidad vendible inesperada: %+v", cv)
+	}
+	if cv.RevenuePotencialBruto == nil || *cv.RevenuePotencialBruto != 7_500_000 {
+		t.Fatalf("revenue_potencial_bruto=%v, want 7500000", cv.RevenuePotencialBruto)
+	}
+	if cv.RevenuePotencialNeto == nil || *cv.RevenuePotencialNeto != 4_500_000 {
+		t.Fatalf("revenue_potencial_neto=%v, want 4500000", cv.RevenuePotencialNeto)
+	}
+}
