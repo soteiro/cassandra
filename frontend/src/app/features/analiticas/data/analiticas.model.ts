@@ -194,6 +194,7 @@ export interface RentabilidadResumen {
   tarifa_hora_global?: number;
   tarifa_hora_facturable_real?: number;
   tarifa_hora_global_real?: number;
+  ratio_estimado_real_facturable?: number;
   ratio_estimado_real_global?: number;
   egresos_periodo: number;
   minutos_equilibrio?: number;
