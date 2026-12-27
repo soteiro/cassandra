@@ -186,15 +186,20 @@ export interface RentabilidadResumen {
   minutos_totales: number;
   minutos_con_revenue: number;
   minutos_sin_revenue: number;
+  minutos_reales_totales: number;
+  minutos_reales_con_revenue: number;
   pct_tiempo_con_revenue?: number;
   pct_tiempo_sin_revenue?: number;
   tarifa_hora_facturable?: number;
   tarifa_hora_global?: number;
-  capacidad_vendible: CapacidadVendibleAnalitica;
+  tarifa_hora_facturable_real?: number;
+  tarifa_hora_global_real?: number;
+  ratio_estimado_real_global?: number;
   egresos_periodo: number;
   minutos_equilibrio?: number;
   minutos_superavit_equilibrio?: number;
   pct_equilibrio_cubierto?: number;
+  capacidad_vendible: CapacidadVendibleAnalitica;
   con_revenue: RentabilidadProyecto[];
   sin_revenue: RentabilidadProyecto[];
 }
@@ -216,10 +221,15 @@ export interface RentabilidadProyecto {
   revenue: number;
   ingresos_count: number;
   minutos_estimados: number;
+  minutos_reales: number;
   tareas_terminadas: number;
   tareas_con_estimacion: number;
   tareas_sin_estimacion: number;
+  tareas_con_tiempo_real: number;
   tarifa_hora?: number;
+  tarifa_hora_real?: number;
+  ratio_estimado_real?: number;
+  movimientos_agente: number;
   pct_revenue?: number;
   pct_tiempo?: number;
 }

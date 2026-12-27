@@ -130,6 +130,18 @@
         <p class="mt-0.5 text-xs text-text-muted tabular-nums">
           {{ horasTexto(d.minutos_con_revenue) }} estimadas en proyectos con revenue
         </p>
+        @if (
+          d.tarifa_hora_facturable_real !== undefined && d.tarifa_hora_facturable_real !== null
+        ) {
+          <p class="mt-1 font-mono text-xs tabular-nums text-insight-text">
+            Real: {{ formatCLP(d.tarifa_hora_facturable_real) }}/h
+            @if (
+              d.ratio_estimado_real_global !== undefined && d.ratio_estimado_real_global !== null
+            ) {
+              · {{ ratioTexto(d.ratio_estimado_real_global) }} vs. estimado
+            }
+          </p>
+        }
       </div>
 
       <div class="p-4">
@@ -144,6 +156,14 @@
         <p class="mt-0.5 text-xs text-text-muted tabular-nums">
           {{ formatCLP(d.revenue_total) }} sobre {{ horasTexto(d.minutos_totales) }} totales
         </p>
+        @if (d.tarifa_hora_global_real !== undefined && d.tarifa_hora_global_real !== null) {
+          <p class="mt-1 font-mono text-xs tabular-nums text-insight-text">
+            Real: {{ formatCLP(d.tarifa_hora_global_real) }}/h ({{
+              horasTexto(d.minutos_reales_totales)
+            }}
+            reales)
+          </p>
+        }
       </div>
     </div>
 
@@ -247,6 +267,11 @@
               Registra tareas estimadas en proyectos con ingresos para proyectar tu techo de
               ingresos a la tarifa efectiva actual.
             </p>
+          }
+        }
+      </div>
+    }
+
     <!-- Tarjeta de Punto de equilibrio en horas -->
     @if (equilibrio(); as eq) {
       <div
@@ -478,7 +503,18 @@
                     >
                       {{ p.nombre }}
                     </a>
-                    <span class="text-xs text-text-muted">{{ p.estado }}</span>
+                    <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span class="text-xs text-text-muted">{{ p.estado }}</span>
+                      @if (p.movimientos_agente > 0) {
+                        <span
+                          class="inline-flex items-center gap-1 rounded-md border border-insight-border bg-insight-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-insight-text"
+                          title="Movimientos registrados por el agente MCP en el período"
+                        >
+                          <svg lucideBot class="size-3" aria-hidden="true" />
+                          MCP · {{ p.movimientos_agente }}
+                        </span>
+                      }
+                    </div>
                   </td>
                   <td class="py-3 px-3 text-right">
                     <span class="block font-mono font-semibold tabular-nums text-success">
@@ -492,6 +528,11 @@
                     <span class="block font-mono tabular-nums text-text-main">
                       {{ horasTexto(p.minutos_estimados) }}
                     </span>
+                    @if (p.minutos_reales > 0) {
+                      <span class="block font-mono text-xs tabular-nums text-insight-text">
+                        Real: {{ horasTexto(p.minutos_reales) }}
+                      </span>
+                    }
                     @if (p.tareas_sin_estimacion > 0) {
                       <span class="text-xs text-warning-text tabular-nums">
                         {{ p.tareas_sin_estimacion }} sin estimar
@@ -505,11 +546,27 @@
                   </td>
                   <td class="py-3 px-3 text-right font-mono tabular-nums">
                     @if (p.tarifa_hora !== undefined && p.tarifa_hora !== null) {
-                      <span class="font-semibold text-text-main">
+                      <span class="block font-semibold text-text-main">
                         {{ formatCLP(p.tarifa_hora) }}/h
                       </span>
                     } @else {
-                      <span class="font-sans text-xs text-text-muted">Sin horas estimadas</span>
+                      <span class="block font-sans text-xs text-text-muted">
+                        Sin horas estimadas
+                      </span>
+                    }
+                    @if (p.tarifa_hora_real !== undefined && p.tarifa_hora_real !== null) {
+                      <span class="mt-0.5 block text-xs text-insight-text">
+                        Real: {{ formatCLP(p.tarifa_hora_real) }}/h
+                        @if (
+                          p.ratio_estimado_real !== undefined && p.ratio_estimado_real !== null
+                        ) {
+                          · {{ ratioTexto(p.ratio_estimado_real) }}
+                        }
+                      </span>
+                      <span class="block font-sans text-[11px] text-text-muted">
+                        {{ p.tareas_con_tiempo_real }}
+                        {{ p.tareas_con_tiempo_real === 1 ? 'tarea' : 'tareas' }} con tiempo real
+                      </span>
                     }
                   </td>
                   <td class="py-3 pl-3 text-right font-mono text-xs tabular-nums text-text-muted">
@@ -561,12 +618,33 @@
                     >
                       {{ p.nombre }}
                     </a>
-                    <span class="text-xs text-text-muted">{{ p.estado }}</span>
+                    <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span class="text-xs text-text-muted">{{ p.estado }}</span>
+                      @if (p.movimientos_agente > 0) {
+                        <span
+                          class="inline-flex items-center gap-1 rounded-md border border-insight-border bg-insight-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-insight-text"
+                          title="Movimientos registrados por el agente MCP en el período"
+                        >
+                          <svg lucideBot class="size-3" aria-hidden="true" />
+                          MCP · {{ p.movimientos_agente }}
+                        </span>
+                      }
+                    </div>
                   </td>
                   <td class="py-3 px-3 text-right">
                     <span class="block font-mono tabular-nums text-text-main">
                       {{ horasTexto(p.minutos_estimados) }}
                     </span>
+                    @if (p.minutos_reales > 0) {
+                      <span class="block font-mono text-xs tabular-nums text-insight-text">
+                        Real: {{ horasTexto(p.minutos_reales) }}
+                        @if (
+                          p.ratio_estimado_real !== undefined && p.ratio_estimado_real !== null
+                        ) {
+                          · {{ ratioTexto(p.ratio_estimado_real) }}
+                        }
+                      </span>
+                    }
                     @if (p.tareas_sin_estimacion > 0) {
                       <span class="text-xs text-warning-text tabular-nums">
                         {{ p.tareas_sin_estimacion }} sin estimar
