@@ -93,4 +93,36 @@ describe('MovimientoQuickAdd', () => {
     expect(component.statusFilter()).toBe('pendientes');
     expect(changes).toEqual(['pendientes']);
   });
+
+  it('should show proyecto select only for ingresos, send proyecto_id and clear on switch to egreso', async () => {
+    fixture.componentRef.setInput('proyectos', [{ id: 5, nombre: 'Cliente Alfa' }]);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('select[name="quickProyectoId"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('select[name="quickGrupoId"]')).not.toBeNull();
+
+    component.setQuickTipo('ingreso');
+    await fixture.whenStable();
+    const sel = fixture.nativeElement.querySelector(
+      'select[name="quickProyectoId"]',
+    ) as HTMLSelectElement;
+    expect(sel).not.toBeNull();
+    expect(sel.textContent).toContain('Cliente Alfa');
+    expect(fixture.nativeElement.querySelector('select[name="quickGrupoId"]')).toBeNull();
+
+    component.quickNombre.set('Mensualidad');
+    component.quickMonto.set(1_200_000);
+    component.quickProyectoId.set(5);
+    component.createQuick();
+    expect(finanzas.createPlantillaItem).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: 'ingreso',
+        nombre: 'Mensualidad',
+        monto: 1_200_000,
+        proyecto_id: 5,
+      }),
+    );
+
+    component.setQuickTipo('egreso');
+    expect(component.quickProyectoId()).toBeNull();
+  });
 });

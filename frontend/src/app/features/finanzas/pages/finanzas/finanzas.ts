@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { finalize, Subscription } from 'rxjs';
 import { FinanzasService } from '../../data/finanzas.service';
+import { ProjectService } from '../../../proyectos/data/project.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import {
   Banco,
@@ -11,6 +12,7 @@ import {
   FinanzasResumenPeriodo,
   GrupoItemFinanzas,
   MovimientoEsperadoFinanzas,
+  ProyectoOpcionFinanzas,
 } from '../../data/finanzas.model';
 import {
   LucideWallet,
@@ -65,6 +67,7 @@ export class Finanzas implements OnInit {
   readonly deseosTab = viewChild(DeseosTab);
 
   private readonly finanzasService = inject(FinanzasService);
+  private readonly projectService = inject(ProjectService);
   private readonly toastService = inject(ToastService);
 
   readonly meses = [
@@ -100,6 +103,12 @@ export class Finanzas implements OnInit {
   bancos = signal<Banco[]>([]);
   grupos = signal<GrupoItemFinanzas[]>([]);
   movimientosEsperados = signal<MovimientoEsperadoFinanzas[]>([]);
+  proyectosPadre = computed<ProyectoOpcionFinanzas[]>(() =>
+    (this.projectService.projectsResource.value() ?? [])
+      .filter((p) => p.proyecto_padre_id == null)
+      .map((p) => ({ id: p.id, nombre: p.nombre }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+  );
 
   // Estados de carga y navegación
   isLoading = signal<boolean>(false);
@@ -232,6 +241,7 @@ export class Finanzas implements OnInit {
   reload(): void {
     this.loadCatalogs();
     this.loadPeriodo();
+    this.projectService.reload();
     const deseosTab = this.deseosTab();
     if (deseosTab) deseosTab.loadListaDeseos();
     else this.loadListaDeseosCount();

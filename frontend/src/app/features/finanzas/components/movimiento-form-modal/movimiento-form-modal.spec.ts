@@ -205,4 +205,87 @@ describe('MovimientoFormModal', () => {
     expect(component.isSubmittingItem()).toBe(false);
     expect(toast.error).toHaveBeenCalledWith('No se encontró el movimiento a editar');
   });
+
+  describe('proyecto selector for ingresos', () => {
+    beforeEach(() => {
+      fixture.componentRef.setInput('proyectos', [
+        { id: 7, nombre: 'Cliente Alfa' },
+        { id: 9, nombre: 'Consultoría' },
+      ]);
+    });
+
+    it('should render the proyecto select only when tipo is ingreso', async () => {
+      component.openCreate('egreso');
+      await fixture.whenStable();
+      expect(fixture.nativeElement.querySelector('#mov-form-proyecto')).toBeNull();
+
+      component.setTipo('ingreso');
+      await fixture.whenStable();
+      const select = fixture.nativeElement.querySelector('#mov-form-proyecto') as HTMLSelectElement;
+      expect(select).not.toBeNull();
+      expect(select.textContent).toContain('Cliente Alfa');
+    });
+
+    it('should clear formProyectoId when switching from ingreso to egreso', () => {
+      component.openCreate('ingreso');
+      component.formProyectoId.set(7);
+      component.setTipo('egreso');
+      expect(component.formProyectoId()).toBeNull();
+    });
+
+    it('should include proyecto_id when creating an ingreso with project', () => {
+      component.openCreate('ingreso');
+      component.formNombre.set('Mensualidad');
+      component.formMonto.set(1_500_000);
+      component.formProyectoId.set(7);
+      component.saveItem();
+      expect(finanzas['createPlantillaItem']).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tipo: 'ingreso',
+          nombre: 'Mensualidad',
+          monto: 1_500_000,
+          proyecto_id: 7,
+        }),
+      );
+    });
+
+    it('should populate formProyectoId on openEdit and send clear_proyecto_id when cleared', () => {
+      const ingresoConProyecto = item({
+        id: 20,
+        tipo: 'ingreso',
+        nombre: 'Retainer',
+        monto: 1_000_000,
+        proyecto_id: 7,
+        proyecto_nombre: 'Cliente Alfa',
+      });
+      component.openEdit(ingresoConProyecto);
+      expect(component.formProyectoId()).toBe(7);
+
+      component.formProyectoId.set(null);
+      component.saveItem();
+      expect(finanzas['updatePlantillaItem']).toHaveBeenCalledWith(
+        20,
+        expect.objectContaining({ clear_proyecto_id: true }),
+      );
+      const sent = finanzas['updatePlantillaItem'].mock.calls[0][1];
+      expect(sent.proyecto_id).toBeUndefined();
+    });
+
+    it('should send clear_proyecto_id when editing an ingreso with project and switching to egreso', () => {
+      const ingresoConProyecto = item({
+        id: 21,
+        tipo: 'ingreso',
+        nombre: 'Retainer',
+        monto: 1_000_000,
+        proyecto_id: 7,
+      });
+      component.openEdit(ingresoConProyecto);
+      component.setTipo('egreso');
+      component.saveItem();
+      expect(finanzas['updatePlantillaItem']).toHaveBeenCalledWith(
+        21,
+        expect.objectContaining({ tipo: 'egreso', clear_proyecto_id: true }),
+      );
+    });
+  });
 });
