@@ -163,6 +163,36 @@ type FinanzasDesgloseItem struct {
 // RentabilidadResumen cruza tiempo estimado (estimacion_min) con ingresos
 // (finanzas_plantilla) consolidados por proyecto padre.
 type RentabilidadResumen struct {
+	Periodo              string                     `json:"periodo"` // mes | 3m | 6m | anio | historico
+	Anio                 int                        `json:"anio"`
+	Mes                  int                        `json:"mes"`
+	Etiqueta             string                     `json:"etiqueta"`
+	SoloCobrados         bool                       `json:"solo_cobrados"`
+	RevenueTotal         int                        `json:"revenue_total"`
+	RevenueAtribuido     int                        `json:"revenue_atribuido"`
+	RevenueSinProyecto   int                        `json:"revenue_sin_proyecto"`
+	MinutosTotales       int                        `json:"minutos_totales"`
+	MinutosConRevenue    int                        `json:"minutos_con_revenue"`
+	MinutosSinRevenue    int                        `json:"minutos_sin_revenue"`
+	PctTiempoConRevenue  *float64                   `json:"pct_tiempo_con_revenue,omitempty"`
+	PctTiempoSinRevenue  *float64                   `json:"pct_tiempo_sin_revenue,omitempty"`
+	TarifaHoraFacturable *int                       `json:"tarifa_hora_facturable,omitempty"`
+	TarifaHoraGlobal     *int                       `json:"tarifa_hora_global,omitempty"`
+	CapacidadVendible    CapacidadVendibleAnalitica `json:"capacidad_vendible"`
+	ConRevenue           []RentabilidadProyecto     `json:"con_revenue"`
+	SinRevenue           []RentabilidadProyecto     `json:"sin_revenue"`
+}
+
+// CapacidadVendibleAnalitica proyecta la disponibilidad libre real del calendario en
+// los próximos 30 días cruzada con el mix de tiempo sin revenue y la tarifa efectiva.
+type CapacidadVendibleAnalitica struct {
+	Dias                     int     `json:"dias"`
+	TieneHorarioBase         bool    `json:"tiene_horario_base"`
+	MinutosLibres30d         int     `json:"minutos_libres_30d"`
+	PctReservaInternos       float64 `json:"pct_reserva_internos"`
+	MinutosVendiblesNetos30d int     `json:"minutos_vendibles_netos_30d"`
+	RevenuePotencialBruto    *int    `json:"revenue_potencial_bruto,omitempty"`
+	RevenuePotencialNeto     *int    `json:"revenue_potencial_neto,omitempty"`
 	Periodo                    string                 `json:"periodo"` // mes | 3m | 6m | anio | historico
 	Anio                       int                    `json:"anio"`
 	Mes                        int                    `json:"mes"`

@@ -190,12 +190,23 @@ export interface RentabilidadResumen {
   pct_tiempo_sin_revenue?: number;
   tarifa_hora_facturable?: number;
   tarifa_hora_global?: number;
+  capacidad_vendible: CapacidadVendibleAnalitica;
   egresos_periodo: number;
   minutos_equilibrio?: number;
   minutos_superavit_equilibrio?: number;
   pct_equilibrio_cubierto?: number;
   con_revenue: RentabilidadProyecto[];
   sin_revenue: RentabilidadProyecto[];
+}
+
+export interface CapacidadVendibleAnalitica {
+  dias: number;
+  tiene_horario_base: boolean;
+  minutos_libres_30d: number;
+  pct_reserva_internos: number;
+  minutos_vendibles_netos_30d: number;
+  revenue_potencial_bruto?: number;
+  revenue_potencial_neto?: number;
 }
 
 export interface RentabilidadProyecto {
