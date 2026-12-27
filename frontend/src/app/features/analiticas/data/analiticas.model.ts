@@ -190,6 +190,10 @@ export interface RentabilidadResumen {
   pct_tiempo_sin_revenue?: number;
   tarifa_hora_facturable?: number;
   tarifa_hora_global?: number;
+  egresos_periodo: number;
+  minutos_equilibrio?: number;
+  minutos_superavit_equilibrio?: number;
+  pct_equilibrio_cubierto?: number;
   con_revenue: RentabilidadProyecto[];
   sin_revenue: RentabilidadProyecto[];
 }
