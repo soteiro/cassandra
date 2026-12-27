@@ -170,6 +170,8 @@ describe('Analiticas', () => {
         minutos_totales: 180,
         minutos_con_revenue: 180,
         minutos_sin_revenue: 0,
+        minutos_reales_totales: 0,
+        minutos_reales_con_revenue: 0,
         pct_tiempo_con_revenue: 100,
         pct_tiempo_sin_revenue: 0,
         tarifa_hora_facturable: 500000,

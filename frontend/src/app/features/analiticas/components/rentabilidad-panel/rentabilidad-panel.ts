@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 import {
   LucideArrowRight,
+  LucideBot,
   LucideChevronLeft,
   LucideChevronRight,
   LucideInfo,
@@ -20,6 +21,8 @@ type CapacidadVendibleVista =
       tarifaFacturable: number | null;
       revenueBruto: number | null;
       revenueNeto: number | null;
+    };
+
 type EquilibrioVista =
   | { estado: 'sin_egresos' }
   | {
@@ -43,7 +46,14 @@ type EquilibrioVista =
 
 @Component({
   selector: 'app-rentabilidad-panel',
-  imports: [RouterLink, LucideArrowRight, LucideChevronLeft, LucideChevronRight, LucideInfo],
+  imports: [
+    RouterLink,
+    LucideArrowRight,
+    LucideBot,
+    LucideChevronLeft,
+    LucideChevronRight,
+    LucideInfo,
+  ],
   templateUrl: './rentabilidad-panel.html',
   styleUrl: './rentabilidad-panel.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -97,6 +107,9 @@ export class RentabilidadPanel {
       tarifaFacturable: tieneTarifa ? (d.tarifa_hora_facturable ?? null) : null,
       revenueBruto: tieneTarifa ? (cv.revenue_potencial_bruto ?? null) : null,
       revenueNeto: tieneTarifa ? (cv.revenue_potencial_neto ?? null) : null,
+    };
+  });
+
   protected readonly equilibrio = computed<EquilibrioVista | null>(() => {
     const d = this.datos();
     if (!d) return null;
@@ -163,5 +176,9 @@ export class RentabilidadPanel {
     if (minutos < 6) return `${minutos} min`;
     const h = minutos / 60;
     return h >= 10 ? `${Math.round(h)} h` : `${h.toFixed(1).replace(/\.0$/, '')} h`;
+  }
+
+  protected ratioTexto(ratio: number): string {
+    return `${ratio.toFixed(1).replace(/\.0$/, '')}×`;
   }
 }

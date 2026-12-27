@@ -730,6 +730,14 @@ func tarifaPorHora(revenue, minutos int) *int {
 	return &v
 }
 
+func ratioEstimadoReal(estMin, realMin int) *float64 {
+	if estMin <= 0 || realMin <= 0 {
+		return nil
+	}
+	v := math.Round(float64(estMin)/float64(realMin)*100) / 100
+	return &v
+}
+
 // Rentabilidad cruza tiempo estimado (estimacion_min) de tareas terminadas con ingresos
 // (finanzas_plantilla) consolidados por proyecto padre.
 func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, periodo string, anio, mes int, soloCobrados bool, ahora time.Time) (*models.RentabilidadResumen, error) {
@@ -787,6 +795,7 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 			SELECT t.id,
 			       pr.raiz_id,
 			       t.estimacion_min,
+			       t.tiempo_real_min,
 			       EXISTS (
 			           SELECT 1
 			           FROM tareas_proyectos sub
@@ -802,7 +811,15 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 			             AND pad.id = t.tarea_padre_id
 			             AND pad.eliminado = false
 			             AND pad.estimacion_min IS NOT NULL
-			       ) AS padre_tiene_est
+			       ) AS padre_tiene_est,
+			       EXISTS (
+			           SELECT 1
+			           FROM tareas_proyectos sub
+			           WHERE sub.user_id = t.user_id
+			             AND sub.tarea_padre_id = t.id
+			             AND sub.eliminado = false
+			             AND sub.tiempo_real_min IS NOT NULL
+			       ) AS tiene_sub_con_real
 			FROM tareas_proyectos t
 			JOIN proyecto_raiz pr ON pr.id = t.proyecto_id AND pr.cadena_activa = true
 			WHERE t.user_id = $1
@@ -813,9 +830,13 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 		tareas_agg AS (
 			SELECT raiz_id,
 			       COALESCE(SUM(CASE WHEN NOT tiene_sub_con_est THEN COALESCE(estimacion_min, 0) ELSE 0 END), 0)::int AS minutos_estimados,
+			       COALESCE(SUM(CASE WHEN NOT tiene_sub_con_real THEN COALESCE(tiempo_real_min, 0) ELSE 0 END), 0)::int AS minutos_reales,
 			       COUNT(*) FILTER (WHERE NOT tiene_sub_con_est AND NOT (estimacion_min IS NULL AND padre_tiene_est))::int AS tareas_terminadas,
 			       COUNT(*) FILTER (WHERE NOT tiene_sub_con_est AND estimacion_min IS NOT NULL)::int AS tareas_con_estimacion,
-			       COUNT(*) FILTER (WHERE NOT tiene_sub_con_est AND estimacion_min IS NULL AND NOT padre_tiene_est)::int AS tareas_sin_estimacion
+			       COUNT(*) FILTER (WHERE NOT tiene_sub_con_est AND estimacion_min IS NULL AND NOT padre_tiene_est)::int AS tareas_sin_estimacion,
+			       COUNT(*) FILTER (WHERE NOT tiene_sub_con_real AND tiempo_real_min IS NOT NULL)::int AS tareas_con_tiempo_real,
+			       COALESCE(SUM(CASE WHEN NOT tiene_sub_con_est AND NOT tiene_sub_con_real AND estimacion_min IS NOT NULL AND tiempo_real_min IS NOT NULL AND tiempo_real_min > 0 THEN estimacion_min ELSE 0 END), 0)::int AS comp_est_min,
+			       COALESCE(SUM(CASE WHEN NOT tiene_sub_con_est AND NOT tiene_sub_con_real AND estimacion_min IS NOT NULL AND tiempo_real_min IS NOT NULL AND tiempo_real_min > 0 THEN tiempo_real_min ELSE 0 END), 0)::int AS comp_real_min
 			FROM tareas_periodo
 			GROUP BY raiz_id
 		),
@@ -832,6 +853,19 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 			  AND ($2::boolean OR (fp.anio * 100 + fp.mes) BETWEEN $5 AND $6)
 			  AND (NOT $7::boolean OR fp.estado = 'completado')
 			GROUP BY pr.raiz_id
+		),
+		logs_agente_agg AS (
+			SELECT pr.raiz_id,
+			       COUNT(*)::int AS movimientos_agente
+			FROM eventos e
+			LEFT JOIN project_logs l ON l.id = e.entidad_id AND l.user_id = e.user_id
+			JOIN proyecto_raiz pr ON pr.id = COALESCE(e.proyecto_id, l.proyecto_id)
+			WHERE e.user_id = $1
+			  AND e.entidad = 'log'
+			  AND e.accion IN ('creado', 'modificado')
+			  AND COALESCE(l.gestionado, e.origen = 'memory') = true
+			  AND ($2::boolean OR (e.ocurrido_en >= $3 AND e.ocurrido_en < $4))
+			GROUP BY pr.raiz_id
 		)
 		SELECT p.id,
 		       p.nombre,
@@ -839,17 +873,23 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 		       COALESCE(ia.revenue, 0)::int AS revenue,
 		       COALESCE(ia.ingresos_count, 0)::int AS ingresos_count,
 		       COALESCE(ta.minutos_estimados, 0)::int AS minutos_estimados,
+		       COALESCE(ta.minutos_reales, 0)::int AS minutos_reales,
 		       COALESCE(ta.tareas_terminadas, 0)::int AS tareas_terminadas,
 		       COALESCE(ta.tareas_con_estimacion, 0)::int AS tareas_con_estimacion,
-		       COALESCE(ta.tareas_sin_estimacion, 0)::int AS tareas_sin_estimacion
+		       COALESCE(ta.tareas_sin_estimacion, 0)::int AS tareas_sin_estimacion,
+		       COALESCE(ta.tareas_con_tiempo_real, 0)::int AS tareas_con_tiempo_real,
+		       COALESCE(ta.comp_est_min, 0)::int AS comp_est_min,
+		       COALESCE(ta.comp_real_min, 0)::int AS comp_real_min,
+		       COALESCE(la.movimientos_agente, 0)::int AS movimientos_agente
 		FROM proyectos p
 		LEFT JOIN tareas_agg ta ON ta.raiz_id = p.id
 		LEFT JOIN ingresos_agg ia ON ia.raiz_id = p.id
+		LEFT JOIN logs_agente_agg la ON la.raiz_id = p.id
 		WHERE p.user_id = $1
 		  AND p.proyecto_padre_id IS NULL
 		  AND (
 		      COALESCE(ia.revenue, 0) > 0
-		      OR (p.eliminado = false AND (COALESCE(ta.minutos_estimados, 0) > 0 OR COALESCE(ta.tareas_terminadas, 0) > 0))
+		      OR (p.eliminado = false AND (COALESCE(ta.minutos_estimados, 0) > 0 OR COALESCE(ta.minutos_reales, 0) > 0 OR COALESCE(ta.tareas_terminadas, 0) > 0))
 		  )
 	`, userID, historico, inicioTS, finTS, ymIni, ymFin, soloCobrados)
 	if err != nil {
@@ -858,22 +898,32 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 	}
 	defer rows.Close()
 
+	var minutosRealesSinRevenue, totalCompEst, totalCompReal int
 	for rows.Next() {
 		var item models.RentabilidadProyecto
+		var compEst, compReal int
 		if err := rows.Scan(
 			&item.ProyectoID, &item.Nombre, &item.Estado,
 			&item.Revenue, &item.IngresosCount,
-			&item.MinutosEstimados, &item.TareasTerminadas, &item.TareasConEstimacion, &item.TareasSinEstimacion,
+			&item.MinutosEstimados, &item.MinutosReales,
+			&item.TareasTerminadas, &item.TareasConEstimacion, &item.TareasSinEstimacion, &item.TareasConTiempoReal,
+			&compEst, &compReal, &item.MovimientosAgente,
 		); err != nil {
 			return nil, err
 		}
+		item.RatioEstimadoReal = ratioEstimadoReal(compEst, compReal)
+		totalCompEst += compEst
+		totalCompReal += compReal
 		if item.Revenue > 0 {
 			item.TarifaHora = tarifaPorHora(item.Revenue, item.MinutosEstimados)
+			item.TarifaHoraReal = tarifaPorHora(item.Revenue, item.MinutosReales)
 			out.RevenueAtribuido += item.Revenue
 			out.MinutosConRevenue += item.MinutosEstimados
+			out.MinutosRealesConRevenue += item.MinutosReales
 			out.ConRevenue = append(out.ConRevenue, item)
 		} else {
 			out.MinutosSinRevenue += item.MinutosEstimados
+			minutosRealesSinRevenue += item.MinutosReales
 			out.SinRevenue = append(out.SinRevenue, item)
 		}
 	}
@@ -883,6 +933,7 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 
 	out.RevenueTotal = out.RevenueAtribuido + out.RevenueSinProyecto
 	out.MinutosTotales = out.MinutosConRevenue + out.MinutosSinRevenue
+	out.MinutosRealesTotales = out.MinutosRealesConRevenue + minutosRealesSinRevenue
 
 	if out.MinutosTotales > 0 {
 		pctCon := math.Round(float64(out.MinutosConRevenue)/float64(out.MinutosTotales)*1000) / 10
@@ -893,6 +944,9 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 
 	out.TarifaHoraFacturable = tarifaPorHora(out.RevenueAtribuido, out.MinutosConRevenue)
 	out.TarifaHoraGlobal = tarifaPorHora(out.RevenueTotal, out.MinutosTotales)
+	out.TarifaHoraFacturableReal = tarifaPorHora(out.RevenueAtribuido, out.MinutosRealesConRevenue)
+	out.TarifaHoraGlobalReal = tarifaPorHora(out.RevenueTotal, out.MinutosRealesTotales)
+	out.RatioEstimadoRealGlobal = ratioEstimadoReal(totalCompEst, totalCompReal)
 
 	// 3. Capacidad vendible próximos 30 días reutilizando CalendarioRepository.Disponibilidad.
 	// CalendarioRepository opera con fecha/hora de pared en UTC (sin zona horaria).
