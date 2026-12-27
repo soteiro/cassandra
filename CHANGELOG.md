@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.40.0](https://github.com/soteiro/cassandra/compare/v0.39.0...v0.40.0) (2026-12-27)
+
+
+### Features
+
+* **analiticas:** agregar endpoint de rentabilidad por proyecto padre ([b807d76](https://github.com/soteiro/cassandra/commit/b807d760f8011372123684d61d322977b1318a79))
+* **analiticas:** cruce de tiempo estimado vs. revenue por proyecto y separación de pestañas ([de558e5](https://github.com/soteiro/cassandra/commit/de558e5588a2e56cafa3de44295965319b0379a3))
+* **analiticas:** separar pestañas por escala temporal e integrar panel de rentabilidad ([9dbc925](https://github.com/soteiro/cassandra/commit/9dbc9256a7bebd2c25b7fa96c21db7d44a712dda))
+* **finanzas:** agregar selector de proyecto padre para ingresos ([d4f1501](https://github.com/soteiro/cassandra/commit/d4f150157c300227aa31a36f5177b0eba8f42930))
+* **finanzas:** vincular movimientos de plantilla a proyectos padre ([aea1f7d](https://github.com/soteiro/cassandra/commit/aea1f7dc6f7147158fd2ed5598f78bcb0a640c8c))
+
+
+### Bug Fixes
+
+* **project-card:** remove unused LucideFolder import ([2f8f51b](https://github.com/soteiro/cassandra/commit/2f8f51b1cea3846fceb0833a761ea3bb055e4094))
+* **project-card:** remove unused LucideFolder import ([cf14b2f](https://github.com/soteiro/cassandra/commit/cf14b2f6e4c816298f9fb85f928af238c823514b))
+
 ## [0.39.0](https://github.com/soteiro/cassandra/compare/v0.38.0...v0.39.0) (2026-12-22)
 
 
