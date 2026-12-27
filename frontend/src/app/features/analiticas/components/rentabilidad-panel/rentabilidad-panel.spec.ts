@@ -24,7 +24,8 @@ const MOCK_RENTABILIDAD: RentabilidadResumen = {
   tarifa_hora_global: 400_000,
   tarifa_hora_facturable_real: 1_200_000,
   tarifa_hora_global_real: 1_142_857,
-  ratio_estimado_real_global: 2.4,
+  ratio_estimado_real_facturable: 5,
+  ratio_estimado_real_global: 3.8,
   egresos_periodo: 1_000_000,
   minutos_equilibrio: 120,
   minutos_superavit_equilibrio: 60,
@@ -196,6 +197,7 @@ describe('RentabilidadPanel', () => {
         tarifa_hora_global: undefined,
         tarifa_hora_facturable_real: undefined,
         tarifa_hora_global_real: undefined,
+        ratio_estimado_real_facturable: undefined,
         ratio_estimado_real_global: undefined,
         egresos_periodo: 0,
         minutos_equilibrio: undefined,
@@ -225,13 +227,16 @@ describe('RentabilidadPanel', () => {
     const text = el.textContent ?? '';
 
     expect(text).toContain('1.200.000/h');
-    expect(text).toContain('2.4× vs. estimado');
+    expect(text).toContain('5× más rápido que lo estimado');
+    expect(text).toContain('3.8× más rápido que lo estimado');
     expect(text).toContain('960.000/h');
-    expect(text).toContain('2 tareas con tiempo real');
-    expect(text).toContain('MCP · 5');
-    expect(text).toContain('MCP · 4');
+    expect(text).toContain('2.4× más rápido');
+    expect(text).toContain('2/4 tareas con tiempo real');
+    expect(text).toContain('parcial');
+    expect(text).toContain('5 logs MCP');
+    expect(text).toContain('4 logs MCP');
     expect(text).toContain('Real: 0.5 h');
-    expect(text).toContain('3×');
+    expect(text).toContain('3× más rápido');
   });
 
   it('omite tarifa real y badge MCP en proyectos y KPIs sin tiempo real ni actividad del agente', async () => {
@@ -242,6 +247,7 @@ describe('RentabilidadPanel', () => {
         minutos_reales_con_revenue: 0,
         tarifa_hora_facturable_real: undefined,
         tarifa_hora_global_real: undefined,
+        ratio_estimado_real_facturable: undefined,
         ratio_estimado_real_global: undefined,
         con_revenue: [
           {
@@ -268,7 +274,8 @@ describe('RentabilidadPanel', () => {
 
     expect(text).not.toContain('Real:');
     expect(text).not.toContain('con tiempo real');
-    expect(text).not.toContain('MCP ·');
+    expect(text).not.toContain('logs MCP');
+    expect(text).not.toContain('log MCP');
   });
 
   it('muestra la tarjeta de capacidad vendible con horario base, reserva internos y techo bruto vs. neto', async () => {
@@ -382,6 +389,36 @@ describe('RentabilidadPanel', () => {
     const progress = card.querySelector('progress') as HTMLProgressElement;
     expect(progress.getAttribute('value')).toBe('40');
     expect(progress.classList.contains('equilibrio-progress--deficit')).toBe(true);
+  });
+
+  it('aclara sin contradicción cuando los ingresos sin proyecto completan la cobertura de egresos', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        revenue_atribuido: 600_000,
+        revenue_sin_proyecto: 270_000,
+        revenue_total: 870_000,
+        minutos_con_revenue: 2580,
+        tarifa_hora_facturable: 13_926,
+        egresos_periodo: 744_180,
+        minutos_equilibrio: 3206,
+        minutos_superavit_equilibrio: -626,
+        pct_equilibrio_cubierto: 116.9,
+      },
+    });
+    const card = el.querySelector('[aria-label="Punto de equilibrio en horas"]') as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('Egresos cubiertos (incl. sin proyecto)');
+    expect(text).not.toContain('Faltan 10 h para cubrir egresos');
+    expect(text).toContain('Cobertura total');
+    expect(text).toContain('116.9%');
+    expect(text).toContain('Solo proyectos: 80.6%');
+    expect(text).toContain('Solo con proyectos asignados faltan');
+
+    const progress = card.querySelector('progress') as HTMLProgressElement;
+    expect(progress.getAttribute('value')).toBe('100');
+    expect(progress.classList.contains('equilibrio-progress--deficit')).toBe(false);
   });
 
   it('muestra estado informativo limpio cuando no hay tarifa efectiva pero sí egresos', async () => {

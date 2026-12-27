@@ -898,7 +898,7 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 	}
 	defer rows.Close()
 
-	var minutosRealesSinRevenue, totalCompEst, totalCompReal int
+	var minutosRealesSinRevenue, totalCompEst, totalCompReal, compEstConRev, compRealConRev int
 	for rows.Next() {
 		var item models.RentabilidadProyecto
 		var compEst, compReal int
@@ -920,6 +920,8 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 			out.RevenueAtribuido += item.Revenue
 			out.MinutosConRevenue += item.MinutosEstimados
 			out.MinutosRealesConRevenue += item.MinutosReales
+			compEstConRev += compEst
+			compRealConRev += compReal
 			out.ConRevenue = append(out.ConRevenue, item)
 		} else {
 			out.MinutosSinRevenue += item.MinutosEstimados
@@ -946,6 +948,7 @@ func (r *AnaliticasRepository) Rentabilidad(ctx context.Context, userID int, per
 	out.TarifaHoraGlobal = tarifaPorHora(out.RevenueTotal, out.MinutosTotales)
 	out.TarifaHoraFacturableReal = tarifaPorHora(out.RevenueAtribuido, out.MinutosRealesConRevenue)
 	out.TarifaHoraGlobalReal = tarifaPorHora(out.RevenueTotal, out.MinutosRealesTotales)
+	out.RatioEstimadoRealFacturable = ratioEstimadoReal(compEstConRev, compRealConRev)
 	out.RatioEstimadoRealGlobal = ratioEstimadoReal(totalCompEst, totalCompReal)
 
 	// 3. Capacidad vendible próximos 30 días reutilizando CalendarioRepository.Disponibilidad.
