@@ -147,6 +147,111 @@
       </div>
     </div>
 
+    <!-- Tarjeta de Capacidad vendible y techo de ingresos (próximos 30 días) -->
+    @if (capacidadVendible(); as cv) {
+      <div
+        class="rounded-2xl border border-surface-border bg-surface p-4 space-y-3"
+        aria-label="Capacidad vendible próximos 30 días"
+      >
+        @if (cv.estado === 'sin_horario_base') {
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-semibold text-text-main">
+                Capacidad vendible (próximos {{ cv.dias }} días)
+              </h3>
+              <p class="text-xs text-text-muted">
+                Configura tu horario base para estimar tus horas libres reales y el techo de
+                ingresos sin sobre-comprometerte.
+              </p>
+            </div>
+            <a
+              routerLink="/calendario"
+              class="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
+            >
+              <span>Configurar en Calendario</span>
+              <svg lucideArrowRight class="size-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        } @else {
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-text-main">
+                Capacidad vendible (próximos {{ cv.dias }} días)
+              </h3>
+              <p class="text-xs text-text-muted tabular-nums">
+                @if (cv.pctReservaInternos > 0) {
+                  Descuenta {{ cv.pctReservaInternos }}% reservado a proyectos sin revenue según tu
+                  mix en {{ d.etiqueta }}
+                } @else {
+                  Sin descuento por proyectos sin revenue en {{ d.etiqueta }}
+                }
+              </p>
+            </div>
+            <a
+              routerLink="/calendario"
+              class="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
+            >
+              <span>Ver calendario</span>
+              <svg lucideArrowRight class="size-3.5" aria-hidden="true" />
+            </a>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div class="rounded-xl border border-surface-border/70 bg-background/60 px-3 py-2.5">
+              <p class="text-xs text-text-muted">Horas libres ({{ cv.dias }}d)</p>
+              <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-text-main">
+                {{ horasTexto(cv.minutosLibres) }}
+              </p>
+              <p class="mt-0.5 text-xs text-text-muted">
+                Horario base, actividades y bloques actuales
+              </p>
+            </div>
+
+            <div class="rounded-xl border border-surface-border/70 bg-background/60 px-3 py-2.5">
+              <p class="text-xs text-text-muted">Horas vendibles netas</p>
+              <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-text-main">
+                {{ horasTexto(cv.minutosVendibles) }}
+              </p>
+              <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+                @if (cv.pctReservaInternos > 0) {
+                  {{ cv.pctReservaInternos }}% reservado para proyectos propios
+                } @else {
+                  100% disponible para proyectos con revenue
+                }
+              </p>
+            </div>
+
+            <div class="rounded-xl border border-surface-border/70 bg-background/60 px-3 py-2.5">
+              <p class="text-xs text-text-muted">Techo de ingresos neto</p>
+              @if (cv.estado === 'con_tarifa' && cv.revenueNeto !== null) {
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-success">
+                  {{ formatCLP(cv.revenueNeto) }}
+                </p>
+                <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+                  Bruto: {{ formatCLP(cv.revenueBruto ?? 0) }} ·
+                  {{ formatCLP(cv.tarifaFacturable ?? 0) }}/h
+                </p>
+              } @else {
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-text-muted">
+                  —
+                </p>
+                <p class="mt-0.5 text-xs text-text-muted"
+                  >Sin tarifa efectiva en {{ d.etiqueta }}</p
+                >
+              }
+            </div>
+          </div>
+
+          @if (cv.estado === 'sin_tarifa') {
+            <p class="text-xs text-text-muted">
+              Registra tareas estimadas en proyectos con ingresos para proyectar tu techo de
+              ingresos a la tarifa efectiva actual.
+            </p>
+          }
+        }
+      </div>
+    }
+
     <!-- Barra de mix de tiempo -->
     @if (d.minutos_totales > 0) {
       <div class="rounded-2xl border border-surface-border bg-surface p-4 space-y-2.5">

@@ -20,6 +20,15 @@ const MOCK_RENTABILIDAD: RentabilidadResumen = {
   pct_tiempo_sin_revenue: 40,
   tarifa_hora_facturable: 500_000,
   tarifa_hora_global: 400_000,
+  capacidad_vendible: {
+    dias: 30,
+    tiene_horario_base: true,
+    minutos_libres_30d: 900,
+    pct_reserva_internos: 40,
+    minutos_vendibles_netos_30d: 540,
+    revenue_potencial_bruto: 7_500_000,
+    revenue_potencial_neto: 4_500_000,
+  },
   con_revenue: [
     {
       proyecto_id: 1,
@@ -162,6 +171,13 @@ describe('RentabilidadPanel', () => {
         pct_tiempo_sin_revenue: undefined,
         tarifa_hora_facturable: undefined,
         tarifa_hora_global: undefined,
+        capacidad_vendible: {
+          dias: 30,
+          tiene_horario_base: false,
+          minutos_libres_30d: 0,
+          pct_reserva_internos: 0,
+          minutos_vendibles_netos_30d: 0,
+        },
         con_revenue: [],
         sin_revenue: [],
       },
@@ -170,6 +186,71 @@ describe('RentabilidadPanel', () => {
     expect(text).toContain('Sin ingresos vinculados a proyectos padre');
     expect(text).toContain('Sin tareas terminadas en proyectos sin revenue');
     expect(text).not.toContain('ingresos sin proyecto asignado');
+  });
+
+  it('muestra la tarjeta de capacidad vendible con horario base, reserva internos y techo bruto vs. neto', async () => {
+    await setup();
+    const card = el.querySelector(
+      '[aria-label="Capacidad vendible próximos 30 días"]',
+    ) as HTMLElement;
+    expect(card).not.toBeNull();
+
+    const text = card.textContent ?? '';
+    expect(text).toContain('Capacidad vendible (próximos 30 días)');
+    expect(text).toContain('15 h');
+    expect(text).toContain('9 h');
+    expect(text).toContain('40% reservado');
+    expect(text).toContain('4.500.000');
+    expect(text).toContain('Bruto:');
+    expect(text).toContain('7.500.000');
+  });
+
+  it('muestra estado guiado hacia /calendario cuando no hay horario base configurado', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        capacidad_vendible: {
+          dias: 30,
+          tiene_horario_base: false,
+          minutos_libres_30d: 0,
+          pct_reserva_internos: 0,
+          minutos_vendibles_netos_30d: 0,
+        },
+      },
+    });
+    const card = el.querySelector(
+      '[aria-label="Capacidad vendible próximos 30 días"]',
+    ) as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('Configura tu horario base');
+    expect(text).not.toContain('Techo de ingresos neto');
+    const link = card.querySelector('a[href="/calendario"]');
+    expect(link).not.toBeNull();
+  });
+
+  it('muestra horas libres y aviso limpio cuando hay horario base pero no tarifa efectiva', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        tarifa_hora_facturable: undefined,
+        capacidad_vendible: {
+          dias: 30,
+          tiene_horario_base: true,
+          minutos_libres_30d: 900,
+          pct_reserva_internos: 0,
+          minutos_vendibles_netos_30d: 900,
+        },
+      },
+    });
+    const card = el.querySelector(
+      '[aria-label="Capacidad vendible próximos 30 días"]',
+    ) as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('15 h');
+    expect(text).toContain('Sin tarifa efectiva en Dic 2026');
+    expect(text).toContain('Registra tareas estimadas en proyectos con ingresos');
   });
 
   it('muestra skeleton en carga inicial y alerta con reintento en error', async () => {
