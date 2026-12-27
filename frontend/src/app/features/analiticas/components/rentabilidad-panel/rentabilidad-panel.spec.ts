@@ -29,6 +29,10 @@ const MOCK_RENTABILIDAD: RentabilidadResumen = {
     revenue_potencial_bruto: 7_500_000,
     revenue_potencial_neto: 4_500_000,
   },
+  egresos_periodo: 1_000_000,
+  minutos_equilibrio: 120,
+  minutos_superavit_equilibrio: 60,
+  pct_equilibrio_cubierto: 200,
   con_revenue: [
     {
       proyecto_id: 1,
@@ -178,6 +182,10 @@ describe('RentabilidadPanel', () => {
           pct_reserva_internos: 0,
           minutos_vendibles_netos_30d: 0,
         },
+        egresos_periodo: 0,
+        minutos_equilibrio: undefined,
+        minutos_superavit_equilibrio: undefined,
+        pct_equilibrio_cubierto: undefined,
         con_revenue: [],
         sin_revenue: [],
       },
@@ -185,6 +193,7 @@ describe('RentabilidadPanel', () => {
     const text = el.textContent ?? '';
     expect(text).toContain('Sin ingresos vinculados a proyectos padre');
     expect(text).toContain('Sin tareas terminadas en proyectos sin revenue');
+    expect(text).toContain('No hay egresos presupuestados en Dic 2026');
     expect(text).not.toContain('ingresos sin proyecto asignado');
   });
 
@@ -251,6 +260,92 @@ describe('RentabilidadPanel', () => {
     expect(text).toContain('15 h');
     expect(text).toContain('Sin tarifa efectiva en Dic 2026');
     expect(text).toContain('Registra tareas estimadas en proyectos con ingresos');
+  it('muestra la tarjeta de punto de equilibrio en estado de superávit', async () => {
+    await setup();
+    const card = el.querySelector('[aria-label="Punto de equilibrio en horas"]') as HTMLElement;
+    expect(card).not.toBeNull();
+
+    const text = card.textContent ?? '';
+    expect(text).toContain('Punto de equilibrio');
+    expect(text).toContain('+1 h por sobre equilibrio');
+    expect(text).toContain('2 h');
+    expect(text).toContain('3 h');
+    expect(text).toContain('200%');
+
+    const progress = card.querySelector('progress') as HTMLProgressElement;
+    expect(progress).not.toBeNull();
+    expect(progress.getAttribute('value')).toBe('100');
+    expect(progress.getAttribute('max')).toBe('100');
+    expect(progress.classList.contains('equilibrio-progress--deficit')).toBe(false);
+    expect(progress.getAttribute('aria-label')).toContain('200%');
+  });
+
+  it('muestra la tarjeta de punto de equilibrio en estado de déficit', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        revenue_total: 600_000,
+        revenue_atribuido: 600_000,
+        revenue_sin_proyecto: 0,
+        minutos_con_revenue: 120,
+        tarifa_hora_facturable: 300_000,
+        egresos_periodo: 1_500_000,
+        minutos_equilibrio: 300,
+        minutos_superavit_equilibrio: -180,
+        pct_equilibrio_cubierto: 40,
+      },
+    });
+    const card = el.querySelector('[aria-label="Punto de equilibrio en horas"]') as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('Faltan 3 h para cubrir egresos');
+    expect(text).toContain('5 h');
+    expect(text).toContain('2 h');
+    expect(text).toContain('40%');
+
+    const progress = card.querySelector('progress') as HTMLProgressElement;
+    expect(progress.getAttribute('value')).toBe('40');
+    expect(progress.classList.contains('equilibrio-progress--deficit')).toBe(true);
+  });
+
+  it('muestra estado informativo limpio cuando no hay tarifa efectiva pero sí egresos', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        revenue_total: 200_000,
+        revenue_atribuido: 0,
+        revenue_sin_proyecto: 200_000,
+        minutos_con_revenue: 0,
+        tarifa_hora_facturable: undefined,
+        egresos_periodo: 800_000,
+        minutos_equilibrio: undefined,
+        minutos_superavit_equilibrio: undefined,
+        pct_equilibrio_cubierto: 25,
+      },
+    });
+    const card = el.querySelector('[aria-label="Punto de equilibrio en horas"]') as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('Sin tarifa efectiva facturable');
+    expect(text).toContain('25% cubierto');
+    expect(card.querySelector('progress')).toBeNull();
+  });
+
+  it('muestra estado informativo limpio cuando no hay egresos en el período', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        egresos_periodo: 0,
+        minutos_equilibrio: 0,
+        minutos_superavit_equilibrio: 180,
+        pct_equilibrio_cubierto: undefined,
+      },
+    });
+    const card = el.querySelector('[aria-label="Punto de equilibrio en horas"]') as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('No hay egresos presupuestados en Dic 2026');
+    expect(card.querySelector('progress')).toBeNull();
   });
 
   it('muestra skeleton en carga inicial y alerta con reintento en error', async () => {

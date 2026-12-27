@@ -247,6 +247,117 @@
               Registra tareas estimadas en proyectos con ingresos para proyectar tu techo de
               ingresos a la tarifa efectiva actual.
             </p>
+    <!-- Tarjeta de Punto de equilibrio en horas -->
+    @if (equilibrio(); as eq) {
+      <div
+        class="rounded-2xl border border-surface-border bg-surface p-4 space-y-3"
+        aria-label="Punto de equilibrio en horas"
+      >
+        @switch (eq.estado) {
+          @case ('sin_egresos') {
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <h3 class="text-sm font-semibold text-text-main">Punto de equilibrio</h3>
+                <p class="text-xs text-text-muted">
+                  No hay egresos presupuestados en {{ d.etiqueta }} para calcular horas de
+                  equilibrio.
+                </p>
+              </div>
+              <a
+                routerLink="/finanzas"
+                class="inline-flex items-center gap-1 text-xs font-medium text-primary-text hover:underline"
+              >
+                <span>Ir a finanzas</span>
+                <svg lucideArrowRight class="size-3.5" aria-hidden="true" />
+              </a>
+            </div>
+          }
+          @case ('sin_tarifa') {
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="space-y-0.5">
+                <h3 class="text-sm font-semibold text-text-main">Punto de equilibrio</h3>
+                <p class="text-xs text-text-muted">
+                  Sin tarifa efectiva facturable en {{ d.etiqueta }}: registra tareas estimadas en
+                  proyectos con ingresos para calcular las horas necesarias.
+                </p>
+              </div>
+              <span class="font-mono text-xs tabular-nums text-text-muted">
+                Egresos:
+                <strong class="font-semibold text-text-main">{{
+                  formatCLP(eq.egresosPeriodo)
+                }}</strong>
+                @if (eq.pctCubierto !== null) {
+                  · {{ eq.pctCubierto }}% cubierto
+                }
+              </span>
+            </div>
+          }
+          @default {
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-semibold text-text-main">Punto de equilibrio</h3>
+                <p class="text-xs text-text-muted tabular-nums">
+                  Egresos de {{ d.etiqueta }}: {{ formatCLP(eq.egresosPeriodo) }} a
+                  {{ formatCLP(eq.tarifaFacturable) }}/h
+                </p>
+              </div>
+              <span
+                class="inline-flex items-center rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums"
+                [class.border-success/40]="eq.cubierto"
+                [class.bg-success/15]="eq.cubierto"
+                [class.text-success]="eq.cubierto"
+                [class.border-warning-border]="!eq.cubierto"
+                [class.bg-warning-surface]="!eq.cubierto"
+                [class.text-warning-text]="!eq.cubierto"
+              >
+                {{ eq.resumenBadge }}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div class="rounded-xl border border-surface-border/70 bg-background/60 px-3 py-2">
+                <p class="text-xs text-text-muted">Horas necesarias</p>
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-text-main">
+                  {{ horasTexto(eq.minutosEquilibrio) }}
+                </p>
+              </div>
+              <div class="rounded-xl border border-surface-border/70 bg-background/60 px-3 py-2">
+                <p class="text-xs text-text-muted">Horas facturables</p>
+                <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-text-main">
+                  {{ horasTexto(eq.minutosFacturables) }}
+                </p>
+              </div>
+              <div class="rounded-xl border border-surface-border/70 bg-background/60 px-3 py-2">
+                <p class="text-xs text-text-muted">Cobertura de egresos</p>
+                <p
+                  class="mt-0.5 font-mono text-base font-semibold tabular-nums"
+                  [class.text-success]="eq.pctCubierto >= 100"
+                  [class.text-warning-text]="eq.pctCubierto < 100"
+                >
+                  {{ eq.pctCubierto }}%
+                </p>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <progress
+                class="equilibrio-progress w-full"
+                [class.equilibrio-progress--deficit]="eq.pctCubierto < 100"
+                [attr.value]="eq.barraPct"
+                max="100"
+                [attr.aria-label]="eq.barraAriaLabel"
+              ></progress>
+              <div
+                class="flex flex-wrap items-center justify-between gap-2 text-xs text-text-muted tabular-nums"
+              >
+                <span>
+                  {{ formatCLP(d.revenue_total) }} de {{ formatCLP(eq.egresosPeriodo) }} en egresos
+                </span>
+                <span class="font-mono">
+                  {{ horasTexto(eq.minutosFacturables) }} / {{ horasTexto(eq.minutosEquilibrio) }}
+                </span>
+              </div>
+            </div>
           }
         }
       </div>

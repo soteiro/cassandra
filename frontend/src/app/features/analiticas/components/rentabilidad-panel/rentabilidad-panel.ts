@@ -20,12 +20,32 @@ type CapacidadVendibleVista =
       tarifaFacturable: number | null;
       revenueBruto: number | null;
       revenueNeto: number | null;
+type EquilibrioVista =
+  | { estado: 'sin_egresos' }
+  | {
+      estado: 'sin_tarifa';
+      egresosPeriodo: number;
+      pctCubierto: number | null;
+    }
+  | {
+      estado: 'superavit' | 'equilibrio' | 'deficit';
+      egresosPeriodo: number;
+      tarifaFacturable: number;
+      minutosEquilibrio: number;
+      minutosFacturables: number;
+      minutosSuperavit: number;
+      pctCubierto: number;
+      barraPct: number;
+      cubierto: boolean;
+      resumenBadge: string;
+      barraAriaLabel: string;
     };
 
 @Component({
   selector: 'app-rentabilidad-panel',
   imports: [RouterLink, LucideArrowRight, LucideChevronLeft, LucideChevronRight, LucideInfo],
   templateUrl: './rentabilidad-panel.html',
+  styleUrl: './rentabilidad-panel.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RentabilidadPanel {
@@ -77,11 +97,70 @@ export class RentabilidadPanel {
       tarifaFacturable: tieneTarifa ? (d.tarifa_hora_facturable ?? null) : null,
       revenueBruto: tieneTarifa ? (cv.revenue_potencial_bruto ?? null) : null,
       revenueNeto: tieneTarifa ? (cv.revenue_potencial_neto ?? null) : null,
+  protected readonly equilibrio = computed<EquilibrioVista | null>(() => {
+    const d = this.datos();
+    if (!d) return null;
+
+    if (d.egresos_periodo <= 0) {
+      return { estado: 'sin_egresos' };
+    }
+
+    const tarifa = d.tarifa_hora_facturable;
+    const minEq = d.minutos_equilibrio;
+    const minSup = d.minutos_superavit_equilibrio;
+    if (
+      tarifa === undefined ||
+      tarifa === null ||
+      tarifa <= 0 ||
+      minEq === undefined ||
+      minEq === null ||
+      minSup === undefined ||
+      minSup === null
+    ) {
+      return {
+        estado: 'sin_tarifa',
+        egresosPeriodo: d.egresos_periodo,
+        pctCubierto: d.pct_equilibrio_cubierto ?? null,
+      };
+    }
+
+    const pctCubierto = d.pct_equilibrio_cubierto ?? 0;
+    const barraPct = Math.min(100, Math.max(0, pctCubierto));
+    const cubierto = minSup >= 0;
+
+    let estado: 'superavit' | 'equilibrio' | 'deficit';
+    let resumenBadge: string;
+    if (minSup > 0) {
+      estado = 'superavit';
+      resumenBadge = `+${this.horasTexto(minSup)} por sobre equilibrio`;
+    } else if (minSup === 0) {
+      estado = 'equilibrio';
+      resumenBadge = 'En punto de equilibrio';
+    } else {
+      estado = 'deficit';
+      resumenBadge = `Faltan ${this.horasTexto(-minSup)} para cubrir egresos`;
+    }
+
+    const barraAriaLabel = `Cobertura de punto de equilibrio: ${pctCubierto}% de los egresos cubiertos (${this.horasTexto(d.minutos_con_revenue)} facturables de ${this.horasTexto(minEq)} necesarias)`;
+
+    return {
+      estado,
+      egresosPeriodo: d.egresos_periodo,
+      tarifaFacturable: tarifa,
+      minutosEquilibrio: minEq,
+      minutosFacturables: d.minutos_con_revenue,
+      minutosSuperavit: minSup,
+      pctCubierto,
+      barraPct,
+      cubierto,
+      resumenBadge,
+      barraAriaLabel,
     };
   });
 
   protected horasTexto(minutos: number): string {
     if (minutos <= 0) return '0 h';
+    if (minutos < 6) return `${minutos} min`;
     const h = minutos / 60;
     return h >= 10 ? `${Math.round(h)} h` : `${h.toFixed(1).replace(/\.0$/, '')} h`;
   }

@@ -193,6 +193,27 @@ type CapacidadVendibleAnalitica struct {
 	MinutosVendiblesNetos30d int     `json:"minutos_vendibles_netos_30d"`
 	RevenuePotencialBruto    *int    `json:"revenue_potencial_bruto,omitempty"`
 	RevenuePotencialNeto     *int    `json:"revenue_potencial_neto,omitempty"`
+	Periodo                    string                 `json:"periodo"` // mes | 3m | 6m | anio | historico
+	Anio                       int                    `json:"anio"`
+	Mes                        int                    `json:"mes"`
+	Etiqueta                   string                 `json:"etiqueta"`
+	SoloCobrados               bool                   `json:"solo_cobrados"`
+	RevenueTotal               int                    `json:"revenue_total"`
+	RevenueAtribuido           int                    `json:"revenue_atribuido"`
+	RevenueSinProyecto         int                    `json:"revenue_sin_proyecto"`
+	MinutosTotales             int                    `json:"minutos_totales"`
+	MinutosConRevenue          int                    `json:"minutos_con_revenue"`
+	MinutosSinRevenue          int                    `json:"minutos_sin_revenue"`
+	PctTiempoConRevenue        *float64               `json:"pct_tiempo_con_revenue,omitempty"`
+	PctTiempoSinRevenue        *float64               `json:"pct_tiempo_sin_revenue,omitempty"`
+	TarifaHoraFacturable       *int                   `json:"tarifa_hora_facturable,omitempty"`
+	TarifaHoraGlobal           *int                   `json:"tarifa_hora_global,omitempty"`
+	EgresosPeriodo             int                    `json:"egresos_periodo"`
+	MinutosEquilibrio          *int                   `json:"minutos_equilibrio,omitempty"`
+	MinutosSuperavitEquilibrio *int                   `json:"minutos_superavit_equilibrio,omitempty"`
+	PctEquilibrioCubierto      *float64               `json:"pct_equilibrio_cubierto,omitempty"`
+	ConRevenue                 []RentabilidadProyecto `json:"con_revenue"`
+	SinRevenue                 []RentabilidadProyecto `json:"sin_revenue"`
 }
 
 type RentabilidadProyecto struct {
