@@ -1,78 +1,45 @@
 <div class="mx-auto max-w-6xl space-y-8 pb-8">
-  <!-- Cabecera y selector de rango -->
+  <!-- Cabecera y pestañas por escala temporal -->
   <header class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
         <h1 class="text-2xl font-bold tracking-tight text-text-main">Analíticas</h1>
         <app-refresh-button
           label="Actualizar analíticas"
-          [busy]="cargando()"
-          (refresh)="cargar()"
+          [busy]="estaCargando()"
+          (refresh)="recargar()"
         />
-      </div>
-
-      @if (datos(); as d) {
-        <p class="font-mono text-xs tabular-nums text-text-muted">
-          {{ d.desde }} → {{ d.hasta }} · {{ d.dias }} {{ d.dias === 1 ? 'día' : 'días' }}
-        </p>
-      }
-    </div>
-
-    <!-- Controles de rango y dominio -->
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div
-        class="inline-flex flex-wrap items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
-        role="group"
-        aria-label="Rango de tiempo"
-      >
-        @for (p of presets; track p.id) {
-          <button
-            type="button"
-            (click)="seleccionarRango(p.id)"
-            class="min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
-            [class.bg-primary]="rangoActivo() === p.id"
-            [class.text-on-primary]="rangoActivo() === p.id"
-            [class.text-text-muted]="rangoActivo() !== p.id"
-            [class.hover:text-text-main]="rangoActivo() !== p.id"
-          >
-            {{ p.label }}
-          </button>
-        }
       </div>
 
       @if (!demo) {
         <div
           class="inline-flex items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
-          role="group"
-          aria-label="Filtrar dominio"
+          role="tablist"
+          aria-label="Secciones de analíticas"
         >
           <button
             type="button"
-            (click)="dominioActivo.set('todo')"
-            class="min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
-            [class.bg-primary]="dominioActivo() === 'todo'"
-            [class.text-on-primary]="dominioActivo() === 'todo'"
-            [class.text-text-muted]="dominioActivo() !== 'todo'"
-          >
-            Todo
-          </button>
-          <button
-            type="button"
-            (click)="dominioActivo.set('tareas')"
-            class="min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+            role="tab"
+            [attr.aria-selected]="dominioActivo() === 'tareas'"
+            (click)="seleccionarDominio('tareas')"
+            class="min-h-9 cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
             [class.bg-primary]="dominioActivo() === 'tareas'"
             [class.text-on-primary]="dominioActivo() === 'tareas'"
             [class.text-text-muted]="dominioActivo() !== 'tareas'"
+            [class.hover:text-text-main]="dominioActivo() !== 'tareas'"
           >
             Tareas y proyectos
           </button>
           <button
             type="button"
-            (click)="dominioActivo.set('finanzas')"
-            class="min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors"
+            role="tab"
+            [attr.aria-selected]="dominioActivo() === 'finanzas'"
+            (click)="seleccionarDominio('finanzas')"
+            class="min-h-9 cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
             [class.bg-primary]="dominioActivo() === 'finanzas'"
             [class.text-on-primary]="dominioActivo() === 'finanzas'"
             [class.text-text-muted]="dominioActivo() !== 'finanzas'"
+            [class.hover:text-text-main]="dominioActivo() !== 'finanzas'"
           >
             Finanzas
           </button>
@@ -80,39 +47,70 @@
       }
     </div>
 
-    <!-- Selector de rango personalizado -->
-    @if (rangoActivo() === 'personalizado') {
-      <form
-        [formGroup]="rangoForm"
-        (ngSubmit)="aplicarPersonalizado()"
-        class="flex flex-wrap items-end gap-3 rounded-2xl border border-surface-border bg-surface p-4"
-      >
-        <div class="flex flex-col gap-1">
-          <label for="analiticas-desde" class="text-xs font-medium text-text-muted">Desde</label>
-          <input
-            id="analiticas-desde"
-            type="date"
-            formControlName="desde"
-            class="field font-mono text-sm"
-          />
+    <!-- Controles de rango diario/semanal (solo en Tareas y proyectos) -->
+    @if (mostrarTareas()) {
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div
+          class="inline-flex flex-wrap items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
+          role="group"
+          aria-label="Rango de tiempo"
+        >
+          @for (p of presets; track p.id) {
+            <button
+              type="button"
+              (click)="seleccionarRango(p.id)"
+              class="min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+              [class.bg-primary]="rangoActivo() === p.id"
+              [class.text-on-primary]="rangoActivo() === p.id"
+              [class.text-text-muted]="rangoActivo() !== p.id"
+              [class.hover:text-text-main]="rangoActivo() !== p.id"
+            >
+              {{ p.label }}
+            </button>
+          }
         </div>
-        <div class="flex flex-col gap-1">
-          <label for="analiticas-hasta" class="text-xs font-medium text-text-muted">Hasta</label>
-          <input
-            id="analiticas-hasta"
-            type="date"
-            formControlName="hasta"
-            class="field font-mono text-sm"
-          />
-        </div>
-        <button type="submit" class="button-primary gap-2">
-          <svg lucideCalendarRange class="size-4" aria-hidden="true" />
-          <span>Aplicar</span>
-        </button>
-        @if (errorRango(); as errR) {
-          <p role="alert" class="w-full text-xs text-danger">{{ errR }}</p>
+
+        @if (datos(); as d) {
+          <p class="font-mono text-xs tabular-nums text-text-muted">
+            {{ d.desde }} → {{ d.hasta }} · {{ d.dias }} {{ d.dias === 1 ? 'día' : 'días' }}
+          </p>
         }
-      </form>
+      </div>
+
+      <!-- Selector de rango personalizado -->
+      @if (rangoActivo() === 'personalizado') {
+        <form
+          [formGroup]="rangoForm"
+          (ngSubmit)="aplicarPersonalizado()"
+          class="flex flex-wrap items-end gap-3 rounded-2xl border border-surface-border bg-surface p-4"
+        >
+          <div class="flex flex-col gap-1">
+            <label for="analiticas-desde" class="text-xs font-medium text-text-muted">Desde</label>
+            <input
+              id="analiticas-desde"
+              type="date"
+              formControlName="desde"
+              class="field font-mono text-sm"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label for="analiticas-hasta" class="text-xs font-medium text-text-muted">Hasta</label>
+            <input
+              id="analiticas-hasta"
+              type="date"
+              formControlName="hasta"
+              class="field font-mono text-sm"
+            />
+          </div>
+          <button type="submit" class="button-primary gap-2">
+            <svg lucideCalendarRange class="size-4" aria-hidden="true" />
+            <span>Aplicar</span>
+          </button>
+          @if (errorRango(); as errR) {
+            <p role="alert" class="w-full text-xs text-danger">{{ errR }}</p>
+          }
+        </form>
+      }
     }
   </header>
 
@@ -557,7 +555,20 @@
     }
 
     @if (mostrarFinanzas()) {
-      <app-finanzas-panel [datos]="d.finanzas" (mesCambio)="cambiarMesFinanzas($event)" />
+      <div class="space-y-8">
+        <app-finanzas-panel [datos]="d.finanzas" (mesCambio)="cambiarMesFinanzas($event)" />
+        <app-rentabilidad-panel
+          [datos]="rentabilidad()"
+          [cargando]="cargandoRentabilidad()"
+          [error]="errorRentabilidad()"
+          [periodo]="rentabilidadPeriodo()"
+          [soloCobrados]="rentabilidadSoloCobrados()"
+          (periodoChange)="cambiarPeriodoRentabilidad($event)"
+          (navegar)="navegarRentabilidad($event)"
+          (soloCobradosChange)="cambiarSoloCobrados($event)"
+          (reintentar)="cargarRentabilidad()"
+        />
+      </div>
     }
   }
 </div>
