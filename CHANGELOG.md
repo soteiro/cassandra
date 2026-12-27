@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.41.1](https://github.com/soteiro/cassandra/compare/v0.41.0...v0.41.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **analiticas:** alinear equilibrio, ratios reales y etiquetas en RentabilidadPanel ([a831ac0](https://github.com/soteiro/cassandra/commit/a831ac035d13764d9c6c495b94273b8ba6004222))
+* **analiticas:** alinear equilibrio, ratios reales y etiquetas en RentabilidadPanel ([8a51fae](https://github.com/soteiro/cassandra/commit/8a51faed92d2663ceb51ad6e0527acd3c29f3940))
+
 ## [0.41.0](https://github.com/soteiro/cassandra/compare/v0.40.0...v0.41.0) (2026-12-27)
 
 
