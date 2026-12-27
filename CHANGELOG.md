@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.41.0](https://github.com/soteiro/cassandra/compare/v0.40.0...v0.41.0) (2026-12-27)
+
+
+### Features
+
+* **analiticas:** agregar tiempo real, tarifa real y actividad de agente MCP en rentabilidad ([a5cb033](https://github.com/soteiro/cassandra/commit/a5cb033c36cae9e6520a6adf9200db64f0da390d))
+* **analiticas:** calcular capacidad vendible y techo de ingresos a 30d ([e2a8d64](https://github.com/soteiro/cassandra/commit/e2a8d642762df00ee56727a72d045de36ae94901))
+* **analiticas:** calcular egresos y punto de equilibrio en horas en rentabilidad ([4f3b072](https://github.com/soteiro/cassandra/commit/4f3b07209db1715fd7409561062e29c3913d384c))
+* **analiticas:** capacidad vendible y techo de ingresos a 30d ([#485](https://github.com/soteiro/cassandra/issues/485)) ([68c6f36](https://github.com/soteiro/cassandra/commit/68c6f36184d8af8c984c80be69c6629bc4b3961b))
+* **analiticas:** mostrar comparativa de tarifa real y badges MCP en RentabilidadPanel ([3b1d854](https://github.com/soteiro/cassandra/commit/3b1d854e76cbf968dcdbc7838e0f2ac28c3a70d6))
+* **analiticas:** mostrar tarjeta de capacidad vendible en RentabilidadPanel ([749cf3c](https://github.com/soteiro/cassandra/commit/749cf3c0b7879eb575dfb78e5964ff3f8633a86f))
+* **analiticas:** mostrar tarjeta de punto de equilibrio en RentabilidadPanel ([0d4bd10](https://github.com/soteiro/cassandra/commit/0d4bd1085c8410cbe538da81d0a419e064fe2e45))
+* **analiticas:** punto de equilibrio en horas en rentabilidad ([#484](https://github.com/soteiro/cassandra/issues/484)) ([cc8b5f3](https://github.com/soteiro/cassandra/commit/cc8b5f3d1f55ea3cff714ce53208742096cf672a))
+* **analiticas:** tarifa real y apalancamiento con agente MCP en rentabilidad ([#486](https://github.com/soteiro/cassandra/issues/486)) ([7d7c9b4](https://github.com/soteiro/cassandra/commit/7d7c9b42cb3ec46b6b833686b451cc92cd5d6837))
+
 ## [0.40.0](https://github.com/soteiro/cassandra/compare/v0.39.0...v0.40.0) (2026-12-27)
 
 
