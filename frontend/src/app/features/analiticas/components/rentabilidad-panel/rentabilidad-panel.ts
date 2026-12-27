@@ -31,16 +31,18 @@ type EquilibrioVista =
       pctCubierto: number | null;
     }
   | {
-      estado: 'superavit' | 'equilibrio' | 'deficit';
+      estado: 'superavit' | 'equilibrio' | 'cubierto_con_sin_proyecto' | 'deficit';
       egresosPeriodo: number;
       tarifaFacturable: number;
       minutosEquilibrio: number;
       minutosFacturables: number;
       minutosSuperavit: number;
       pctCubierto: number;
+      pctSoloProyectos: number | null;
       barraPct: number;
       cubierto: boolean;
       resumenBadge: string;
+      notaSinProyecto: string | null;
       barraAriaLabel: string;
     };
 
@@ -138,20 +140,37 @@ export class RentabilidadPanel {
     }
 
     const pctCubierto = d.pct_equilibrio_cubierto ?? 0;
+    const pctSoloProyectos =
+      d.revenue_sin_proyecto > 0
+        ? Math.round((d.revenue_atribuido / d.egresos_periodo) * 1000) / 10
+        : null;
     const barraPct = Math.min(100, Math.max(0, pctCubierto));
-    const cubierto = minSup >= 0;
 
-    let estado: 'superavit' | 'equilibrio' | 'deficit';
+    let estado: 'superavit' | 'equilibrio' | 'cubierto_con_sin_proyecto' | 'deficit';
     let resumenBadge: string;
+    let cubierto: boolean;
+    let notaSinProyecto: string | null = null;
+
     if (minSup > 0) {
       estado = 'superavit';
+      cubierto = true;
       resumenBadge = `+${this.horasTexto(minSup)} por sobre equilibrio`;
     } else if (minSup === 0) {
       estado = 'equilibrio';
+      cubierto = true;
       resumenBadge = 'En punto de equilibrio';
+    } else if (pctCubierto >= 100 && d.revenue_sin_proyecto > 0) {
+      estado = 'cubierto_con_sin_proyecto';
+      cubierto = true;
+      resumenBadge = 'Egresos cubiertos (incl. sin proyecto)';
+      notaSinProyecto = `Solo con proyectos asignados faltan ${this.horasTexto(-minSup)}, pero +${formatCLP(d.revenue_sin_proyecto)} sin proyecto completan el ${pctCubierto}%.`;
     } else {
       estado = 'deficit';
+      cubierto = false;
       resumenBadge = `Faltan ${this.horasTexto(-minSup)} para cubrir egresos`;
+      if (d.revenue_sin_proyecto > 0 && pctSoloProyectos !== null) {
+        notaSinProyecto = `Solo proyectos: ${pctSoloProyectos}% · Con +${formatCLP(d.revenue_sin_proyecto)} sin proyecto: ${pctCubierto}%.`;
+      }
     }
 
     const barraAriaLabel = `Cobertura de punto de equilibrio: ${pctCubierto}% de los egresos cubiertos (${this.horasTexto(d.minutos_con_revenue)} facturables de ${this.horasTexto(minEq)} necesarias)`;
@@ -164,9 +183,11 @@ export class RentabilidadPanel {
       minutosFacturables: d.minutos_con_revenue,
       minutosSuperavit: minSup,
       pctCubierto,
+      pctSoloProyectos,
       barraPct,
       cubierto,
       resumenBadge,
+      notaSinProyecto,
       barraAriaLabel,
     };
   });
@@ -180,5 +201,23 @@ export class RentabilidadPanel {
 
   protected ratioTexto(ratio: number): string {
     return `${ratio.toFixed(1).replace(/\.0$/, '')}×`;
+  }
+
+  protected ratioDetalleTexto(ratio: number, compacto = false): string {
+    if (ratio > 1.05) {
+      return compacto
+        ? `${this.ratioTexto(ratio)} más rápido`
+        : `${this.ratioTexto(ratio)} más rápido que lo estimado`;
+    }
+    if (ratio < 0.95) {
+      return compacto
+        ? `${this.ratioTexto(ratio)} del ritmo`
+        : `${this.ratioTexto(ratio)} del ritmo estimado`;
+    }
+    return compacto ? '~1× estimado' : '~1× según lo estimado';
+  }
+
+  protected logsMcpTexto(count: number): string {
+    return `${count} ${count === 1 ? 'log' : 'logs'} MCP`;
   }
 }

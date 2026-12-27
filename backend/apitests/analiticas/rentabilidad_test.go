@@ -630,6 +630,9 @@ func TestRentabilidadTarifaRealYAgenteMCP(t *testing.T) {
 	if res.TarifaHoraGlobalReal == nil || *res.TarifaHoraGlobalReal != 1_200_000 {
 		t.Fatalf("tarifa_hora_global_real=%v, want 1200000", res.TarifaHoraGlobalReal)
 	}
+	if res.RatioEstimadoRealFacturable == nil || *res.RatioEstimadoRealFacturable != 2.0 {
+		t.Fatalf("ratio_estimado_real_facturable=%v, want 2.0", res.RatioEstimadoRealFacturable)
+	}
 	if res.RatioEstimadoRealGlobal == nil || *res.RatioEstimadoRealGlobal != 2.33 {
 		t.Fatalf("ratio_estimado_real_global=%v, want 2.33", res.RatioEstimadoRealGlobal)
 	}
@@ -665,7 +668,8 @@ func TestRentabilidadTarifaRealYAgenteMCP(t *testing.T) {
 	// Caso minutos_reales == 0 global (Nov 2026 para Ana no tiene tareas terminadas, pero sí 1 log agente)
 	var vacio models.RentabilidadResumen
 	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=11", nil)).JSON(t, &vacio)
-	if vacio.MinutosRealesTotales != 0 || vacio.TarifaHoraFacturableReal != nil || vacio.TarifaHoraGlobalReal != nil || vacio.RatioEstimadoRealGlobal != nil {
+	if vacio.MinutosRealesTotales != 0 || vacio.TarifaHoraFacturableReal != nil || vacio.TarifaHoraGlobalReal != nil ||
+		vacio.RatioEstimadoRealFacturable != nil || vacio.RatioEstimadoRealGlobal != nil {
 		t.Fatalf("mes sin tareas reales inesperado: %+v", vacio)
 	}
 }
