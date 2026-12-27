@@ -265,3 +265,166 @@ func TestRentabilidadPeriodos(t *testing.T) {
 		}
 	}
 }
+
+func TestRentabilidadPuntoEquilibrio(t *testing.T) {
+	api, ana, beto := setup(t)
+	loc := time.Now().Location()
+
+	pAna := crearProyectoTest(t, api, ana, "Cliente Ana", nil)
+
+	// 1. Caso egresos_periodo == 0 (con tarifa efectiva válida): Nov 2026
+	nov15 := time.Date(2026, time.November, 15, 12, 0, 0, 0, loc)
+	crearTareaTerminadaEn(t, api, ana, pAna, nil, "Sprint Nov", intPtr(120), nov15)
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "completado", "anio": 2026, "mes": 11,
+		"nombre": "Pago Nov", "monto": 600_000, "proyecto_id": pAna,
+	}))
+
+	var sinEgresos models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=11", nil)).JSON(t, &sinEgresos)
+	if sinEgresos.EgresosPeriodo != 0 {
+		t.Fatalf("sin egresos: got egresos=%d, want 0", sinEgresos.EgresosPeriodo)
+	}
+	if sinEgresos.PctEquilibrioCubierto != nil {
+		t.Fatalf("sin egresos: esperaba pct_equilibrio_cubierto nil, obtuve %v", *sinEgresos.PctEquilibrioCubierto)
+	}
+	if sinEgresos.MinutosEquilibrio == nil || *sinEgresos.MinutosEquilibrio != 0 {
+		t.Fatalf("sin egresos: esperaba minutos_equilibrio=0, obtuve %v", sinEgresos.MinutosEquilibrio)
+	}
+	if sinEgresos.MinutosSuperavitEquilibrio == nil || *sinEgresos.MinutosSuperavitEquilibrio != 120 {
+		t.Fatalf("sin egresos: esperaba minutos_superavit_equilibrio=120, obtuve %v", sinEgresos.MinutosSuperavitEquilibrio)
+	}
+
+	// 2. Caso superávit en Dic 2026 (egresos completado + pendiente; solo_cobrados cambia cobertura pero no egresos)
+	dic15 := time.Date(2026, time.December, 15, 12, 0, 0, 0, loc)
+	crearTareaTerminadaEn(t, api, ana, pAna, nil, "Sprint Dic", intPtr(180), dic15) // 3 h
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "completado", "anio": 2026, "mes": 12,
+		"nombre": "Factura 1", "monto": 900_000, "proyecto_id": pAna,
+	}))
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "pendiente", "anio": 2026, "mes": 12,
+		"nombre": "Factura 2", "monto": 600_000, "proyecto_id": pAna,
+	}))
+	// Egresos Dic: 700_000 completado + 300_000 pendiente = 1_000_000
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "egreso", "estado": "completado", "anio": 2026, "mes": 12,
+		"nombre": "Arriendo", "monto": 700_000,
+	}))
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "egreso", "estado": "pendiente", "anio": 2026, "mes": 12,
+		"nombre": "Cuentas", "monto": 300_000,
+	}))
+	// Egreso eliminado en Dic no debe sumarse
+	egresoElimID := ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "egreso", "estado": "completado", "anio": 2026, "mes": 12,
+		"nombre": "Error", "monto": 999_000,
+	})).ID(t)
+	ok(t, api.Do(ana, http.MethodDelete, apitest.Path("/api/finanzas/plantilla/%d", egresoElimID), nil))
+	// Egreso de Beto en Dic no debe contaminar a Ana
+	ok(t, api.Do(beto, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "egreso", "estado": "completado", "anio": 2026, "mes": 12,
+		"nombre": "Gasto Beto", "monto": 5_000_000,
+	}))
+
+	// Todos los estados: tarifa = 1_500_000 / 3h = 500_000/h; egresos = 1_000_000 -> eq = 120 min, superavit = +60 min, pct = 150.0%
+	var sup models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=12", nil)).JSON(t, &sup)
+	if sup.EgresosPeriodo != 1_000_000 {
+		t.Fatalf("superávit: egresos_periodo=%d, want 1000000", sup.EgresosPeriodo)
+	}
+	if sup.MinutosEquilibrio == nil || *sup.MinutosEquilibrio != 120 {
+		t.Fatalf("superávit: minutos_equilibrio=%v, want 120", sup.MinutosEquilibrio)
+	}
+	if sup.MinutosSuperavitEquilibrio == nil || *sup.MinutosSuperavitEquilibrio != 60 {
+		t.Fatalf("superávit: minutos_superavit_equilibrio=%v, want 60", sup.MinutosSuperavitEquilibrio)
+	}
+	if sup.PctEquilibrioCubierto == nil || *sup.PctEquilibrioCubierto != 150.0 {
+		t.Fatalf("superávit: pct_equilibrio_cubierto=%v, want 150.0", sup.PctEquilibrioCubierto)
+	}
+
+	// Con solo_cobrados=true: egresos sigue siendo 1_000_000 (todos los estados),
+	// revenue = 900_000 -> tarifa = 300_000/h -> eq = 200 min, superavit = 180 - 200 = -20 min (déficit), pct = 90.0%
+	var defCob models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=12&solo_cobrados=true", nil)).JSON(t, &defCob)
+	if defCob.EgresosPeriodo != 1_000_000 {
+		t.Fatalf("solo_cobrados: egresos_periodo=%d, want 1000000", defCob.EgresosPeriodo)
+	}
+	if defCob.MinutosEquilibrio == nil || *defCob.MinutosEquilibrio != 200 {
+		t.Fatalf("solo_cobrados: minutos_equilibrio=%v, want 200", defCob.MinutosEquilibrio)
+	}
+	if defCob.MinutosSuperavitEquilibrio == nil || *defCob.MinutosSuperavitEquilibrio != -20 {
+		t.Fatalf("solo_cobrados: minutos_superavit_equilibrio=%v, want -20", defCob.MinutosSuperavitEquilibrio)
+	}
+	if defCob.PctEquilibrioCubierto == nil || *defCob.PctEquilibrioCubierto != 90.0 {
+		t.Fatalf("solo_cobrados: pct_equilibrio_cubierto=%v, want 90.0", defCob.PctEquilibrioCubierto)
+	}
+
+	// 3. Caso déficit explícito en Oct 2026: 2 h, 600_000 ingreso (300_000/h), 1_500_000 egresos -> eq = 300 min, superavit = -180 min, pct = 40.0%
+	oct10 := time.Date(2026, time.October, 10, 12, 0, 0, 0, loc)
+	crearTareaTerminadaEn(t, api, ana, pAna, nil, "Sprint Oct", intPtr(120), oct10)
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "completado", "anio": 2026, "mes": 10,
+		"nombre": "Pago Oct", "monto": 600_000, "proyecto_id": pAna,
+	}))
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "egreso", "estado": "completado", "anio": 2026, "mes": 10,
+		"nombre": "Gastos Oct", "monto": 1_500_000,
+	}))
+
+	var def models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=10", nil)).JSON(t, &def)
+	if def.EgresosPeriodo != 1_500_000 ||
+		def.MinutosEquilibrio == nil || *def.MinutosEquilibrio != 300 ||
+		def.MinutosSuperavitEquilibrio == nil || *def.MinutosSuperavitEquilibrio != -180 ||
+		def.PctEquilibrioCubierto == nil || *def.PctEquilibrioCubierto != 40.0 {
+		t.Fatalf("déficit inesperado: %+v", def)
+	}
+
+	// 4. Caso tarifa_hora_facturable == nil (sin horas estimadas en proyectos con revenue, sin división por cero): Sep 2026
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "egreso", "estado": "completado", "anio": 2026, "mes": 9,
+		"nombre": "Gastos Sep", "monto": 800_000,
+	}))
+	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
+		"tipo": "ingreso", "estado": "completado", "anio": 2026, "mes": 9,
+		"nombre": "Ingreso suelto Sep", "monto": 200_000,
+	}))
+
+	var sinTarifa models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=9", nil)).JSON(t, &sinTarifa)
+	if sinTarifa.TarifaHoraFacturable != nil || sinTarifa.MinutosEquilibrio != nil || sinTarifa.MinutosSuperavitEquilibrio != nil {
+		t.Fatalf("sin tarifa: esperaba tarifa/minutos_equilibrio/superavit nil, obtuve %+v", sinTarifa)
+	}
+	if sinTarifa.EgresosPeriodo != 800_000 || sinTarifa.PctEquilibrioCubierto == nil || *sinTarifa.PctEquilibrioCubierto != 25.0 {
+		t.Fatalf("sin tarifa: egresos/pct inesperados: %+v", sinTarifa)
+	}
+
+	// 5. Ventanas multi-mes (3m = Oct..Dic 2026; historico = Sep..Dic 2026)
+	// 3m (Oct..Dic): egresos = 1_500_000 + 0 + 1_000_000 = 2_500_000
+	// revenue_atribuido = 600_000 + 600_000 + 1_500_000 = 2_700_000; minutos_con_revenue = 120 + 120 + 180 = 420 (7 h)
+	// tarifa = round(2_700_000 / 7) = 385_714; minEq = round(2_500_000 * 60 / 385_714) = 389; superavit = 420 - 389 = 31; pct = round(2_700_000 / 2_500_000 * 1000) / 10 = 108.0
+	var multi3m models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=3m&anio=2026&mes=12", nil)).JSON(t, &multi3m)
+	if multi3m.EgresosPeriodo != 2_500_000 ||
+		multi3m.MinutosEquilibrio == nil || *multi3m.MinutosEquilibrio != 389 ||
+		multi3m.MinutosSuperavitEquilibrio == nil || *multi3m.MinutosSuperavitEquilibrio != 31 ||
+		multi3m.PctEquilibrioCubierto == nil || *multi3m.PctEquilibrioCubierto != 108.0 {
+		t.Fatalf("ventana 3m inesperada: %+v", multi3m)
+	}
+
+	// historico (Sep..Dic): egresos = 800_000 + 2_500_000 = 3_300_000; revenue_total = 200_000 + 2_700_000 = 2_900_000
+	// pct = round(2_900_000 / 3_300_000 * 1000) / 10 = 87.9
+	var hist models.RentabilidadResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas/rentabilidad?periodo=historico", nil)).JSON(t, &hist)
+	if hist.EgresosPeriodo != 3_300_000 || hist.PctEquilibrioCubierto == nil || *hist.PctEquilibrioCubierto != 87.9 {
+		t.Fatalf("ventana historico inesperada: %+v", hist)
+	}
+
+	// Aislamiento: Beto solo ve sus 5_000_000 de egresos en Dic y sin tarifa
+	var resBeto models.RentabilidadResumen
+	ok(t, api.Do(beto, http.MethodGet, "/api/analiticas/rentabilidad?periodo=mes&anio=2026&mes=12", nil)).JSON(t, &resBeto)
+	if resBeto.EgresosPeriodo != 5_000_000 || resBeto.MinutosEquilibrio != nil || resBeto.PctEquilibrioCubierto == nil || *resBeto.PctEquilibrioCubierto != 0 {
+		t.Fatalf("aislamiento equilibrio Beto inesperado: %+v", resBeto)
+	}
+}
