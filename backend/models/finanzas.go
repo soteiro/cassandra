@@ -118,6 +118,7 @@ type FinanzasPlantilla struct {
 	BancoID              *int      `json:"banco_id,omitempty"`
 	GrupoItemID          *int      `json:"grupo_item_id,omitempty"`
 	MovimientoEsperadoID *int      `json:"movimiento_esperado_id,omitempty"`
+	ProyectoID           *int      `json:"proyecto_id,omitempty"`
 }
 
 type FinanzasPlantillaRequest struct {
@@ -131,6 +132,7 @@ type FinanzasPlantillaRequest struct {
 	BancoID              *int   `json:"banco_id,omitempty"`
 	GrupoItemID          *int   `json:"grupo_item_id,omitempty"`
 	MovimientoEsperadoID *int   `json:"movimiento_esperado_id,omitempty"`
+	ProyectoID           *int   `json:"proyecto_id,omitempty"`
 }
 
 type FinanzasPlantillaResponse struct {
@@ -150,6 +152,8 @@ type FinanzasPlantillaResponse struct {
 	GrupoItemNombre          *string   `json:"grupo_item_nombre,omitempty"`
 	MovimientoEsperadoID     *int      `json:"movimiento_esperado_id,omitempty"`
 	MovimientoEsperadoNombre *string   `json:"movimiento_esperado_nombre,omitempty"`
+	ProyectoID               *int      `json:"proyecto_id,omitempty"`
+	ProyectoNombre           *string   `json:"proyecto_nombre,omitempty"`
 }
 
 type FinanzasPlantillaUpdateRequest struct {
@@ -162,6 +166,8 @@ type FinanzasPlantillaUpdateRequest struct {
 	BancoID              *int    `json:"banco_id"`
 	GrupoItemID          *int    `json:"grupo_item_id"`
 	MovimientoEsperadoID *int    `json:"movimiento_esperado_id"`
+	ProyectoID           *int    `json:"proyecto_id"`
+	ClearProyectoID      *bool   `json:"clear_proyecto_id,omitempty"`
 	Eliminado            *bool   `json:"eliminado"`
 }
 

@@ -393,6 +393,20 @@ func (r *FinanzasRepository) DeleteMovimientoEsperado(ctx context.Context, id in
 // 4. FINANZAS PLANTILLA (Movimiento / Presupuesto Mensual)
 // ==========================================
 
+// IsProyectoPadre indica si un proyecto del usuario existe, está activo y es proyecto raíz (sin padre).
+func (r *FinanzasRepository) IsProyectoPadre(ctx context.Context, proyectoID int, userID int) (bool, error) {
+	var esPadre bool
+	err := r.db.QueryRow(ctx, `
+		SELECT proyecto_padre_id IS NULL
+		FROM proyectos
+		WHERE id = $1 AND user_id = $2 AND eliminado = false
+	`, proyectoID, userID).Scan(&esPadre)
+	if err != nil {
+		return false, err
+	}
+	return esPadre, nil
+}
+
 func (r *FinanzasRepository) CreatePlantilla(ctx context.Context, req *models.FinanzasPlantillaRequest) (*models.FinanzasPlantillaResponse, error) {
 	estado := req.Estado
 	if estado == "" {
@@ -402,20 +416,22 @@ func (r *FinanzasRepository) CreatePlantilla(ctx context.Context, req *models.Fi
 	query := `
 		WITH inserted AS (
 			INSERT INTO finanzas_plantilla (
-				user_id, tipo, estado, mes, anio, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id
+				user_id, tipo, estado, mes, anio, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id, proyecto_id
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-			RETURNING id, user_id, tipo, fecha_creacion, estado, mes, anio, eliminado, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			RETURNING id, user_id, tipo, fecha_creacion, estado, mes, anio, eliminado, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id, proyecto_id
 		)
 		SELECT 
 			i.id, i.user_id, i.tipo, i.fecha_creacion, i.estado, i.mes, i.anio, i.eliminado, i.nombre, i.monto,
 			i.banco_id, b.nombre AS banco_nombre,
 			i.grupo_item_id, g.nombre AS grupo_item_nombre,
-			i.movimiento_esperado_id, m.nombre AS movimiento_esperado_nombre
+			i.movimiento_esperado_id, m.nombre AS movimiento_esperado_nombre,
+			i.proyecto_id, p.nombre AS proyecto_nombre
 		FROM inserted i
 		LEFT JOIN banco b ON b.id = i.banco_id AND b.user_id = i.user_id
 		LEFT JOIN grupo_item_finanzas g ON g.id = i.grupo_item_id AND g.user_id = i.user_id
-		LEFT JOIN movimiento_esperado_finanzas m ON m.id = i.movimiento_esperado_id AND m.user_id = i.user_id;
+		LEFT JOIN movimiento_esperado_finanzas m ON m.id = i.movimiento_esperado_id AND m.user_id = i.user_id
+		LEFT JOIN proyectos p ON p.id = i.proyecto_id AND p.user_id = i.user_id;
 	`
 
 	var item models.FinanzasPlantillaResponse
@@ -432,6 +448,7 @@ func (r *FinanzasRepository) CreatePlantilla(ctx context.Context, req *models.Fi
 		req.BancoID,
 		req.GrupoItemID,
 		req.MovimientoEsperadoID,
+		req.ProyectoID,
 	).Scan(
 		&item.ID,
 		&item.UserID,
@@ -449,6 +466,8 @@ func (r *FinanzasRepository) CreatePlantilla(ctx context.Context, req *models.Fi
 		&item.GrupoItemNombre,
 		&item.MovimientoEsperadoID,
 		&item.MovimientoEsperadoNombre,
+		&item.ProyectoID,
+		&item.ProyectoNombre,
 	)
 
 	if err != nil {
@@ -477,11 +496,14 @@ func (r *FinanzasRepository) GetPlantillaByPeriodo(ctx context.Context, userID i
 			fp.grupo_item_id,
 			g.nombre AS grupo_item_nombre,
 			fp.movimiento_esperado_id,
-			m.nombre AS movimiento_esperado_nombre
+			m.nombre AS movimiento_esperado_nombre,
+			fp.proyecto_id,
+			p.nombre AS proyecto_nombre
 		FROM finanzas_plantilla fp
 		LEFT JOIN banco b ON b.id = fp.banco_id AND b.user_id = fp.user_id
 		LEFT JOIN grupo_item_finanzas g ON g.id = fp.grupo_item_id AND g.user_id = fp.user_id
 		LEFT JOIN movimiento_esperado_finanzas m ON m.id = fp.movimiento_esperado_id AND m.user_id = fp.user_id
+		LEFT JOIN proyectos p ON p.id = fp.proyecto_id AND p.user_id = fp.user_id
 		WHERE fp.user_id = $1 
 		  AND fp.anio = $2 
 		  AND fp.mes = $3
@@ -516,6 +538,8 @@ func (r *FinanzasRepository) GetPlantillaByPeriodo(ctx context.Context, userID i
 			&item.GrupoItemNombre,
 			&item.MovimientoEsperadoID,
 			&item.MovimientoEsperadoNombre,
+			&item.ProyectoID,
+			&item.ProyectoNombre,
 		)
 		if err != nil {
 			log.Printf("[REPO:Finanzas.GetPlantillaByPeriodo] Error al escanear fila: %v", err)
@@ -545,11 +569,14 @@ func (r *FinanzasRepository) GetPlantillaByID(ctx context.Context, id int, userI
 			fp.grupo_item_id,
 			g.nombre AS grupo_item_nombre,
 			fp.movimiento_esperado_id,
-			m.nombre AS movimiento_esperado_nombre
+			m.nombre AS movimiento_esperado_nombre,
+			fp.proyecto_id,
+			p.nombre AS proyecto_nombre
 		FROM finanzas_plantilla fp
 		LEFT JOIN banco b ON b.id = fp.banco_id AND b.user_id = fp.user_id
 		LEFT JOIN grupo_item_finanzas g ON g.id = fp.grupo_item_id AND g.user_id = fp.user_id
 		LEFT JOIN movimiento_esperado_finanzas m ON m.id = fp.movimiento_esperado_id AND m.user_id = fp.user_id
+		LEFT JOIN proyectos p ON p.id = fp.proyecto_id AND p.user_id = fp.user_id
 		WHERE fp.id = $1 AND fp.user_id = $2 AND fp.eliminado = false
 	`
 
@@ -571,6 +598,8 @@ func (r *FinanzasRepository) GetPlantillaByID(ctx context.Context, id int, userI
 		&item.GrupoItemNombre,
 		&item.MovimientoEsperadoID,
 		&item.MovimientoEsperadoNombre,
+		&item.ProyectoID,
+		&item.ProyectoNombre,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("no se encontró el ítem de finanzas o no tienes permisos: %w", err)
@@ -580,6 +609,8 @@ func (r *FinanzasRepository) GetPlantillaByID(ctx context.Context, id int, userI
 }
 
 func (r *FinanzasRepository) UpdatePlantilla(ctx context.Context, id int, userID int, req *models.FinanzasPlantillaUpdateRequest) (*models.FinanzasPlantillaResponse, error) {
+	clearProyecto := req.ClearProyectoID != nil && *req.ClearProyectoID
+
 	query := `
 		WITH updated AS (
 			UPDATE finanzas_plantilla
@@ -592,19 +623,22 @@ func (r *FinanzasRepository) UpdatePlantilla(ctx context.Context, id int, userID
 				banco_id = COALESCE($7, banco_id),
 				grupo_item_id = COALESCE($8, grupo_item_id),
 				movimiento_esperado_id = COALESCE($9, movimiento_esperado_id),
-				eliminado = COALESCE($10, eliminado)
-			WHERE id = $11 AND user_id = $12
-			RETURNING id, user_id, tipo, fecha_creacion, estado, mes, anio, eliminado, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id
+				proyecto_id = CASE WHEN $11::boolean THEN NULL ELSE COALESCE($10, proyecto_id) END,
+				eliminado = COALESCE($12, eliminado)
+			WHERE id = $13 AND user_id = $14
+			RETURNING id, user_id, tipo, fecha_creacion, estado, mes, anio, eliminado, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id, proyecto_id
 		)
 		SELECT 
 			u.id, u.user_id, u.tipo, u.fecha_creacion, u.estado, u.mes, u.anio, u.eliminado, u.nombre, u.monto,
 			u.banco_id, b.nombre AS banco_nombre,
 			u.grupo_item_id, g.nombre AS grupo_item_nombre,
-			u.movimiento_esperado_id, m.nombre AS movimiento_esperado_nombre
+			u.movimiento_esperado_id, m.nombre AS movimiento_esperado_nombre,
+			u.proyecto_id, p.nombre AS proyecto_nombre
 		FROM updated u
 		LEFT JOIN banco b ON b.id = u.banco_id AND b.user_id = u.user_id
 		LEFT JOIN grupo_item_finanzas g ON g.id = u.grupo_item_id AND g.user_id = u.user_id
-		LEFT JOIN movimiento_esperado_finanzas m ON m.id = u.movimiento_esperado_id AND m.user_id = u.user_id;
+		LEFT JOIN movimiento_esperado_finanzas m ON m.id = u.movimiento_esperado_id AND m.user_id = u.user_id
+		LEFT JOIN proyectos p ON p.id = u.proyecto_id AND p.user_id = u.user_id;
 	`
 
 	var item models.FinanzasPlantillaResponse
@@ -620,6 +654,8 @@ func (r *FinanzasRepository) UpdatePlantilla(ctx context.Context, id int, userID
 		req.BancoID,
 		req.GrupoItemID,
 		req.MovimientoEsperadoID,
+		req.ProyectoID,
+		clearProyecto,
 		req.Eliminado,
 		id,
 		userID,
@@ -640,6 +676,8 @@ func (r *FinanzasRepository) UpdatePlantilla(ctx context.Context, id int, userID
 		&item.GrupoItemNombre,
 		&item.MovimientoEsperadoID,
 		&item.MovimientoEsperadoNombre,
+		&item.ProyectoID,
+		&item.ProyectoNombre,
 	)
 
 	if err != nil {
@@ -706,10 +744,10 @@ func (r *FinanzasRepository) GetResumenPeriodo(ctx context.Context, userID int, 
 func (r *FinanzasRepository) ClonarPeriodo(ctx context.Context, userID int, anioOrigen int, mesOrigen int, anioDestino int, mesDestino int) (int64, error) {
 	query := `
 		INSERT INTO finanzas_plantilla (
-			user_id, tipo, estado, anio, mes, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id
+			user_id, tipo, estado, anio, mes, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id, proyecto_id
 		)
 		SELECT 
-			user_id, tipo, 'pendiente', $4, $5, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id
+			user_id, tipo, 'pendiente', $4, $5, nombre, monto, banco_id, grupo_item_id, movimiento_esperado_id, proyecto_id
 		FROM finanzas_plantilla
 		WHERE user_id = $1
 		  AND anio = $2

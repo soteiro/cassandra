@@ -489,6 +489,32 @@ func (h *FinanzasHandler) DeleteMovimientoEsperado(w http.ResponseWriter, r *htt
 // 4. FINANZAS PLANTILLA (Movimientos Mensuales)
 // ==========================================
 
+// validarProyectoPadre comprueba que proyectoID (si viene informado) pertenezca al usuario,
+// no esté eliminado y corresponda a un proyecto padre (proyecto_padre_id IS NULL).
+func (h *FinanzasHandler) validarProyectoPadre(w http.ResponseWriter, r *http.Request, userID int, proyectoID *int) bool {
+	if proyectoID == nil {
+		return true
+	}
+	if *proyectoID <= 0 {
+		http.Error(w, "ID de proyecto inválido", http.StatusBadRequest)
+		return false
+	}
+	if !requireOwned(w, r, h.owner, userID, repository.Ref{Recurso: repository.Proyecto, ID: *proyectoID}) {
+		return false
+	}
+	esPadre, err := h.repo.IsProyectoPadre(r.Context(), *proyectoID, userID)
+	if err != nil {
+		log.Printf("[HANDLER:Finanzas.validarProyectoPadre] Error verificando proyecto %d: %v | user_id=%d", *proyectoID, err, userID)
+		dbError(w, "Error al verificar el proyecto", err)
+		return false
+	}
+	if !esPadre {
+		http.Error(w, "Solo se pueden vincular proyectos padre", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
 // CreatePlantilla atiende POST /api/finanzas/plantilla
 func (h *FinanzasHandler) CreatePlantilla(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.GetUserIDFromContext(r.Context())
@@ -542,6 +568,9 @@ func (h *FinanzasHandler) CreatePlantilla(w http.ResponseWriter, r *http.Request
 
 	req.UserID = userID
 	if !requireOwned(w, r, h.owner, userID, repository.Ref{Recurso: repository.Banco, ID: idOf(req.BancoID)}, repository.Ref{Recurso: repository.GrupoFinanzas, ID: idOf(req.GrupoItemID)}, repository.Ref{Recurso: repository.MovimientoEsperado, ID: idOf(req.MovimientoEsperadoID)}) {
+		return
+	}
+	if !h.validarProyectoPadre(w, r, userID, req.ProyectoID) {
 		return
 	}
 
@@ -686,6 +715,9 @@ func (h *FinanzasHandler) UpdatePlantilla(w http.ResponseWriter, r *http.Request
 	}
 
 	if !requireOwned(w, r, h.owner, userID, repository.Ref{Recurso: repository.Banco, ID: idOf(req.BancoID)}, repository.Ref{Recurso: repository.GrupoFinanzas, ID: idOf(req.GrupoItemID)}, repository.Ref{Recurso: repository.MovimientoEsperado, ID: idOf(req.MovimientoEsperadoID)}) {
+		return
+	}
+	if !h.validarProyectoPadre(w, r, userID, req.ProyectoID) {
 		return
 	}
 
