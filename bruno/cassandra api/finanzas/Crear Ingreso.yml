@@ -15,7 +15,8 @@ http:
         "anio": {{anio}},
         "nombre": "Sueldo",
         "monto": 600000,
-        "banco_id": {{banco_id}}
+        "banco_id": {{banco_id}},
+        "proyecto_id": 1
       }
   auth: inherit
 

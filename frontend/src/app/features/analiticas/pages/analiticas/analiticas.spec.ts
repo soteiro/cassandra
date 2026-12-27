@@ -244,4 +244,77 @@ describe('Analiticas', () => {
     const { fixture } = setup(obtenerResumen);
     expect(fixture.nativeElement.textContent).toContain('No se pudieron cargar las analíticas');
   });
+
+  it('separa Tareas y proyectos de Finanzas sin opción Todo y oculta controles diarios en Finanzas', () => {
+    const { fixture, obtenerRentabilidad } = setup();
+    const botones = () =>
+      Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+
+    expect(botones().find((b) => b.textContent?.trim() === 'Todo')).toBeUndefined();
+    expect(botones().find((b) => b.textContent?.trim() === '7d')).toBeTruthy();
+
+    const tabFinanzas = botones().find((b) => b.textContent?.trim() === 'Finanzas');
+    expect(tabFinanzas).toBeTruthy();
+    tabFinanzas!.click();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(obtenerRentabilidad).toHaveBeenCalledTimes(1);
+    expect(botones().find((b) => b.textContent?.trim() === '7d')).toBeUndefined();
+    expect(text).toContain('Presupuesto mensual');
+    expect(text).toContain('Rentabilidad por proyecto');
+    expect(text).toContain('Dic 2026');
+  });
+
+  it('consulta rentabilidad al cambiar período, navegar mes o filtrar solo cobrados', () => {
+    const { fixture, obtenerRentabilidad } = setup();
+    const clickButton = (label: string) => {
+      const btn = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+        (b) => (b as HTMLButtonElement).textContent?.trim() === label,
+      ) as HTMLButtonElement;
+      expect(btn).toBeTruthy();
+      btn.click();
+      fixture.detectChanges();
+    };
+
+    clickButton('Finanzas');
+    obtenerRentabilidad.mockClear();
+
+    clickButton('Histórico');
+    expect(obtenerRentabilidad).toHaveBeenLastCalledWith({
+      periodo: 'historico',
+      soloCobrados: false,
+    });
+
+    clickButton('Todos los estados');
+    expect(obtenerRentabilidad).toHaveBeenLastCalledWith({
+      periodo: 'historico',
+      soloCobrados: true,
+    });
+  });
+
+  it('oculta la pestaña Finanzas y sus paneles en modo demo', () => {
+    const obtenerResumen = vi.fn(() => of(MOCK_RESUMEN));
+    const obtenerRentabilidad = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [Analiticas],
+      providers: [
+        provideRouter([]),
+        { provide: AnaliticasService, useValue: { obtenerResumen, obtenerRentabilidad } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Analiticas);
+    const comp = fixture.componentInstance as unknown as {
+      demo: boolean;
+      seleccionarDominio: (d: 'tareas' | 'finanzas') => void;
+    };
+    comp.demo = true;
+    fixture.detectChanges();
+    comp.seleccionarDominio('finanzas');
+    fixture.detectChanges();
+
+    expect(obtenerRentabilidad).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('[role="tablist"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Rentabilidad por proyecto');
+  });
 });
