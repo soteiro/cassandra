@@ -104,3 +104,78 @@ func (h *AnaliticasHandler) Resumen(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, res)
 }
+
+// Rentabilidad atiende GET /api/analiticas/rentabilidad?periodo=mes|3m|6m|anio|historico[&anio=YYYY&mes=M][&solo_cobrados=true|false][&ahora=YYYY-MM-DDTHH:MM].
+func (h *AnaliticasHandler) Rentabilidad(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "Usuario no autenticado", http.StatusUnauthorized)
+		return
+	}
+
+	q := r.URL.Query()
+	ahora := time.Now()
+	if a := q.Get("ahora"); a != "" {
+		parsed, err := time.ParseInLocation("2006-01-02T15:04", a, ahora.Location())
+		if err != nil {
+			http.Error(w, "ahora inválido (YYYY-MM-DDTHH:MM)", http.StatusBadRequest)
+			return
+		}
+		ahora = parsed
+	}
+
+	periodo := q.Get("periodo")
+	if periodo == "" {
+		periodo = "mes"
+	}
+	switch periodo {
+	case "mes", "3m", "6m", "anio", "historico":
+	default:
+		http.Error(w, "periodo inválido (mes, 3m, 6m, anio, historico)", http.StatusBadRequest)
+		return
+	}
+
+	anio, mes := ahora.Year(), int(ahora.Month())
+	aStr, mStr := q.Get("anio"), q.Get("mes")
+	if aStr != "" || mStr != "" {
+		if periodo == "anio" && aStr != "" && mStr == "" {
+			a, err := atoi32(aStr)
+			if err != nil || a < 2000 || a > 2100 {
+				http.Error(w, "anio inválido", http.StatusBadRequest)
+				return
+			}
+			anio = a
+			mes = 12
+		} else {
+			if aStr == "" || mStr == "" {
+				http.Error(w, "anio y mes son obligatorios juntos", http.StatusBadRequest)
+				return
+			}
+			a, err1 := atoi32(aStr)
+			m, err2 := atoi32(mStr)
+			if err1 != nil || err2 != nil || a < 2000 || a > 2100 || m < 1 || m > 12 {
+				http.Error(w, "anio o mes inválido", http.StatusBadRequest)
+				return
+			}
+			anio, mes = a, m
+		}
+	}
+
+	soloCobrados := false
+	switch q.Get("solo_cobrados") {
+	case "", "false", "0":
+		soloCobrados = false
+	case "true", "1":
+		soloCobrados = true
+	default:
+		http.Error(w, "solo_cobrados inválido (true o false)", http.StatusBadRequest)
+		return
+	}
+
+	res, err := h.repo.Rentabilidad(r.Context(), userID, periodo, anio, mes, soloCobrados, ahora.Location())
+	if err != nil {
+		dbError(w, "Error al calcular la rentabilidad por proyecto", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
