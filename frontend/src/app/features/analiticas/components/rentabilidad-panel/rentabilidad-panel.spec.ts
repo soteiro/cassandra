@@ -16,10 +16,28 @@ const MOCK_RENTABILIDAD: RentabilidadResumen = {
   minutos_totales: 300,
   minutos_con_revenue: 180,
   minutos_sin_revenue: 120,
+  minutos_reales_totales: 105,
+  minutos_reales_con_revenue: 75,
   pct_tiempo_con_revenue: 60,
   pct_tiempo_sin_revenue: 40,
   tarifa_hora_facturable: 500_000,
   tarifa_hora_global: 400_000,
+  tarifa_hora_facturable_real: 1_200_000,
+  tarifa_hora_global_real: 1_142_857,
+  ratio_estimado_real_global: 2.4,
+  egresos_periodo: 1_000_000,
+  minutos_equilibrio: 120,
+  minutos_superavit_equilibrio: 60,
+  pct_equilibrio_cubierto: 200,
+  capacidad_vendible: {
+    dias: 30,
+    tiene_horario_base: true,
+    minutos_libres_30d: 900,
+    pct_reserva_internos: 40,
+    minutos_vendibles_netos_30d: 540,
+    revenue_potencial_bruto: 7_500_000,
+    revenue_potencial_neto: 4_500_000,
+  },
   con_revenue: [
     {
       proyecto_id: 1,
@@ -28,10 +46,15 @@ const MOCK_RENTABILIDAD: RentabilidadResumen = {
       revenue: 1_200_000,
       ingresos_count: 2,
       minutos_estimados: 180,
+      minutos_reales: 75,
       tareas_terminadas: 4,
       tareas_con_estimacion: 3,
       tareas_sin_estimacion: 1,
+      tareas_con_tiempo_real: 2,
       tarifa_hora: 400_000,
+      tarifa_hora_real: 960_000,
+      ratio_estimado_real: 2.4,
+      movimientos_agente: 5,
       pct_revenue: 80,
       pct_tiempo: 60,
     },
@@ -42,9 +65,12 @@ const MOCK_RENTABILIDAD: RentabilidadResumen = {
       revenue: 300_000,
       ingresos_count: 1,
       minutos_estimados: 0,
+      minutos_reales: 0,
       tareas_terminadas: 0,
       tareas_con_estimacion: 0,
       tareas_sin_estimacion: 0,
+      tareas_con_tiempo_real: 0,
+      movimientos_agente: 0,
       pct_revenue: 20,
       pct_tiempo: 0,
     },
@@ -57,9 +83,13 @@ const MOCK_RENTABILIDAD: RentabilidadResumen = {
       revenue: 0,
       ingresos_count: 0,
       minutos_estimados: 120,
+      minutos_reales: 30,
       tareas_terminadas: 2,
       tareas_con_estimacion: 2,
       tareas_sin_estimacion: 0,
+      tareas_con_tiempo_real: 1,
+      ratio_estimado_real: 3,
+      movimientos_agente: 4,
       pct_tiempo: 40,
     },
   ],
@@ -158,10 +188,26 @@ describe('RentabilidadPanel', () => {
         minutos_totales: 0,
         minutos_con_revenue: 0,
         minutos_sin_revenue: 0,
+        minutos_reales_totales: 0,
+        minutos_reales_con_revenue: 0,
         pct_tiempo_con_revenue: undefined,
         pct_tiempo_sin_revenue: undefined,
         tarifa_hora_facturable: undefined,
         tarifa_hora_global: undefined,
+        tarifa_hora_facturable_real: undefined,
+        tarifa_hora_global_real: undefined,
+        ratio_estimado_real_global: undefined,
+        egresos_periodo: 0,
+        minutos_equilibrio: undefined,
+        minutos_superavit_equilibrio: undefined,
+        pct_equilibrio_cubierto: undefined,
+        capacidad_vendible: {
+          dias: 30,
+          tiene_horario_base: false,
+          minutos_libres_30d: 0,
+          pct_reserva_internos: 0,
+          minutos_vendibles_netos_30d: 0,
+        },
         con_revenue: [],
         sin_revenue: [],
       },
@@ -169,7 +215,213 @@ describe('RentabilidadPanel', () => {
     const text = el.textContent ?? '';
     expect(text).toContain('Sin ingresos vinculados a proyectos padre');
     expect(text).toContain('Sin tareas terminadas en proyectos sin revenue');
+    expect(text).toContain('No hay egresos presupuestados en Dic 2026');
     expect(text).not.toContain('ingresos sin proyecto asignado');
+    expect(text).not.toContain('Real:');
+  });
+
+  it('muestra tarifa real, apalancamiento, cobertura parcial y badges MCP cuando existen datos', async () => {
+    await setup();
+    const text = el.textContent ?? '';
+
+    expect(text).toContain('1.200.000/h');
+    expect(text).toContain('2.4× vs. estimado');
+    expect(text).toContain('960.000/h');
+    expect(text).toContain('2 tareas con tiempo real');
+    expect(text).toContain('MCP · 5');
+    expect(text).toContain('MCP · 4');
+    expect(text).toContain('Real: 0.5 h');
+    expect(text).toContain('3×');
+  });
+
+  it('omite tarifa real y badge MCP en proyectos y KPIs sin tiempo real ni actividad del agente', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        minutos_reales_totales: 0,
+        minutos_reales_con_revenue: 0,
+        tarifa_hora_facturable_real: undefined,
+        tarifa_hora_global_real: undefined,
+        ratio_estimado_real_global: undefined,
+        con_revenue: [
+          {
+            ...MOCK_RENTABILIDAD.con_revenue[0],
+            minutos_reales: 0,
+            tareas_con_tiempo_real: 0,
+            tarifa_hora_real: undefined,
+            ratio_estimado_real: undefined,
+            movimientos_agente: 0,
+          },
+        ],
+        sin_revenue: [
+          {
+            ...MOCK_RENTABILIDAD.sin_revenue[0],
+            minutos_reales: 0,
+            tareas_con_tiempo_real: 0,
+            ratio_estimado_real: undefined,
+            movimientos_agente: 0,
+          },
+        ],
+      },
+    });
+    const text = el.textContent ?? '';
+
+    expect(text).not.toContain('Real:');
+    expect(text).not.toContain('con tiempo real');
+    expect(text).not.toContain('MCP ·');
+  });
+
+  it('muestra la tarjeta de capacidad vendible con horario base, reserva internos y techo bruto vs. neto', async () => {
+    await setup();
+    const card = el.querySelector(
+      '[aria-label="Capacidad vendible próximos 30 días"]',
+    ) as HTMLElement;
+    expect(card).not.toBeNull();
+
+    const text = card.textContent ?? '';
+    expect(text).toContain('Capacidad vendible (próximos 30 días)');
+    expect(text).toContain('15 h');
+    expect(text).toContain('9 h');
+    expect(text).toContain('40% reservado');
+    expect(text).toContain('4.500.000');
+    expect(text).toContain('Bruto:');
+    expect(text).toContain('7.500.000');
+  });
+
+  it('muestra estado guiado hacia /calendario cuando no hay horario base configurado', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        capacidad_vendible: {
+          dias: 30,
+          tiene_horario_base: false,
+          minutos_libres_30d: 0,
+          pct_reserva_internos: 0,
+          minutos_vendibles_netos_30d: 0,
+        },
+      },
+    });
+    const card = el.querySelector(
+      '[aria-label="Capacidad vendible próximos 30 días"]',
+    ) as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('Configura tu horario base');
+    expect(text).not.toContain('Techo de ingresos neto');
+    const link = card.querySelector('a[href="/calendario"]');
+    expect(link).not.toBeNull();
+  });
+
+  it('muestra horas libres y aviso limpio cuando hay horario base pero no tarifa efectiva', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        tarifa_hora_facturable: undefined,
+        capacidad_vendible: {
+          dias: 30,
+          tiene_horario_base: true,
+          minutos_libres_30d: 900,
+          pct_reserva_internos: 0,
+          minutos_vendibles_netos_30d: 900,
+        },
+      },
+    });
+    const card = el.querySelector(
+      '[aria-label="Capacidad vendible próximos 30 días"]',
+    ) as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('15 h');
+    expect(text).toContain('Sin tarifa efectiva en Dic 2026');
+    expect(text).toContain('Registra tareas estimadas en proyectos con ingresos');
+  });
+
+  it('muestra la tarjeta de punto de equilibrio en estado de superávit', async () => {
+    await setup();
+    const card = el.querySelector('[aria-label="Punto de equilibrio en horas"]') as HTMLElement;
+    expect(card).not.toBeNull();
+
+    const text = card.textContent ?? '';
+    expect(text).toContain('Punto de equilibrio');
+    expect(text).toContain('+1 h por sobre equilibrio');
+    expect(text).toContain('2 h');
+    expect(text).toContain('3 h');
+    expect(text).toContain('200%');
+
+    const progress = card.querySelector('progress') as HTMLProgressElement;
+    expect(progress).not.toBeNull();
+    expect(progress.getAttribute('value')).toBe('100');
+    expect(progress.getAttribute('max')).toBe('100');
+    expect(progress.classList.contains('equilibrio-progress--deficit')).toBe(false);
+    expect(progress.getAttribute('aria-label')).toContain('200%');
+  });
+
+  it('muestra la tarjeta de punto de equilibrio en estado de déficit', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        revenue_total: 600_000,
+        revenue_atribuido: 600_000,
+        revenue_sin_proyecto: 0,
+        minutos_con_revenue: 120,
+        tarifa_hora_facturable: 300_000,
+        egresos_periodo: 1_500_000,
+        minutos_equilibrio: 300,
+        minutos_superavit_equilibrio: -180,
+        pct_equilibrio_cubierto: 40,
+      },
+    });
+    const card = el.querySelector('[aria-label="Punto de equilibrio en horas"]') as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('Faltan 3 h para cubrir egresos');
+    expect(text).toContain('5 h');
+    expect(text).toContain('2 h');
+    expect(text).toContain('40%');
+
+    const progress = card.querySelector('progress') as HTMLProgressElement;
+    expect(progress.getAttribute('value')).toBe('40');
+    expect(progress.classList.contains('equilibrio-progress--deficit')).toBe(true);
+  });
+
+  it('muestra estado informativo limpio cuando no hay tarifa efectiva pero sí egresos', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        revenue_total: 200_000,
+        revenue_atribuido: 0,
+        revenue_sin_proyecto: 200_000,
+        minutos_con_revenue: 0,
+        tarifa_hora_facturable: undefined,
+        egresos_periodo: 800_000,
+        minutos_equilibrio: undefined,
+        minutos_superavit_equilibrio: undefined,
+        pct_equilibrio_cubierto: 25,
+      },
+    });
+    const card = el.querySelector('[aria-label="Punto de equilibrio en horas"]') as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('Sin tarifa efectiva facturable');
+    expect(text).toContain('25% cubierto');
+    expect(card.querySelector('progress')).toBeNull();
+  });
+
+  it('muestra estado informativo limpio cuando no hay egresos en el período', async () => {
+    await setup({
+      datos: {
+        ...MOCK_RENTABILIDAD,
+        egresos_periodo: 0,
+        minutos_equilibrio: 0,
+        minutos_superavit_equilibrio: 180,
+        pct_equilibrio_cubierto: undefined,
+      },
+    });
+    const card = el.querySelector('[aria-label="Punto de equilibrio en horas"]') as HTMLElement;
+    const text = card.textContent ?? '';
+
+    expect(text).toContain('No hay egresos presupuestados en Dic 2026');
+    expect(card.querySelector('progress')).toBeNull();
   });
 
   it('muestra skeleton en carga inicial y alerta con reintento en error', async () => {

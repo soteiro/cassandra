@@ -172,7 +172,7 @@ func (h *AnaliticasHandler) Rentabilidad(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	res, err := h.repo.Rentabilidad(r.Context(), userID, periodo, anio, mes, soloCobrados, ahora.Location())
+	res, err := h.repo.Rentabilidad(r.Context(), userID, periodo, anio, mes, soloCobrados, ahora)
 	if err != nil {
 		dbError(w, "Error al calcular la rentabilidad por proyecto", err)
 		return

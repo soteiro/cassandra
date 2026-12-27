@@ -163,23 +163,45 @@ type FinanzasDesgloseItem struct {
 // RentabilidadResumen cruza tiempo estimado (estimacion_min) con ingresos
 // (finanzas_plantilla) consolidados por proyecto padre.
 type RentabilidadResumen struct {
-	Periodo              string                 `json:"periodo"` // mes | 3m | 6m | anio | historico
-	Anio                 int                    `json:"anio"`
-	Mes                  int                    `json:"mes"`
-	Etiqueta             string                 `json:"etiqueta"`
-	SoloCobrados         bool                   `json:"solo_cobrados"`
-	RevenueTotal         int                    `json:"revenue_total"`
-	RevenueAtribuido     int                    `json:"revenue_atribuido"`
-	RevenueSinProyecto   int                    `json:"revenue_sin_proyecto"`
-	MinutosTotales       int                    `json:"minutos_totales"`
-	MinutosConRevenue    int                    `json:"minutos_con_revenue"`
-	MinutosSinRevenue    int                    `json:"minutos_sin_revenue"`
-	PctTiempoConRevenue  *float64               `json:"pct_tiempo_con_revenue,omitempty"`
-	PctTiempoSinRevenue  *float64               `json:"pct_tiempo_sin_revenue,omitempty"`
-	TarifaHoraFacturable *int                   `json:"tarifa_hora_facturable,omitempty"`
-	TarifaHoraGlobal     *int                   `json:"tarifa_hora_global,omitempty"`
-	ConRevenue           []RentabilidadProyecto `json:"con_revenue"`
-	SinRevenue           []RentabilidadProyecto `json:"sin_revenue"`
+	Periodo                    string                     `json:"periodo"` // mes | 3m | 6m | anio | historico
+	Anio                       int                        `json:"anio"`
+	Mes                        int                        `json:"mes"`
+	Etiqueta                   string                     `json:"etiqueta"`
+	SoloCobrados               bool                       `json:"solo_cobrados"`
+	RevenueTotal               int                        `json:"revenue_total"`
+	RevenueAtribuido           int                        `json:"revenue_atribuido"`
+	RevenueSinProyecto         int                        `json:"revenue_sin_proyecto"`
+	MinutosTotales             int                        `json:"minutos_totales"`
+	MinutosConRevenue          int                        `json:"minutos_con_revenue"`
+	MinutosSinRevenue          int                        `json:"minutos_sin_revenue"`
+	MinutosRealesTotales       int                        `json:"minutos_reales_totales"`
+	MinutosRealesConRevenue    int                        `json:"minutos_reales_con_revenue"`
+	PctTiempoConRevenue        *float64                   `json:"pct_tiempo_con_revenue,omitempty"`
+	PctTiempoSinRevenue        *float64                   `json:"pct_tiempo_sin_revenue,omitempty"`
+	TarifaHoraFacturable       *int                       `json:"tarifa_hora_facturable,omitempty"`
+	TarifaHoraGlobal           *int                       `json:"tarifa_hora_global,omitempty"`
+	TarifaHoraFacturableReal   *int                       `json:"tarifa_hora_facturable_real,omitempty"`
+	TarifaHoraGlobalReal       *int                       `json:"tarifa_hora_global_real,omitempty"`
+	RatioEstimadoRealGlobal    *float64                   `json:"ratio_estimado_real_global,omitempty"`
+	EgresosPeriodo             int                        `json:"egresos_periodo"`
+	MinutosEquilibrio          *int                       `json:"minutos_equilibrio,omitempty"`
+	MinutosSuperavitEquilibrio *int                       `json:"minutos_superavit_equilibrio,omitempty"`
+	PctEquilibrioCubierto      *float64                   `json:"pct_equilibrio_cubierto,omitempty"`
+	CapacidadVendible          CapacidadVendibleAnalitica `json:"capacidad_vendible"`
+	ConRevenue                 []RentabilidadProyecto     `json:"con_revenue"`
+	SinRevenue                 []RentabilidadProyecto     `json:"sin_revenue"`
+}
+
+// CapacidadVendibleAnalitica proyecta la disponibilidad libre real del calendario en
+// los próximos 30 días cruzada con el mix de tiempo sin revenue y la tarifa efectiva.
+type CapacidadVendibleAnalitica struct {
+	Dias                     int     `json:"dias"`
+	TieneHorarioBase         bool    `json:"tiene_horario_base"`
+	MinutosLibres30d         int     `json:"minutos_libres_30d"`
+	PctReservaInternos       float64 `json:"pct_reserva_internos"`
+	MinutosVendiblesNetos30d int     `json:"minutos_vendibles_netos_30d"`
+	RevenuePotencialBruto    *int    `json:"revenue_potencial_bruto,omitempty"`
+	RevenuePotencialNeto     *int    `json:"revenue_potencial_neto,omitempty"`
 }
 
 type RentabilidadProyecto struct {
@@ -189,10 +211,15 @@ type RentabilidadProyecto struct {
 	Revenue             int      `json:"revenue"`
 	IngresosCount       int      `json:"ingresos_count"`
 	MinutosEstimados    int      `json:"minutos_estimados"`
+	MinutosReales       int      `json:"minutos_reales"`
 	TareasTerminadas    int      `json:"tareas_terminadas"`
 	TareasConEstimacion int      `json:"tareas_con_estimacion"`
 	TareasSinEstimacion int      `json:"tareas_sin_estimacion"`
+	TareasConTiempoReal int      `json:"tareas_con_tiempo_real"`
 	TarifaHora          *int     `json:"tarifa_hora,omitempty"`
+	TarifaHoraReal      *int     `json:"tarifa_hora_real,omitempty"`
+	RatioEstimadoReal   *float64 `json:"ratio_estimado_real,omitempty"`
+	MovimientosAgente   int      `json:"movimientos_agente"`
 	PctRevenue          *float64 `json:"pct_revenue,omitempty"`
 	PctTiempo           *float64 `json:"pct_tiempo,omitempty"`
 }
