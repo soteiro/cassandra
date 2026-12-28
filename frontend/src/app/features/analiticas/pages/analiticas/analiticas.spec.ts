@@ -104,6 +104,8 @@ const MOCK_RESUMEN: AnaliticasResumen = {
       prioridad: 'Alta',
       tareas_abiertas: 8,
       tareas_terminadas_periodo: 5,
+      minutos_estimados_periodo: 180,
+      minutos_reales_periodo: 95,
       minutos_bloques_periodo: 180,
       logs_agente_periodo: 11,
       logs_manuales_periodo: 2,
@@ -116,6 +118,8 @@ const MOCK_RESUMEN: AnaliticasResumen = {
       prioridad: 'Alta',
       tareas_abiertas: 4,
       tareas_terminadas_periodo: 0,
+      minutos_estimados_periodo: 0,
+      minutos_reales_periodo: 0,
       minutos_bloques_periodo: 0,
       logs_agente_periodo: 0,
       logs_manuales_periodo: 0,
@@ -216,6 +220,10 @@ describe('Analiticas', () => {
     expect(text).toContain('14');
     expect(text).toContain('Decisión analíticas');
     expect(text).toContain('Sin avance');
+    expect(text).toContain('Real / Estimado');
+    expect(text).toContain('1h 35m');
+    expect(text).toContain('3h');
+    expect(text).toContain('-1h 25m');
     expect(text).toContain('2 tareas abiertas sin estimación');
     expect(text).not.toContain('Presupuesto mensual');
   });

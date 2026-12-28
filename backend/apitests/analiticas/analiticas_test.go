@@ -181,7 +181,8 @@ func TestAnaliticasDatosYAislamiento(t *testing.T) {
 	if res.LogsMemoria.TotalMovimientos != 2 || res.LogsMemoria.MovimientosAgente != 1 || res.LogsMemoria.MovimientosManuales != 1 {
 		t.Fatalf("logs_memoria inesperado: %+v", res.LogsMemoria)
 	}
-	if len(res.Proyectos) != 1 || res.Proyectos[0].Nombre != "Cassandra" || res.Proyectos[0].LogsAgentePeriodo != 1 {
+	if len(res.Proyectos) != 1 || res.Proyectos[0].Nombre != "Cassandra" || res.Proyectos[0].LogsAgentePeriodo != 1 ||
+		res.Proyectos[0].MinutosEstimadosPeriodo != 60 || res.Proyectos[0].MinutosRealesPeriodo != 75 {
 		t.Fatalf("proyectos inesperado (posible fuga de Beto): %+v", res.Proyectos)
 	}
 	if res.Finanzas.PeriodoTotal.TotalIngresos != 1000000 || res.Finanzas.PeriodoTotal.TotalEgresos != 450000 ||
@@ -219,5 +220,40 @@ func TestAnaliticasDatosYAislamiento(t *testing.T) {
 	if resCruce.Finanzas.Anio != anio || resCruce.Finanzas.Mes != mes || resCruce.Finanzas.PeriodoTotal.TotalIngresos != 1000000 {
 		t.Fatalf("cruce de mes duplicó ingresos: anio=%d mes=%d ingresos=%d",
 			resCruce.Finanzas.Anio, resCruce.Finanzas.Mes, resCruce.Finanzas.PeriodoTotal.TotalIngresos)
+	}
+}
+
+func TestAnaliticasEsfuerzoRealVsEstimadoAntiDobleConteo(t *testing.T) {
+	api, ana, _ := setup(t)
+
+	proj := ok(t, api.Do(ana, http.MethodPost, "/api/proyects", map[string]any{
+		"nombre": "Proyecto Hoja", "descripcion": "d", "por_que": "p", "para_que": "q",
+		"criterio_finalizacion": "c", "prioridad": "Alta", "estado": "En Proceso",
+	})).ID(t)
+
+	// Tarea padre (est 180, real 90) + 2 subtareas (est 60/real 20 y est 45/real 15) -> debe sumar solo subtareas (est 105, real 35)
+	padre := ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
+		"nombre": "Epic", "proyect_id": proj, "estado": "Abierto", "estimacion_min": 180,
+	})).ID(t)
+	s1 := ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
+		"nombre": "Sub 1", "proyect_id": proj, "tarea_padre_id": padre, "estado": "Abierto", "estimacion_min": 60,
+	})).ID(t)
+	s2 := ok(t, api.Do(ana, http.MethodPost, "/api/tareas", map[string]any{
+		"nombre": "Sub 2", "proyect_id": proj, "tarea_padre_id": padre, "estado": "Abierto", "estimacion_min": 45,
+	})).ID(t)
+
+	ok(t, api.Do(ana, http.MethodPut, apitest.Path("/api/tareas/%d", s1), map[string]any{"estado": "Terminado", "tiempo_real_min": 20}))
+	ok(t, api.Do(ana, http.MethodPut, apitest.Path("/api/tareas/%d", s2), map[string]any{"estado": "Terminado", "tiempo_real_min": 15}))
+	ok(t, api.Do(ana, http.MethodPut, apitest.Path("/api/tareas/%d", padre), map[string]any{"estado": "Terminado", "tiempo_real_min": 90}))
+
+	var res models.AnaliticasResumen
+	ok(t, api.Do(ana, http.MethodGet, "/api/analiticas?rango=7d", nil)).JSON(t, &res)
+	if len(res.Proyectos) != 1 {
+		t.Fatalf("esperaba 1 proyecto, obtuve %d", len(res.Proyectos))
+	}
+	p := res.Proyectos[0]
+	if p.MinutosEstimadosPeriodo != 105 || p.MinutosRealesPeriodo != 35 {
+		t.Fatalf("anti-doble conteo esfuerzo proyecto falló: got est=%d real=%d; want est=105 real=35",
+			p.MinutosEstimadosPeriodo, p.MinutosRealesPeriodo)
 	}
 }

@@ -1650,17 +1650,30 @@ function analiticasResumen(req: MockRequest): MockResponse {
       .map((p) => {
         const tp = tareas.filter((t) => t.proyect_id === p.id);
         const lp = logsEnRango.filter((l) => l.proyecto_id === p.id);
+        const terminadasEnRango = tp.filter((t) => {
+          if (!t.fecha_terminado) return false;
+          const ms = new Date(t.fecha_terminado).getTime();
+          return ms >= inicioMs && ms < finMs;
+        });
+        const tieneSubConEst = (id: number) =>
+          tp.some((sub) => sub.tarea_padre_id === id && sub.estimacion_min != null);
+        const tieneSubConReal = (id: number) =>
+          tp.some((sub) => sub.tarea_padre_id === id && sub.tiempo_real_min != null);
         return {
           proyecto_id: p.id,
           nombre: p.nombre,
           estado: p.estado,
           prioridad: p.prioridad,
           tareas_abiertas: tp.filter((t) => !TERMINADOS.includes(t.estado ?? '')).length,
-          tareas_terminadas_periodo: tp.filter((t) => {
-            if (!t.fecha_terminado) return false;
-            const ms = new Date(t.fecha_terminado).getTime();
-            return ms >= inicioMs && ms < finMs;
-          }).length,
+          tareas_terminadas_periodo: terminadasEnRango.length,
+          minutos_estimados_periodo: terminadasEnRango.reduce(
+            (acc, t) => acc + (!tieneSubConEst(t.id) ? (t.estimacion_min ?? 0) : 0),
+            0,
+          ),
+          minutos_reales_periodo: terminadasEnRango.reduce(
+            (acc, t) => acc + (!tieneSubConReal(t.id) ? (t.tiempo_real_min ?? 0) : 0),
+            0,
+          ),
           minutos_bloques_periodo: 0,
           logs_agente_periodo: lp.filter((l) => l.gestionado).length,
           logs_manuales_periodo: lp.filter((l) => !l.gestionado).length,

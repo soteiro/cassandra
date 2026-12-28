@@ -454,13 +454,41 @@ func (r *AnaliticasRepository) analiticasLogs(ctx context.Context, userID int, i
 
 func (r *AnaliticasRepository) esfuerzoProyectos(ctx context.Context, userID int, d0, d1, inicioTS, finTS, ahora time.Time) ([]models.EsfuerzoProyectoAnalitica, error) {
 	rows, err := r.db.Query(ctx, `
-		WITH tareas_agg AS (
+		WITH tareas_base AS (
+			SELECT t.id,
+			       t.proyecto_id,
+			       t.estado,
+			       t.fecha_terminado,
+			       t.fecha_actualizacion,
+			       t.estimacion_min,
+			       t.tiempo_real_min,
+			       EXISTS (
+			           SELECT 1
+			           FROM tareas_proyectos sub
+			           WHERE sub.user_id = t.user_id
+			             AND sub.tarea_padre_id = t.id
+			             AND sub.eliminado = false
+			             AND sub.estimacion_min IS NOT NULL
+			       ) AS tiene_sub_con_est,
+			       EXISTS (
+			           SELECT 1
+			           FROM tareas_proyectos sub
+			           WHERE sub.user_id = t.user_id
+			             AND sub.tarea_padre_id = t.id
+			             AND sub.eliminado = false
+			             AND sub.tiempo_real_min IS NOT NULL
+			       ) AS tiene_sub_con_real
+			FROM tareas_proyectos t
+			WHERE t.user_id = $1 AND t.eliminado = false
+		),
+		tareas_agg AS (
 			SELECT proyecto_id,
 			       COUNT(*) FILTER (WHERE COALESCE(estado, '') NOT IN ('Terminado', 'Completado'))::int AS abiertas,
 			       COUNT(*) FILTER (WHERE fecha_terminado >= $2 AND fecha_terminado < $3)::int AS terminadas_periodo,
+			       COALESCE(SUM(estimacion_min) FILTER (WHERE fecha_terminado >= $2 AND fecha_terminado < $3 AND NOT tiene_sub_con_est), 0)::int AS minutos_estimados_periodo,
+			       COALESCE(SUM(tiempo_real_min) FILTER (WHERE fecha_terminado >= $2 AND fecha_terminado < $3 AND NOT tiene_sub_con_real), 0)::int AS minutos_reales_periodo,
 			       MAX(fecha_actualizacion) AS ultima_tarea
-			FROM tareas_proyectos
-			WHERE user_id = $1 AND eliminado = false
+			FROM tareas_base
 			GROUP BY proyecto_id
 		),
 		bloques_agg AS (
@@ -485,6 +513,8 @@ func (r *AnaliticasRepository) esfuerzoProyectos(ctx context.Context, userID int
 		SELECT p.id, p.nombre, p.estado, p.prioridad,
 		       COALESCE(ta.abiertas, 0),
 		       COALESCE(ta.terminadas_periodo, 0),
+		       COALESCE(ta.minutos_estimados_periodo, 0),
+		       COALESCE(ta.minutos_reales_periodo, 0),
 		       COALESCE(ba.mins_periodo, 0),
 		       COALESCE(la.logs_agente, 0),
 		       COALESCE(la.logs_manuales, 0),
@@ -513,7 +543,9 @@ func (r *AnaliticasRepository) esfuerzoProyectos(ctx context.Context, userID int
 		var item models.EsfuerzoProyectoAnalitica
 		if err := rows.Scan(
 			&item.ProyectoID, &item.Nombre, &item.Estado, &item.Prioridad,
-			&item.TareasAbiertas, &item.TareasTerminadasPeriodo, &item.MinutosBloquesPeriodo,
+			&item.TareasAbiertas, &item.TareasTerminadasPeriodo,
+			&item.MinutosEstimadosPeriodo, &item.MinutosRealesPeriodo,
+			&item.MinutosBloquesPeriodo,
 			&item.LogsAgentePeriodo, &item.LogsManualesPeriodo, &item.UltimaActividad,
 		); err != nil {
 			return nil, err
