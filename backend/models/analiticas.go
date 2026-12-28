@@ -113,6 +113,8 @@ type EsfuerzoProyectoAnalitica struct {
 	Prioridad               string     `json:"prioridad"`
 	TareasAbiertas          int        `json:"tareas_abiertas"`
 	TareasTerminadasPeriodo int        `json:"tareas_terminadas_periodo"`
+	MinutosEstimadosPeriodo int        `json:"minutos_estimados_periodo"`
+	MinutosRealesPeriodo    int        `json:"minutos_reales_periodo"`
 	MinutosBloquesPeriodo   int        `json:"minutos_bloques_periodo"`
 	LogsAgentePeriodo       int        `json:"logs_agente_periodo"`
 	LogsManualesPeriodo     int        `json:"logs_manuales_periodo"`

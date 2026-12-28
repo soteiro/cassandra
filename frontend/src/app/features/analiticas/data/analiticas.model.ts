@@ -127,6 +127,8 @@ export interface EsfuerzoProyectoAnalitica {
   prioridad: string;
   tareas_abiertas: number;
   tareas_terminadas_periodo: number;
+  minutos_estimados_periodo: number;
+  minutos_reales_periodo: number;
   minutos_bloques_periodo: number;
   logs_agente_periodo: number;
   logs_manuales_periodo: number;
