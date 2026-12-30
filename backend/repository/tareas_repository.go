@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	tareaSelectColumns        = `id, nombre, descripcion, comentario, fecha_creacion, fecha_terminado, fecha_actualizacion, estado, prioridad, user_id, proyecto_id, tarea_padre_id, persona_id, fecha_inicio, fecha_limite, estimacion_min, tiempo_real_min`
-	tareaSelectColumnsAliased = `t.id, t.nombre, t.descripcion, t.comentario, t.fecha_creacion, t.fecha_terminado, t.fecha_actualizacion, t.estado, t.prioridad, t.user_id, t.proyecto_id, t.tarea_padre_id, t.persona_id, t.fecha_inicio, t.fecha_limite, t.estimacion_min, t.tiempo_real_min`
+	tareaSelectColumns        = `id, nombre, COALESCE(descripcion, ''), COALESCE(comentario, ''), fecha_creacion, fecha_terminado, fecha_actualizacion, estado, COALESCE(prioridad, 'normal'), user_id, proyecto_id, tarea_padre_id, persona_id, fecha_inicio, fecha_limite, estimacion_min, tiempo_real_min`
+	tareaSelectColumnsAliased = `t.id, t.nombre, COALESCE(t.descripcion, ''), COALESCE(t.comentario, ''), t.fecha_creacion, t.fecha_terminado, t.fecha_actualizacion, t.estado, COALESCE(t.prioridad, 'normal'), t.user_id, t.proyecto_id, t.tarea_padre_id, t.persona_id, t.fecha_inicio, t.fecha_limite, t.estimacion_min, t.tiempo_real_min`
 )
 
 const (
@@ -458,7 +458,7 @@ func updateTarea(ctx context.Context, tx pgx.Tx, id int, userID int, req *models
 				ELSE fecha_terminado
 			END
 		WHERE id = @id AND user_id = @user_id AND eliminado = false
-		RETURNING id, nombre, descripcion, comentario, estado, prioridad, fecha_terminado, eliminado, tarea_padre_id, persona_id, fecha_inicio, fecha_limite, estimacion_min, tiempo_real_min
+		RETURNING id, nombre, COALESCE(descripcion, ''), COALESCE(comentario, ''), estado, COALESCE(prioridad, 'normal'), fecha_terminado, eliminado, tarea_padre_id, persona_id, fecha_inicio, fecha_limite, estimacion_min, tiempo_real_min
 	`
 
 	args := pgx.NamedArgs{
