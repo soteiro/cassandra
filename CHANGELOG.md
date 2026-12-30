@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.42.0](https://github.com/soteiro/cassandra/compare/v0.41.1...v0.42.0) (2026-12-30)
+
+
+### Features
+
+* **analiticas:** agregar analíticas comerciales y mover API Docs a Configuración ([5bf9c16](https://github.com/soteiro/cassandra/commit/5bf9c16ef08cfc5615d3fc24ce5bc512e8c9fe9b))
+* **analiticas:** mostrar tiempo real vs. estimado en esfuerzo por proyecto ([14e7488](https://github.com/soteiro/cassandra/commit/14e7488c6954a5ccf9173a7985687c74a4f5f6b8))
+* **analiticas:** mostrar tiempo real vs. estimado en esfuerzo por proyecto ([4dbcfab](https://github.com/soteiro/cassandra/commit/4dbcfab91c510a7c4e1977248e62b759a8433ba3))
+* **bitacora:** separar Bitácora Personal del módulo CRM ([89753e8](https://github.com/soteiro/cassandra/commit/89753e8229980da284e1ce90cbd84b57bdac28b6))
+* **crm:** CRM comercial freelance, oportunidades, vínculos y analíticas ([#501](https://github.com/soteiro/cassandra/issues/501)) ([f3e554c](https://github.com/soteiro/cassandra/commit/f3e554cee78d7f4a1630a08b2fdf45cd8a8bc774))
+* **crm:** evolucionar contactos, interacciones y UI comercial de consulta rápida ([530ef11](https://github.com/soteiro/cassandra/commit/530ef1182e01232eb7be5f73f166ecf54532f6ab))
+* **crm:** implementar oportunidades comerciales y cierre post-mortem ([1bd8b75](https://github.com/soteiro/cassandra/commit/1bd8b7559349c2d8d6ab1136d82fbdad5b6a19f1))
+* **crm:** vincular contactos CRM con proyectos y tareas ([2df1217](https://github.com/soteiro/cassandra/commit/2df1217dfb97e863c60c6dd153d7cb6b27b69da7))
+
+
+### Bug Fixes
+
+* **crm:** limpiar displayedItem al eliminar interacción y ajustar selector E2E en Bitácora ([bbfe336](https://github.com/soteiro/cassandra/commit/bbfe336851c59906332dfb5a13fa2673cd24e069))
+* **tareas:** tolerar descripcion, comentario y prioridad NULL al leer tareas ([53eef64](https://github.com/soteiro/cassandra/commit/53eef642268ea6bb493eb79034e8de465154fd26))
+
 ## [0.41.1](https://github.com/soteiro/cassandra/compare/v0.41.0...v0.41.1) (2026-12-27)
 
 
