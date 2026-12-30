@@ -11,12 +11,16 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Task, TaskPrioridad } from '../../data/task.model';
 import { TaskService } from '../../data/task.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { BackButtonService } from '../../../../core/platform/back-button.service';
 import { NotaService } from '../../../notas/data/nota.service';
 import { NotaProyecto } from '../../../notas/data/nota.model';
+import { PersonaService } from '../../../crm/data/persona.service';
+import { PersonaResponse } from '../../../crm/data/persona.model';
+import { environment } from '../../../../../environments/environment';
 import {
   LucideX,
   LucideCheck,
@@ -27,6 +31,8 @@ import {
   LucideFileText,
   LucideCopy,
   LucideCalendarClock,
+  LucideUser,
+  LucideExternalLink,
 } from '@lucide/angular';
 import { TaskStatusSelect } from '../task-status-select/task-status-select';
 import { TaskPrioritySelect } from '../task-priority-select/task-priority-select';
@@ -40,6 +46,7 @@ import { PlanificacionResult } from '../../data/planificacion.model';
   selector: 'app-task-detail-modal',
   imports: [
     CommonModule,
+    RouterLink,
     ReservarTiempo,
     LucideCalendarClock,
     FormsModule,
@@ -51,6 +58,8 @@ import { PlanificacionResult } from '../../data/planificacion.model';
     LucideCornerDownRight,
     LucideFileText,
     LucideCopy,
+    LucideUser,
+    LucideExternalLink,
     TaskStatusSelect,
     TaskPrioritySelect,
   ],
@@ -61,6 +70,10 @@ export class TaskDetailModal {
   private readonly notaService = inject(NotaService);
   private readonly toastService = inject(ToastService);
   private readonly backButtonService = inject(BackButtonService);
+  private readonly personaService = inject(PersonaService);
+
+  protected readonly isDemo = environment.demo;
+  protected readonly contactos = signal<PersonaResponse[]>([]);
 
   // Inputs
   isOpen = input<boolean>(false);
@@ -97,6 +110,8 @@ export class TaskDetailModal {
   opcionesEstimacion = computed(() => opcionesEstimacion(this.estimacion()));
   /** Minutos reales invertidos; null = sin registrar. */
   tiempoReal = signal<number | null>(null);
+  /** Contacto CRM vinculado (ej. cliente/tercero que bloquea la tarea). */
+  personaId = signal<number | null>(null);
 
   comparacionTiempo = computed(() => {
     const est = this.estimacion();
@@ -204,12 +219,19 @@ export class TaskDetailModal {
     this.fechaLimite.set(isoADia(t.fecha_limite));
     this.estimacion.set(t.estimacion_min ?? null);
     this.tiempoReal.set(t.tiempo_real_min ?? null);
+    this.personaId.set(t.persona_id ?? null);
     this.nuevaSubtareaNombre.set('');
     this.isSaving.set(false);
     this.isDeleting.set(false);
     this.newNotaTexto.set('');
     this.isSavingNota.set(false);
     this.loadTaskNotas(t.id);
+    if (!this.isDemo) {
+      this.personaService.fetchPersonas().subscribe({
+        next: (list) => this.contactos.set((list ?? []).filter((p) => !p.es_yo)),
+        error: () => {},
+      });
+    }
   }
 
   ngOnDestroy() {
@@ -251,6 +273,13 @@ export class TaskDetailModal {
 
     this.isSaving.set(true);
 
+    const personaIdVal = this.personaId();
+    const personaPatch = personaIdVal
+      ? { persona_id: personaIdVal }
+      : t.persona_id
+        ? { clear_persona_id: true }
+        : {};
+
     this.taskService
       .updateTask(t.id, {
         nombre: nombreVal,
@@ -264,6 +293,7 @@ export class TaskDetailModal {
           ? { estimacion_min: this.estimacion()! }
           : { clear_estimacion: true }),
         ...(real ? { tiempo_real_min: real } : { clear_tiempo_real: true }),
+        ...personaPatch,
       })
       .subscribe({
         next: () => {
@@ -278,6 +308,10 @@ export class TaskDetailModal {
           t.fecha_limite = limite;
           t.estimacion_min = this.estimacion();
           t.tiempo_real_min = real;
+          t.persona_id = personaIdVal;
+          t.persona_nombre = personaIdVal
+            ? (this.contactos().find((c) => c.id === personaIdVal)?.nombre ?? t.persona_nombre)
+            : null;
           this.taskUpdated.emit();
           this.onClose();
         },

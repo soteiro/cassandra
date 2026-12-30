@@ -3,7 +3,7 @@ import { authGuard } from './core/auth/auth.guard';
 import { serverConfiguredGuard } from './core/server/server-configured.guard';
 import { environment } from '../environments/environment';
 
-/** La demo de portafolio no incluye CRM ni finanzas: esas rutas caen al inicio. */
+/** La demo de portafolio no incluye CRM, bitácora ni finanzas: esas rutas caen al inicio. */
 const fueraDeLaDemo = () => !environment.demo;
 
 export const routes: Routes = [
@@ -39,6 +39,12 @@ export const routes: Routes = [
         path: 'crm',
         canMatch: [fueraDeLaDemo],
         loadChildren: () => import('./features/crm/crm.routes').then((m) => m.crmRoutes),
+      },
+      {
+        path: 'bitacora',
+        canMatch: [fueraDeLaDemo],
+        loadChildren: () =>
+          import('./features/bitacora/bitacora.routes').then((m) => m.bitacoraRoutes),
       },
       {
         path: 'persona/:id',
@@ -79,7 +85,8 @@ export const routes: Routes = [
       },
       {
         path: 'docs',
-        loadChildren: () => import('./features/docs/docs.routes').then((m) => m.docsRoutes),
+        redirectTo: 'configuracion/docs',
+        pathMatch: 'full',
       },
     ],
   },

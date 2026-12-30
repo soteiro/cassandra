@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
-import { ReflexionesView } from './reflexiones-view';
+import { Bitacora } from './bitacora';
 import { ReflexionService } from '../../data/reflexion.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { ReflexionResponse, ReflexionTipo } from '../../data/reflexion.model';
@@ -19,9 +19,9 @@ function refl(id: number, tipo: ReflexionTipo, reflexion = 'texto'): ReflexionRe
   };
 }
 
-describe('ReflexionesView', () => {
-  let component: ReflexionesView;
-  let fixture: ComponentFixture<ReflexionesView>;
+describe('Bitacora', () => {
+  let component: Bitacora;
+  let fixture: ComponentFixture<Bitacora>;
   let tipoArg: () => string | null;
   let resource: {
     value: ReturnType<typeof signal<ReflexionResponse[] | undefined>>;
@@ -61,7 +61,7 @@ describe('ReflexionesView', () => {
     toast = { success: vi.fn(), error: vi.fn() };
 
     await TestBed.configureTestingModule({
-      imports: [ReflexionesView],
+      imports: [Bitacora],
       providers: [
         provideRouter([]),
         { provide: ReflexionService, useValue: service },
@@ -69,13 +69,23 @@ describe('ReflexionesView', () => {
       ],
     }).compileComponents();
 
-    fixture = TestBed.createComponent(ReflexionesView);
+    fixture = TestBed.createComponent(Bitacora);
     component = fixture.componentInstance;
     await fixture.whenStable();
   });
 
-  it('should create', () => {
+  it('should create and render standalone heading', () => {
     expect(component).toBeTruthy();
+    const heading = (fixture.nativeElement as HTMLElement).querySelector('h1');
+    expect(heading?.textContent).toContain('Bitácora Personal');
+  });
+
+  it('reloads entries when refresh button is clicked', () => {
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button[aria-label="Recargar bitácora"]',
+    )!;
+    button.click();
+    expect(resource.reload).toHaveBeenCalledTimes(1);
   });
 
   it('setFilter drives the resource tipo signal', () => {
@@ -95,18 +105,6 @@ describe('ReflexionesView', () => {
     expect(component.wordCount()).toBe(0);
     component.nuevoTexto.set('  hola   mundo\nbonito ');
     expect(component.wordCount()).toBe(3);
-  });
-
-  it('avatarUrl depends on the persona input', () => {
-    expect(component.avatarUrl).toBe('https://robohash.org/yo?size=200x200');
-    fixture.componentRef.setInput('persona', {
-      id: 5,
-      user_id: 1,
-      nombre: 'Yo',
-      fecha_creacion: '',
-      eliminado: false,
-    });
-    expect(component.avatarUrl).toBe('https://robohash.org/5?size=200x200');
   });
 
   it('createReflexion ignores empty text', () => {

@@ -11,7 +11,9 @@ import {
   LucideTrash2,
   LucideTarget,
   LucideChevronDown,
+  LucideUser,
 } from '@lucide/angular';
+import { environment } from '../../../../../environments/environment';
 import { haceCuanto } from '../../../../shared/utils/fecha.util';
 import { rangoSemanas } from '../../utils/pronostico.util';
 
@@ -30,10 +32,12 @@ const CLAVE_PROPOSITO = 'cassandra.proyecto.mostrarProposito';
     LucideTrash2,
     LucideTarget,
     LucideChevronDown,
+    LucideUser,
   ],
   templateUrl: './project-header.html',
 })
 export class ProjectHeader {
+  protected readonly isDemo = environment.demo;
   project = input.required<ProjectResponse>();
   pronostico = input<PronosticoProyecto | null | undefined>(null);
   isReloadingTasks = input(false);

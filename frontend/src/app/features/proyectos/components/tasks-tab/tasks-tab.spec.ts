@@ -7,6 +7,7 @@ import { TasksTab } from './tasks-tab';
 import { Task } from '../../../tareas/data/task.model';
 import { TaskService } from '../../../tareas/data/task.service';
 import { NotaService } from '../../../notas/data/nota.service';
+import { PersonaService } from '../../../crm/data/persona.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 
 const makeTask = (overrides: Partial<Task> = {}): Task => ({
@@ -50,6 +51,12 @@ describe('TasksTab', () => {
         provideRouter([]),
         { provide: TaskService, useValue: taskService },
         { provide: NotaService, useValue: { getNotasByTareaId: vi.fn().mockReturnValue(of([])) } },
+        {
+          provide: PersonaService,
+          useValue: {
+            fetchPersonas: vi.fn().mockReturnValue(of([])),
+          },
+        },
         { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();
@@ -84,6 +91,19 @@ describe('TasksTab', () => {
       await render();
       expect(el.textContent).toContain('Pendiente A');
       expect(el.textContent).not.toContain('Hecha B');
+    });
+    it('should render blocked external contact badge when task has persona_id', async () => {
+      fixture.componentRef.setInput('tareas', [
+        makeTask({
+          id: 9,
+          nombre: 'Esperar accesos',
+          estado: 'Bloqueado',
+          persona_id: 4,
+          persona_nombre: 'Carlos Accesos',
+        }),
+      ]);
+      await render();
+      expect(el.textContent).toContain('Esperando a Carlos Accesos');
     });
   });
 

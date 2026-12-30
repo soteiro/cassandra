@@ -1,0 +1,28 @@
+info:
+  name: create oportunidad
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{base_url}}/api/oportunidades"
+  body:
+    type: json
+    data: |-
+      {
+        "persona_id": {{persona_id}},
+        "titulo": "Rediseño plataforma web",
+        "etapa": "exploracion",
+        "monto_estimado": 1500000,
+        "origen": "Referido",
+        "proximo_seguimiento_fecha": "2027-01-15",
+        "proximo_seguimiento_nota": "Enviar propuesta comercial",
+        "notas": "Requieren entrega en 6 semanas"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

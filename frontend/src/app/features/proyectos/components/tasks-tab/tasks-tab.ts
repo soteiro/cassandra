@@ -1,11 +1,13 @@
 import { Component, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TaskService } from '../../../tareas/data/task.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { Task, TaskPrioridad } from '../../../tareas/data/task.model';
 import { ConfirmModal } from '../../../../shared/ui/confirm-modal/confirm-modal';
 import { TaskDetailModal } from '../../../tareas/components/task-detail-modal/task-detail-modal';
+import { environment } from '../../../../../environments/environment';
 import {
   LucideChevronDown,
   LucideChevronRight,
@@ -16,6 +18,7 @@ import {
   LucideCheckCheck,
   LucideCornerDownRight,
   LucideMessageCircleMore,
+  LucideUser,
 } from '@lucide/angular';
 import { TaskStatusSelect } from '../../../tareas/components/task-status-select/task-status-select';
 import { TaskPrioritySelect } from '../../../tareas/components/task-priority-select/task-priority-select';
@@ -26,6 +29,7 @@ import { getTaskPriorityBorderClass } from '../../../tareas/utils/task-styles.ut
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     ConfirmModal,
     TaskDetailModal,
     TaskStatusSelect,
@@ -39,10 +43,12 @@ import { getTaskPriorityBorderClass } from '../../../tareas/utils/task-styles.ut
     LucideCheckCheck,
     LucideCornerDownRight,
     LucideMessageCircleMore,
+    LucideUser,
   ],
   templateUrl: './tasks-tab.html',
 })
 export class TasksTab {
+  protected readonly isDemo = environment.demo;
   projectId = input.required<number>();
   tareas = input<Task[]>([]);
   isLoading = input<boolean>(false);
@@ -349,6 +355,14 @@ export class TasksTab {
 
   getPriorityBorderClass(prioridad?: string, isSubtask = false): string {
     return getTaskPriorityBorderClass(prioridad, isSubtask);
+  }
+
+  diasEsperando(task: Task): number {
+    const ref = task.fecha_actualizacion || task.fecha_creacion;
+    if (!ref) return 0;
+    const parsed = new Date(ref);
+    if (Number.isNaN(parsed.getTime())) return 0;
+    return Math.max(0, Math.floor((Date.now() - parsed.getTime()) / (1000 * 60 * 60 * 24)));
   }
 
   openEditTask(task: Task) {

@@ -89,7 +89,14 @@ func (h *TareasHandler) CreateTarea(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req.UserID = userID
-	if !requireOwned(w, r, h.owner, userID, repository.Ref{Recurso: repository.Proyecto, ID: req.ProjectID}, repository.Ref{Recurso: repository.Tarea, ID: idOf(req.TareaPadreID)}) {
+	if req.PersonaID != nil && *req.PersonaID <= 0 {
+		req.PersonaID = nil
+	}
+	if !requireOwned(w, r, h.owner, userID,
+		repository.Ref{Recurso: repository.Proyecto, ID: req.ProjectID},
+		repository.Ref{Recurso: repository.Tarea, ID: idOf(req.TareaPadreID)},
+		repository.Ref{Recurso: repository.Persona, ID: idOf(req.PersonaID)},
+	) {
 		return
 	}
 
@@ -234,7 +241,16 @@ func (h *TareasHandler) UpdateTarea(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !requireOwned(w, r, h.owner, userID, repository.Ref{Recurso: repository.Tarea, ID: idOf(req.TareaPadreID)}) {
+	if req.PersonaID != nil && *req.PersonaID <= 0 {
+		clear := true
+		req.ClearPersonaID = &clear
+		req.PersonaID = nil
+	}
+
+	if !requireOwned(w, r, h.owner, userID,
+		repository.Ref{Recurso: repository.Tarea, ID: idOf(req.TareaPadreID)},
+		repository.Ref{Recurso: repository.Persona, ID: idOf(req.PersonaID)},
+	) {
 		return
 	}
 
@@ -315,5 +331,30 @@ func (h *TareasHandler) GetTareasByProyecto(w http.ResponseWriter, r *http.Reque
 
 	w.Header().Set("Content-Type", "application/json")
 	log.Printf("[HANDLER:Tareas.GetTareasByProyecto] Éxito: %d tareas obtenidas | proyecto_id=%d user_id=%d", len(tareas), projectID, userID)
+	json.NewEncoder(w).Encode(tareas)
+}
+
+// GetTareasByPersona atiende GET /api/personas/{persona_id}/tareas
+func (h *TareasHandler) GetTareasByPersona(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "Usuario no autenticado", http.StatusUnauthorized)
+		return
+	}
+
+	personaID, err := atoi32(chi.URLParam(r, "persona_id"))
+	if err != nil || personaID <= 0 {
+		http.Error(w, "ID de persona inválido", http.StatusBadRequest)
+		return
+	}
+
+	tareas, err := h.repo.GetByPersonaID(r.Context(), personaID, userID)
+	if err != nil {
+		log.Printf("[HANDLER:Tareas.GetTareasByPersona] Error en repositorio: %v | persona_id=%d user_id=%d", err, personaID, userID)
+		dbError(w, "Error al obtener tareas del contacto", err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(tareas)
 }

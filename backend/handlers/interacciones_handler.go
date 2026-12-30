@@ -59,10 +59,19 @@ func (h *InteraccionesHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	req.UserID = userID
 	req.Interaccion = strings.TrimSpace(req.Interaccion)
+	req.Tipo = strings.ToLower(strings.TrimSpace(req.Tipo))
 
 	if req.Interaccion == "" {
 		log.Printf("[HANDLER:Interacciones.Create] Validación fallida: interacción vacía | user_id=%d", userID)
 		http.Error(w, "El texto de la interacción no puede estar vacío", http.StatusBadRequest)
+		return
+	}
+
+	if req.Tipo == "" {
+		req.Tipo = models.InteraccionTipoOtro
+	} else if !models.IsValidInteraccionTipo(req.Tipo) {
+		log.Printf("[HANDLER:Interacciones.Create] Validación fallida: tipo inválido | user_id=%d", userID)
+		http.Error(w, "Tipo de interacción inválido", http.StatusBadRequest)
 		return
 	}
 
@@ -202,6 +211,16 @@ func (h *InteraccionesHandler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		req.Interaccion = &trimmed
+	}
+
+	if req.Tipo != nil {
+		normalized := strings.ToLower(strings.TrimSpace(*req.Tipo))
+		if !models.IsValidInteraccionTipo(normalized) {
+			log.Printf("[HANDLER:Interacciones.Update] Validación fallida: tipo inválido | id=%d user_id=%d", id, userID)
+			http.Error(w, "Tipo de interacción inválido", http.StatusBadRequest)
+			return
+		}
+		req.Tipo = &normalized
 	}
 
 	interaccion, err := h.repo.Update(r.Context(), id, userID, &req)

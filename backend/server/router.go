@@ -46,14 +46,15 @@ func NewRouter(opts Options) http.Handler {
 	// Verifica que los ids referenciados en una petición (proyecto padre, persona, banco...)
 	// sean del usuario autenticado.
 	owner := repository.NewOwnership(db)
-	projectRepo := repository.NewProjectRepository(db)
+	projectRepo := repository.NewProjectRepository(db).WithCRMCipher(cfg.CRMCipher)
 	projectHandler := handlers.NewProjectHandler(projectRepo, owner)
 	integrationProjectsHandler := handlers.NewIntegrationProjectsHandler(projectRepo)
-	tareasHandler := handlers.NewTareasHandler(repository.NewTareasRepository(db), owner)
+	tareasHandler := handlers.NewTareasHandler(repository.NewTareasRepository(db).WithCRMCipher(cfg.CRMCipher), owner)
 	logsHandler := handlers.NewLogsHandler(repository.NewLogsRepository(db), owner)
 	notasProyectoHandler := handlers.NewNotasProyectoHandler(repository.NewNotasProyectoRepository(db), owner)
 	personaHandler := handlers.NewPersonaHandler(repository.NewPersonaRepository(db, cfg.CRMCipher))
 	interaccionesHandler := handlers.NewInteraccionesHandler(repository.NewInteraccionesRepository(db, cfg.CRMCipher), owner)
+	oportunidadesHandler := handlers.NewOportunidadesHandler(repository.NewOportunidadesRepository(db, cfg.CRMCipher), owner)
 	reflexionesHandler := handlers.NewReflexionesHandler(repository.NewReflexionesRepository(db, cfg.CRMCipher))
 	finanzasHandler := handlers.NewFinanzasHandler(repository.NewFinanzasRepository(db), owner)
 	listaDeseosHandler := handlers.NewListaDeseosHandler(repository.NewListaDeseosRepository(db), owner)
@@ -68,7 +69,7 @@ func NewRouter(opts Options) http.Handler {
 	revisionHandler := handlers.NewRevisionHandler(repository.NewRevisionRepository(db, calendarioRepo))
 	calendarioHandler := handlers.NewCalendarioHandler(calendarioRepo, owner)
 	planificacionHandler := handlers.NewPlanificacionHandler(calendarioRepo)
-	analiticasHandler := handlers.NewAnaliticasHandler(repository.NewAnaliticasRepository(db, calendarioRepo))
+	analiticasHandler := handlers.NewAnaliticasHandler(repository.NewAnaliticasRepository(db, calendarioRepo).WithCRMCipher(cfg.CRMCipher))
 	ticktickHandler := handlers.NewTickTickHandler(repository.NewTickTickRepository(db), cfg.TickTick, opts.TickTickClient)
 
 	r := chi.NewRouter()
@@ -177,6 +178,7 @@ func NewRouter(opts Options) http.Handler {
 		// Analíticas (tareas, proyectos, memoria del agente, capacidad y finanzas)
 		r.Get("/api/analiticas", analiticasHandler.Resumen)
 		r.Get("/api/analiticas/rentabilidad", analiticasHandler.Rentabilidad)
+		r.Get("/api/analiticas/comercial", analiticasHandler.Comercial)
 
 		// Calendario: deadlines, turnos y actividades
 		r.Get("/api/calendario", calendarioHandler.Rango)
@@ -228,6 +230,8 @@ func NewRouter(opts Options) http.Handler {
 		r.Get("/api/personas/{id}", personaHandler.GetByID)
 		r.Put("/api/personas/{id}", personaHandler.Update)
 		r.Delete("/api/personas/{id}", personaHandler.Delete)
+		r.Get("/api/personas/{persona_id}/proyectos", projectHandler.GetByPersonaID)
+		r.Get("/api/personas/{persona_id}/tareas", tareasHandler.GetTareasByPersona)
 
 		// Rutas de Interacciones de Personas
 		r.Post("/api/personas/{persona_id}/interacciones", interaccionesHandler.Create)
@@ -237,6 +241,15 @@ func NewRouter(opts Options) http.Handler {
 		r.Get("/api/interacciones/{id}", interaccionesHandler.GetByID)
 		r.Put("/api/interacciones/{id}", interaccionesHandler.Update)
 		r.Delete("/api/interacciones/{id}", interaccionesHandler.Delete)
+
+		// Rutas de Oportunidades Comerciales
+		r.Post("/api/personas/{persona_id}/oportunidades", oportunidadesHandler.Create)
+		r.Get("/api/personas/{persona_id}/oportunidades", oportunidadesHandler.GetAll)
+		r.Post("/api/oportunidades", oportunidadesHandler.Create)
+		r.Get("/api/oportunidades", oportunidadesHandler.GetAll)
+		r.Get("/api/oportunidades/{id}", oportunidadesHandler.GetByID)
+		r.Put("/api/oportunidades/{id}", oportunidadesHandler.Update)
+		r.Delete("/api/oportunidades/{id}", oportunidadesHandler.Delete)
 
 		// Rutas de Reflexiones
 		r.Post("/api/reflexiones", reflexionesHandler.Create)

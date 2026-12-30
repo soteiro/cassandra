@@ -8,9 +8,15 @@ import { BehaviorSubject, of, throwError } from 'rxjs';
 import { PersonaDetails } from './persona-details';
 import { PersonaService } from '../../data/persona.service';
 import { InteraccionService } from '../../data/interaccion.service';
+import { OportunidadService } from '../../data/oportunidad.service';
+import { ProjectService } from '../../../proyectos/data/project.service';
+import { TaskService } from '../../../tareas/data/task.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaResponse } from '../../data/persona.model';
 import { InteraccionResponse } from '../../data/interaccion.model';
+import { OportunidadResponse } from '../../data/oportunidad.model';
+import { ProjectResponse } from '../../../proyectos/data/project.model';
+import { Task } from '../../../tareas/data/task.model';
 
 function fakeResource<T>(value: T) {
   return {
@@ -52,6 +58,8 @@ describe('PersonaDetails', () => {
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let personaRes: ReturnType<typeof fakeResource<PersonaResponse | undefined>>;
   let interRes: ReturnType<typeof fakeResource<InteraccionResponse[] | undefined>>;
+  let personaProyectosRes: ReturnType<typeof fakeResource<ProjectResponse[] | undefined>>;
+  let personaTareasRes: ReturnType<typeof fakeResource<Task[] | undefined>>;
   let personaService: {
     getPersonaById: ReturnType<typeof vi.fn>;
     updatePersona: ReturnType<typeof vi.fn>;
@@ -71,6 +79,8 @@ describe('PersonaDetails', () => {
     params = new BehaviorSubject(convertToParamMap({ id: '5' }));
     personaRes = fakeResource<PersonaResponse | undefined>(persona);
     interRes = fakeResource<InteraccionResponse[] | undefined>([interaccion]);
+    personaProyectosRes = fakeResource<ProjectResponse[] | undefined>([]);
+    personaTareasRes = fakeResource<Task[] | undefined>([]);
     personaService = {
       getPersonaById: vi.fn().mockReturnValue(personaRes),
       updatePersona: vi.fn().mockReturnValue(of(persona)),
@@ -94,6 +104,33 @@ describe('PersonaDetails', () => {
         { provide: ActivatedRoute, useValue: { paramMap: params.asObservable() } },
         { provide: PersonaService, useValue: personaService },
         { provide: InteraccionService, useValue: interaccionService },
+        {
+          provide: OportunidadService,
+          useValue: {
+            getOportunidadesByPersonaId: vi
+              .fn()
+              .mockReturnValue(fakeResource<OportunidadResponse[] | undefined>([])),
+            createOportunidad: vi.fn().mockReturnValue(of({})),
+            updateOportunidad: vi.fn().mockReturnValue(of({})),
+            deleteOportunidad: vi.fn().mockReturnValue(of(undefined)),
+            reload: vi.fn(),
+          },
+        },
+        {
+          provide: ProjectService,
+          useValue: {
+            projectsResource: fakeResource<ProjectResponse[] | undefined>([]),
+            getProjectsByPersonaId: vi.fn().mockReturnValue(personaProyectosRes),
+            createProject: vi.fn(),
+            reload: vi.fn(),
+          },
+        },
+        {
+          provide: TaskService,
+          useValue: {
+            getTasksByPersonaId: vi.fn().mockReturnValue(personaTareasRes),
+          },
+        },
         { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();
@@ -110,7 +147,6 @@ describe('PersonaDetails', () => {
     expect(component).toBeTruthy();
     expect(c.id()).toBe('5');
     expect(c.personaIdNumber()).toBe(5);
-    expect(component.avatarUrl).toBe('https://robohash.org/5?size=200x200');
   });
 
   it('passes an id getter bound to the route to the resources', () => {
@@ -122,9 +158,14 @@ describe('PersonaDetails', () => {
     expect(interIdFn()).toBe('8');
   });
 
-  it('avatarUrl falls back when there is no id', () => {
-    params.next(convertToParamMap({}));
-    expect(component.avatarUrl).toBe('https://robohash.org/1?size=200x200');
+  it('filters interactions by channel tipo', () => {
+    const items: InteraccionResponse[] = [
+      { ...interaccion, id: 1, tipo: 'call' },
+      { ...interaccion, id: 2, tipo: 'whatsapp' },
+    ];
+    expect(component.getFilteredInteracciones(items).map((i) => i.id)).toEqual([1, 2]);
+    component.interaccionFilter.set('whatsapp');
+    expect(component.getFilteredInteracciones(items).map((i) => i.id)).toEqual([2]);
   });
 
   it('getEntornoBadgeClass maps entornos to colours', () => {
@@ -203,12 +244,36 @@ describe('PersonaDetails', () => {
   it('createInteraccion success clears the form and reloads', () => {
     component.showAddInteraccion.set(true);
     component.nuevaInteraccionTexto.set('  charla  ');
+    component.nuevaInteraccionTipo.set('reunion');
     component.createInteraccion();
-    expect(interaccionService.createInteraccion).toHaveBeenCalledWith(5, { interaccion: 'charla' });
+    expect(interaccionService.createInteraccion).toHaveBeenCalledWith(5, {
+      interaccion: 'charla',
+      tipo: 'reunion',
+    });
     expect(component.nuevaInteraccionTexto()).toBe('');
+    expect(component.nuevaInteraccionTipo()).toBe('otro');
     expect(component.showAddInteraccion()).toBe(false);
     expect(component.isSubmittingInteraccion()).toBe(false);
     expect(interRes.reload).toHaveBeenCalled();
+    expect(personaRes.reload).toHaveBeenCalled();
+    expect(personaService.reload).toHaveBeenCalled();
+  });
+
+  it('saveSeguimiento and clearSeguimiento update follow-up inline', () => {
+    component.openSeguimientoForm();
+    component.seguimientoFechaInput.set('2027-01-10');
+    component.seguimientoNotaInput.set('  Mandar presupuesto  ');
+    component.saveSeguimiento();
+    expect(personaService.updatePersona).toHaveBeenCalledWith(5, {
+      proximo_seguimiento_fecha: '2027-01-10',
+      proximo_seguimiento_nota: 'Mandar presupuesto',
+    });
+
+    component.clearSeguimiento();
+    expect(personaService.updatePersona).toHaveBeenCalledWith(5, {
+      clear_proximo_seguimiento_fecha: true,
+      proximo_seguimiento_nota: '',
+    });
   });
 
   it('createInteraccion error keeps the text', () => {
@@ -236,5 +301,52 @@ describe('PersonaDetails', () => {
 
   it('renders the persona name', () => {
     expect(fixture.nativeElement.textContent).toContain('Ana');
+  });
+
+  it('renders linked projects and blocked tasks banner', async () => {
+    personaProyectosRes.value.set([
+      {
+        id: 11,
+        nombre: 'Web Acme',
+        descripcion: '',
+        comentario: '',
+        fecha_creacion: '2026-01-01T00:00:00Z',
+        estado: 'En Proceso',
+        por_que: 'x',
+        para_que: 'y',
+        criterio_finalizacion: 'z',
+        prioridad: 'Alta',
+      },
+    ]);
+    personaTareasRes.value.set([
+      {
+        id: 40,
+        nombre: 'Pedir credenciales DNS',
+        descripcion: '',
+        comentario: '',
+        estado: 'Bloqueado',
+        prioridad: 'alta',
+        eliminado: false,
+        user_id: 1,
+        proyect_id: 11,
+        proyecto_nombre: 'Web Acme',
+        fecha_creacion: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('Web Acme');
+    expect(fixture.nativeElement.textContent).toContain('Pedir credenciales DNS');
+    expect(fixture.nativeElement.textContent).toContain('1 tarea bloqueada esperando respuesta');
+  });
+
+  it('redirects to /bitacora when the loaded persona is the own profile (es_yo)', async () => {
+    personaRes.value.set({ ...persona, id: 1, nombre: 'Yo', es_yo: true });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(router.navigate).toHaveBeenCalledWith(['/bitacora'], { replaceUrl: true });
+    expect(fixture.nativeElement.textContent).not.toContain('Editar Perfil');
   });
 });

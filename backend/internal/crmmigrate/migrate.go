@@ -63,6 +63,7 @@ type Report struct {
 	Persona                TableStats
 	Interacciones          TableStats
 	Reflexiones            TableStats
+	Oportunidades          TableStats
 	EventosPersonaConClaro int
 }
 
@@ -135,6 +136,9 @@ func Run(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Cipher, opts O
 	if err := migrateReflexiones(ctx, db, cipher, opts, batchSize, &report.Reflexiones); err != nil {
 		return report, err
 	}
+	if err := migrateOportunidades(ctx, db, cipher, opts, batchSize, &report.Oportunidades); err != nil {
+		return report, err
+	}
 
 	eventosConClaro, err := countPlaintextPersonaEvents(ctx, db)
 	if err != nil {
@@ -143,7 +147,10 @@ func Run(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Cipher, opts O
 	report.EventosPersonaConClaro = eventosConClaro
 
 	if opts.Check {
-		totalPlain := report.Persona.FieldsPlaintext + report.Interacciones.FieldsPlaintext + report.Reflexiones.FieldsPlaintext
+		totalPlain := report.Persona.FieldsPlaintext +
+			report.Interacciones.FieldsPlaintext +
+			report.Reflexiones.FieldsPlaintext +
+			report.Oportunidades.FieldsPlaintext
 		if totalPlain > 0 || report.EventosPersonaConClaro > 0 {
 			return report, fmt.Errorf("%w: campos_en_claro=%d eventos_persona_en_claro=%d",
 				ErrPlaintextRemaining, totalPlain, report.EventosPersonaConClaro)
@@ -233,7 +240,8 @@ func migratePersonas(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Ci
 		}
 
 		query := `
-			SELECT id, user_id, nombre, alias, entorno, informacion
+			SELECT id, user_id, nombre, alias, entorno, informacion,
+			       organizacion, cargo, email, telefono, enlace, proximo_seguimiento_nota
 			FROM persona
 			WHERE id > $1
 			ORDER BY id ASC
@@ -251,11 +259,16 @@ func migratePersonas(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Ci
 		type row struct {
 			id, userID                   int
 			nombre, alias, entorno, info sql.NullString
+			org, cargo, email, tel       sql.NullString
+			enlace, segNota              sql.NullString
 		}
 		batch := make([]row, 0, batchSize)
 		for rows.Next() {
 			var r row
-			if err := rows.Scan(&r.id, &r.userID, &r.nombre, &r.alias, &r.entorno, &r.info); err != nil {
+			if err := rows.Scan(
+				&r.id, &r.userID, &r.nombre, &r.alias, &r.entorno, &r.info,
+				&r.org, &r.cargo, &r.email, &r.tel, &r.enlace, &r.segNota,
+			); err != nil {
 				rows.Close()
 				_ = tx.Rollback(ctx)
 				return fmt.Errorf("escaneando persona: %w", err)
@@ -296,13 +309,49 @@ func migratePersonas(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Ci
 				_ = tx.Rollback(ctx)
 				return err
 			}
+			newOrg, ch5, err := transformField(cipher, "persona", "organizacion", r.id, r.userID, r.org, false, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+			newCargo, ch6, err := transformField(cipher, "persona", "cargo", r.id, r.userID, r.cargo, false, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+			newEmail, ch7, err := transformField(cipher, "persona", "email", r.id, r.userID, r.email, false, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+			newTel, ch8, err := transformField(cipher, "persona", "telefono", r.id, r.userID, r.tel, false, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+			newEnlace, ch9, err := transformField(cipher, "persona", "enlace", r.id, r.userID, r.enlace, false, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+			newSegNota, ch10, err := transformField(cipher, "persona", "proximo_seguimiento_nota", r.id, r.userID, r.segNota, false, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
 
-			if ch1 || ch2 || ch3 || ch4 {
+			if ch1 || ch2 || ch3 || ch4 || ch5 || ch6 || ch7 || ch8 || ch9 || ch10 {
 				stats.RowsUpdated++
 				if !readOnly {
 					if _, err := tx.Exec(ctx,
-						`UPDATE persona SET nombre = $1, alias = $2, entorno = $3, informacion = $4 WHERE id = $5`,
-						newNombre, newAlias, newEntorno, newInfo, r.id); err != nil {
+						`UPDATE persona
+						 SET nombre = $1, alias = $2, entorno = $3, informacion = $4,
+						     organizacion = $5, cargo = $6, email = $7, telefono = $8,
+						     enlace = $9, proximo_seguimiento_nota = $10
+						 WHERE id = $11`,
+						newNombre, newAlias, newEntorno, newInfo,
+						newOrg, newCargo, newEmail, newTel,
+						newEnlace, newSegNota, r.id); err != nil {
 						_ = tx.Rollback(ctx)
 						return fmt.Errorf("actualizando persona id=%d: %w", r.id, err)
 					}
@@ -481,19 +530,135 @@ func migrateReflexiones(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto
 	}
 }
 
-// countPlaintextPersonaEvents cuenta filas en eventos de persona que aún exponen
+func migrateOportunidades(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Cipher, opts Options, batchSize int, stats *TableStats) error {
+	readOnly := opts.Check || opts.DryRun
+	lastID := 0
+	for {
+		tx, err := beginBatchTx(ctx, db, readOnly)
+		if err != nil {
+			return err
+		}
+
+		query := `
+			SELECT id, user_id, titulo, proximo_seguimiento_nota, aprendizaje_cierre, notas
+			FROM oportunidades
+			WHERE id > $1
+			ORDER BY id ASC
+			LIMIT $2`
+		if !readOnly {
+			query += " FOR UPDATE"
+		}
+
+		rows, err := tx.Query(ctx, query, lastID, batchSize)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("consultando oportunidades: %w", err)
+		}
+
+		type row struct {
+			id, userID                     int
+			titulo, segNota, aprend, notas sql.NullString
+		}
+		batch := make([]row, 0, batchSize)
+		for rows.Next() {
+			var r row
+			if err := rows.Scan(&r.id, &r.userID, &r.titulo, &r.segNota, &r.aprend, &r.notas); err != nil {
+				rows.Close()
+				_ = tx.Rollback(ctx)
+				return fmt.Errorf("escaneando oportunidades: %w", err)
+			}
+			batch = append(batch, r)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("iterando oportunidades: %w", err)
+		}
+		if len(batch) == 0 {
+			_ = tx.Rollback(ctx)
+			return nil
+		}
+
+		for _, r := range batch {
+			stats.Scanned++
+			lastID = r.id
+
+			newTitulo, ch1, err := transformField(cipher, "oportunidades", "titulo", r.id, r.userID, r.titulo, true, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+			newSegNota, ch2, err := transformField(cipher, "oportunidades", "proximo_seguimiento_nota", r.id, r.userID, r.segNota, false, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+			newAprend, ch3, err := transformField(cipher, "oportunidades", "aprendizaje_cierre", r.id, r.userID, r.aprend, false, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+			newNotas, ch4, err := transformField(cipher, "oportunidades", "notas", r.id, r.userID, r.notas, false, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+
+			if ch1 || ch2 || ch3 || ch4 {
+				stats.RowsUpdated++
+				if !readOnly {
+					if _, err := tx.Exec(ctx,
+						`UPDATE oportunidades
+						 SET titulo = $1, proximo_seguimiento_nota = $2, aprendizaje_cierre = $3, notas = $4
+						 WHERE id = $5`,
+						newTitulo, newSegNota, newAprend, newNotas, r.id); err != nil {
+						_ = tx.Rollback(ctx)
+						return fmt.Errorf("actualizando oportunidad id=%d: %w", r.id, err)
+					}
+				}
+			}
+		}
+
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("confirmando lote oportunidades: %w", err)
+		}
+		if opts.OnBatchProcessed != nil {
+			if err := opts.OnBatchProcessed("oportunidades", lastID); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// countPlaintextPersonaEvents cuenta filas en eventos del CRM que aún exponen
 // claves antes/despues en alguno de los campos protegidos.
 func countPlaintextPersonaEvents(ctx context.Context, db *pgxpool.Pool) (int, error) {
 	var n int
 	err := db.QueryRow(ctx, `
 		SELECT count(*)
 		FROM eventos
-		WHERE entidad = 'persona'
-		  AND (
-		      (cambios -> 'nombre') ?| ARRAY['antes', 'despues']
-		   OR (cambios -> 'alias') ?| ARRAY['antes', 'despues']
-		   OR (cambios -> 'entorno') ?| ARRAY['antes', 'despues']
-		   OR (cambios -> 'informacion') ?| ARRAY['antes', 'despues']
-		  )`).Scan(&n)
+		WHERE (
+		    entidad = 'persona'
+		    AND (
+		        (cambios -> 'nombre') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'alias') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'entorno') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'informacion') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'organizacion') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'cargo') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'email') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'telefono') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'enlace') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'proximo_seguimiento_nota') ?| ARRAY['antes', 'despues']
+		    )
+		) OR (
+		    entidad = 'oportunidad'
+		    AND (
+		        (cambios -> 'titulo') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'proximo_seguimiento_nota') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'aprendizaje_cierre') ?| ARRAY['antes', 'despues']
+		     OR (cambios -> 'notas') ?| ARRAY['antes', 'despues']
+		    )
+		)`).Scan(&n)
 	return n, err
 }

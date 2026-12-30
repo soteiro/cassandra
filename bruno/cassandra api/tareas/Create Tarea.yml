@@ -15,7 +15,8 @@ http:
         "comentario": "Comentario de la tarea",
         "estado": "Pendiente",
         "prioridad": "alta",
-        "proyect_id": {{proyecto_id}}
+        "proyect_id": {{proyecto_id}},
+        "persona_id": null
       }
   auth: inherit
 

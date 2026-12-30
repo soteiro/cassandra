@@ -36,6 +36,14 @@ describe('TaskService', () => {
     http.expectNone(() => true);
   });
 
+  it('getTasksByPersonaId should request tasks linked to the persona', async () => {
+    const res = TestBed.runInInjectionContext(() => service.getTasksByPersonaId(() => 6));
+    TestBed.tick();
+    http.expectOne('/api/personas/6/tareas').flush([{ id: 2 }]);
+    await settle();
+    expect(res?.value()).toEqual([{ id: 2 }]);
+  });
+
   it.each([
     [undefined, '/api/tareas'],
     ['all', '/api/tareas'],

@@ -80,9 +80,15 @@ func (h *ProjectHandler) CreateProject(w http.ResponseWriter, r *http.Request) {
 
 	// inyectar el user_id desde el contexto
 	req.UserID = userID
+	if req.PersonaID != nil && *req.PersonaID <= 0 {
+		req.PersonaID = nil
+	}
 
 	// guardar datos
-	if !requireOwned(w, r, h.owner, userID, repository.Ref{Recurso: repository.Proyecto, ID: idOf(req.ProyectoPadreID)}) {
+	if !requireOwned(w, r, h.owner, userID,
+		repository.Ref{Recurso: repository.Proyecto, ID: idOf(req.ProyectoPadreID)},
+		repository.Ref{Recurso: repository.Persona, ID: idOf(req.PersonaID)},
+	) {
 		return
 	}
 
@@ -277,7 +283,16 @@ func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 		*req.Prioridad = strings.TrimSpace(*req.Prioridad)
 	}
 
-	if !requireOwned(w, r, h.owner, userID, repository.Ref{Recurso: repository.Proyecto, ID: idOf(req.ProyectoPadreID)}) {
+	if req.PersonaID != nil && *req.PersonaID <= 0 {
+		clear := true
+		req.ClearPersonaID = &clear
+		req.PersonaID = nil
+	}
+
+	if !requireOwned(w, r, h.owner, userID,
+		repository.Ref{Recurso: repository.Proyecto, ID: idOf(req.ProyectoPadreID)},
+		repository.Ref{Recurso: repository.Persona, ID: idOf(req.PersonaID)},
+	) {
 		return
 	}
 
@@ -296,4 +311,28 @@ func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	log.Printf("[HANDLER:Proyect.Update] Éxito: proyecto actualizado | id=%d user_id=%d", project.ID, userID)
 	json.NewEncoder(w).Encode(project)
+}
+
+// GetByPersonaID atiende GET /api/personas/{persona_id}/proyectos
+func (h *ProjectHandler) GetByPersonaID(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return
+	}
+	personaID, err := atoi32(chi.URLParam(r, "persona_id"))
+	if err != nil || personaID <= 0 {
+		http.Error(w, "ID de persona inválido", http.StatusBadRequest)
+		return
+	}
+
+	proyectos, err := h.repo.GetByPersonaID(r.Context(), personaID, userID)
+	if err != nil {
+		log.Printf("[HANDLER:Proyect.GetByPersonaID] Error en repositorio: %v | persona_id=%d user_id=%d", err, personaID, userID)
+		dbError(w, "error al obtener proyectos del contacto", err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(proyectos)
 }

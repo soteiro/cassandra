@@ -15,7 +15,7 @@ import {
   LucideSearch,
   LucideX,
   LucideUser,
-  LucideBookOpen,
+  LucideFeather,
   LucideWalletMinimal,
   LucideRefreshCw,
   LucideSettings,
@@ -34,7 +34,7 @@ import {
     LucideSearch,
     LucideX,
     LucideUser,
-    LucideBookOpen,
+    LucideFeather,
     LucideWalletMinimal,
     LucideRefreshCw,
     LucideSettings,
@@ -44,7 +44,7 @@ import {
   styleUrl: './sidebar.css',
 })
 export class Sidebar {
-  /** La demo de portafolio no muestra CRM ni finanzas. */
+  /** La demo de portafolio no muestra CRM, bitácora ni finanzas. */
   protected readonly demo = environment.demo;
   private readonly authservice = inject(AuthService);
   private readonly router = inject(Router);

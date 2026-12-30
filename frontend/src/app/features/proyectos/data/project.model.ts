@@ -33,6 +33,9 @@ export interface Project {
   fecha_actualizacion?: string;
   /** Último evento del proyecto o de lo que cuelga de él. */
   ultima_actividad?: string;
+  /** Contacto/cliente del CRM vinculado al proyecto. */
+  persona_id?: number | null;
+  persona_nombre?: string | null;
 }
 
 export interface ProjectRequest {
@@ -49,6 +52,7 @@ export interface ProjectRequest {
   fecha_inicio?: string;
   user_id?: number;
   proyecto_padre_id?: number | null;
+  persona_id?: number | null;
 }
 
 export interface ProjectResponse {
@@ -72,6 +76,9 @@ export interface ProjectResponse {
   fecha_actualizacion?: string;
   /** Último evento del proyecto o de lo que cuelga de él. */
   ultima_actividad?: string;
+  /** Contacto/cliente del CRM vinculado al proyecto. */
+  persona_id?: number | null;
+  persona_nombre?: string | null;
 }
 
 export interface ProjectUpdateRequest {
@@ -87,6 +94,9 @@ export interface ProjectUpdateRequest {
   fecha_limite?: string;
   fecha_inicio?: string;
   proyecto_padre_id?: number | null;
+  persona_id?: number | null;
+  /** true quita el cliente vinculado al actualizar. */
+  clear_persona_id?: boolean;
   /** true quita la fecha al actualizar. */
   clear_fecha_inicio?: boolean;
   clear_fecha_limite?: boolean;

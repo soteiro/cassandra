@@ -22,6 +22,9 @@ export interface Task {
   estimacion_min?: number | null;
   /** Minutos reales invertidos en la tarea. */
   tiempo_real_min?: number | null;
+  /** Contacto del CRM vinculado (ej. cliente/tercero que bloquea la tarea). */
+  persona_id?: number | null;
+  persona_nombre?: string | null;
   subtareas?: Task[];
 }
 
@@ -43,4 +46,7 @@ export interface TaskRequest {
   clear_estimacion?: boolean;
   tiempo_real_min?: number;
   clear_tiempo_real?: boolean;
+  persona_id?: number | null;
+  /** true desvincula el contacto CRM al actualizar. */
+  clear_persona_id?: boolean;
 }

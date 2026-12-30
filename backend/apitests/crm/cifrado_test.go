@@ -377,3 +377,68 @@ func TestCRMRotacionManualYLecturaDeRespaldoConLlaveAnterior(t *testing.T) {
 		t.Fatalf("restauración con llave anterior k1 en el keyring falló: got=%+v err=%v", got, err)
 	}
 }
+
+func TestCRMCamposComercialesCifradosYSanitizadosEnEventos(t *testing.T) {
+	api, ana, _ := setup(t)
+	ctx := context.Background()
+
+	var p models.PersonaResponse
+	api.Do(ana, http.MethodPost, "/api/personas", map[string]any{
+		"nombre":                    "ContactoComercialSecreto",
+		"organizacion":              "EmpresaConfidencialSA",
+		"cargo":                     "GerenteDeCompras",
+		"email":                     "secreto@empresa.cl",
+		"telefono":                  "+56987654321",
+		"enlace":                    "https://linkedin.com/in/secreto-comercial",
+		"tipo_relacion":             "cliente",
+		"origen":                    "referido",
+		"proximo_seguimiento_fecha": "2026-12-31",
+		"proximo_seguimiento_nota":  "Negociar tarifa secreta de 2M",
+	}).Expect(t, http.StatusCreated).JSON(t, &p)
+
+	// Actualizar para generar también evento de UPDATE.
+	api.Do(ana, http.MethodPut, apitest.Path("/api/personas/%d", p.ID), map[string]any{
+		"organizacion":             "EmpresaActualizadaSA",
+		"proximo_seguimiento_nota": "Enviar contrato confidencial",
+	}).Expect(t, http.StatusOK)
+
+	// Verificar en SQL que las 6 columnas nuevas sensibles están cifradas.
+	var org, cargo, email, tel, enlace, nota string
+	err := api.DB.QueryRow(ctx, `
+		SELECT COALESCE(organizacion,''), COALESCE(cargo,''), COALESCE(email,''),
+		       COALESCE(telefono,''), COALESCE(enlace,''), COALESCE(proximo_seguimiento_nota,'')
+		FROM persona WHERE id = $1`, p.ID).Scan(&org, &cargo, &email, &tel, &enlace, &nota)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, val := range map[string]string{
+		"organizacion": org, "cargo": cargo, "email": email,
+		"telefono": tel, "enlace": enlace, "proximo_seguimiento_nota": nota,
+	} {
+		if !strings.HasPrefix(val, "enc:v1:test-k1:") {
+			t.Errorf("persona.%s sin formato cifrado: %q", name, val)
+		}
+	}
+
+	// Verificar que eventos no expone ningún dato sensible ni ciphertexts.
+	var evTexto string
+	if err := api.DB.QueryRow(ctx, `
+		SELECT COALESCE(string_agg(cambios::text, ' '), '')
+		FROM eventos WHERE entidad = 'persona' AND entidad_id = $1`, p.ID).Scan(&evTexto); err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{
+		"ContactoComercialSecreto", "EmpresaConfidencialSA", "EmpresaActualizadaSA",
+		"GerenteDeCompras", "secreto@empresa.cl", "+56987654321",
+		"linkedin.com/in/secreto-comercial", "Negociar tarifa secreta", "Enviar contrato confidencial",
+		"enc:v1:",
+	} {
+		if strings.Contains(evTexto, secret) {
+			t.Errorf("eventos expuso %q: %s", secret, evTexto)
+		}
+	}
+
+	if _, err := crmmigrate.Run(ctx, api.DB, api.CRMCipher, crmmigrate.Options{Check: true}); err != nil {
+		t.Fatalf("crmmigrate --check falló con campos comerciales: %v", err)
+	}
+}

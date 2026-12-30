@@ -40,6 +40,16 @@
               }}
             </span>
           }
+          @if (!isDemo && project().persona_id && project().persona_nombre) {
+            <a
+              [routerLink]="['/crm/persona', project().persona_id]"
+              class="px-2.5 py-0.5 text-xs font-semibold bg-insight/15 text-insight-text border border-insight/30 hover:bg-insight/25 rounded-lg inline-flex items-center gap-1 transition-colors"
+              title="Abrir ficha del cliente en el CRM"
+            >
+              <svg lucideUser class="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Cliente: {{ project().persona_nombre }}</span>
+            </a>
+          }
         </div>
         @if (project().nombre_padre) {
           <p class="text-xs text-text-muted inline-flex items-center gap-1">

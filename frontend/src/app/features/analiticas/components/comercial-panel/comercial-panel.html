@@ -1,0 +1,653 @@
+<section class="space-y-6" aria-label="Analíticas comerciales y por cliente">
+  <!-- Cabecera y controles de período -->
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold text-text-main">Operación comercial y aprendizaje</h2>
+      <p class="text-sm text-text-muted">
+        Embudo, motivos de cierre, capacidad vendible, rentabilidad por cliente y bloqueos externos
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <div
+        class="inline-flex flex-wrap items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
+        role="group"
+        aria-label="Horizonte comercial"
+      >
+        @for (p of periodos; track p.id) {
+          <button
+            type="button"
+            (click)="periodoChange.emit(p.id)"
+            class="min-h-8 cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            [class.bg-primary]="periodo() === p.id"
+            [class.text-on-primary]="periodo() === p.id"
+            [class.text-text-muted]="periodo() !== p.id"
+            [class.hover:text-text-main]="periodo() !== p.id"
+            [attr.aria-pressed]="periodo() === p.id"
+          >
+            {{ p.label }}
+          </button>
+        }
+      </div>
+
+      @if (periodo() !== 'historico') {
+        <div
+          class="inline-flex items-center gap-1 rounded-xl border border-surface-border bg-surface p-1"
+          role="group"
+          aria-label="Cambiar período comercial"
+        >
+          <button
+            type="button"
+            (click)="navegar.emit(-1)"
+            class="grid size-8 cursor-pointer place-items-center rounded-lg text-text-muted transition-colors hover:bg-background hover:text-text-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            aria-label="Período anterior"
+            title="Período anterior"
+          >
+            <svg lucideChevronLeft class="size-4" aria-hidden="true" />
+          </button>
+          <span class="min-w-24 px-2 text-center font-mono text-xs font-semibold text-text-main">
+            {{ datos()?.etiqueta ?? '—' }}
+          </span>
+          <button
+            type="button"
+            (click)="navegar.emit(1)"
+            class="grid size-8 cursor-pointer place-items-center rounded-lg text-text-muted transition-colors hover:bg-background hover:text-text-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            aria-label="Período siguiente"
+            title="Período siguiente"
+          >
+            <svg lucideChevronRight class="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      }
+
+      <button
+        type="button"
+        (click)="soloCobradosChange.emit(!soloCobrados())"
+        [attr.aria-pressed]="soloCobrados()"
+        class="min-h-10 cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+        [class.border-success/40]="soloCobrados()"
+        [class.bg-success/15]="soloCobrados()"
+        [class.text-success]="soloCobrados()"
+        [class.border-surface-border]="!soloCobrados()"
+        [class.bg-surface]="!soloCobrados()"
+        [class.text-text-muted]="!soloCobrados()"
+      >
+        {{ soloCobrados() ? 'Solo cobrados' : 'Todos los estados' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Error -->
+  @if (error(); as err) {
+    <div
+      role="alert"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/40 bg-surface p-4 text-sm text-text-main"
+    >
+      <span>{{ err }}</span>
+      <button type="button" (click)="reintentar.emit()" class="button-secondary">Reintentar</button>
+    </div>
+  }
+
+  <!-- Carga inicial -->
+  @if (cargando() && !datos()) {
+    <div class="space-y-4" aria-busy="true" aria-label="Cargando analíticas comerciales">
+      <div class="h-24 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div class="h-56 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
+        <div class="h-56 animate-pulse rounded-2xl border border-surface-border bg-surface"></div>
+      </div>
+    </div>
+  }
+
+  @if (datos(); as d) {
+    <!-- CINTA KPI COMERCIAL -->
+    <div
+      class="grid grid-cols-1 divide-y divide-surface-border rounded-2xl border border-surface-border bg-surface sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0"
+    >
+      <div class="p-4">
+        <p class="text-xs text-text-muted">Tasa de cierre</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-text-main">
+          @if (d.embudo.tasa_cierre_pct !== undefined && d.embudo.tasa_cierre_pct !== null) {
+            {{ d.embudo.tasa_cierre_pct }}%
+          } @else {
+            —
+          }
+        </p>
+        <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+          {{ d.embudo.ganadas }} ganadas / {{ cerradasTotal() }} cerradas ·
+          {{ d.embudo.oportunidades_creadas }} creadas
+        </p>
+        @if (d.embudo.monto_ganado > 0) {
+          <p class="mt-1 font-mono text-xs tabular-nums text-success">
+            Ganado: {{ formatCLP(d.embudo.monto_ganado) }}
+          </p>
+        }
+      </div>
+
+      <div class="p-4">
+        <p class="text-xs text-text-muted">Ciclo comercial promedio</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-text-main">
+          {{ diasTexto(d.embudo.ciclo_promedio_dias) }}
+        </p>
+        <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+          Propuesta: {{ diasTexto(d.embudo.ciclo_propuesta_dias) }} · Decisión:
+          {{ diasTexto(d.embudo.ciclo_decision_dias) }}
+        </p>
+      </div>
+
+      <div class="p-4">
+        <p class="text-xs text-text-muted">Pipeline activo</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-primary-text">
+          {{ formatCLP(d.embudo.pipeline_activo_monto) }}
+        </p>
+        <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+          {{ d.embudo.activas_total }} activas ({{ d.embudo.activas_en_propuesta }} propuesta ·
+          {{ d.embudo.activas_en_negociacion }} negoc.)
+        </p>
+        @if (d.embudo.enfriandose_count > 0) {
+          <p class="mt-1 text-xs font-medium text-warning-text">
+            {{ d.embudo.enfriandose_count }} enfriándose (+14d)
+          </p>
+        }
+      </div>
+
+      <div class="p-4">
+        <p class="text-xs text-text-muted">Fricción por terceros</p>
+        <p
+          class="mt-1 font-mono text-xl font-semibold tabular-nums"
+          [class.text-warning-text]="d.friccion_terceros.total_tareas_bloqueadas > 0"
+          [class.text-text-main]="d.friccion_terceros.total_tareas_bloqueadas === 0"
+        >
+          {{ d.friccion_terceros.total_tareas_bloqueadas }}
+          <span class="text-sm font-normal text-text-muted">bloqueadas</span>
+        </p>
+        <p class="mt-0.5 text-xs text-text-muted tabular-nums">
+          {{ d.friccion_terceros.total_dias_acumulados }}d acumulados ·
+          {{ d.friccion_terceros.personas_bloqueando }}
+          {{ d.friccion_terceros.personas_bloqueando === 1 ? 'contacto' : 'contactos' }}
+        </p>
+      </div>
+    </div>
+
+    <!-- PIPELINE VS CAPACIDAD VENDIBLE 30 DÍAS -->
+    <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <svg lucideTrendingUp class="size-4 text-primary-text" aria-hidden="true" />
+          <h3 class="text-base font-semibold text-text-main">
+            Pipeline activo vs. capacidad vendible ({{
+              d.pipeline_capacidad.capacidad_vendible.dias
+            }}d)
+          </h3>
+        </div>
+        @if (d.pipeline_capacidad.sobrecapacidad) {
+          <span
+            class="inline-flex items-center gap-1 rounded-lg border border-warning-border bg-warning-surface px-2.5 py-0.5 text-xs font-semibold text-warning-text"
+          >
+            <svg lucideAlertTriangle class="size-3.5" aria-hidden="true" />
+            <span>Pipeline supera tu capacidad neta</span>
+          </span>
+        }
+      </div>
+
+      @if (!d.pipeline_capacidad.capacidad_vendible.tiene_horario_base) {
+        <p class="text-sm text-text-muted">
+          Configura tu horario base en
+          <a routerLink="/calendario" class="font-medium text-primary-text hover:underline"
+            >Calendario</a
+          >
+          para cruzar tu pipeline activo contra tus horas vendibles reales de los próximos 30 días.
+        </p>
+      } @else {
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3 text-sm">
+          <div>
+            <p class="text-xs text-text-muted"
+              >Pipeline activo ({{ d.pipeline_capacidad.oportunidades_activas }})</p
+            >
+            <p class="mt-0.5 font-mono font-semibold tabular-nums text-text-main">
+              {{ formatCLP(d.pipeline_capacidad.pipeline_activo_monto) }}
+            </p>
+            @if (
+              d.pipeline_capacidad.horas_pipeline_estimadas !== undefined &&
+              d.pipeline_capacidad.horas_pipeline_estimadas !== null
+            ) {
+              <p class="text-xs text-text-muted tabular-nums">
+                ≈ {{ d.pipeline_capacidad.horas_pipeline_estimadas }} h a tarifa actual
+              </p>
+            }
+          </div>
+          <div>
+            <p class="text-xs text-text-muted">Capacidad vendible neta (30d)</p>
+            <p class="mt-0.5 font-mono font-semibold tabular-nums text-text-main">
+              @if (
+                d.pipeline_capacidad.capacidad_vendible.revenue_potencial_neto !== undefined &&
+                d.pipeline_capacidad.capacidad_vendible.revenue_potencial_neto !== null
+              ) {
+                {{ formatCLP(d.pipeline_capacidad.capacidad_vendible.revenue_potencial_neto) }}
+              } @else {
+                {{
+                  horasTexto(d.pipeline_capacidad.capacidad_vendible.minutos_vendibles_netos_30d)
+                }}
+              }
+            </p>
+            <p class="text-xs text-text-muted tabular-nums">
+              {{ horasTexto(d.pipeline_capacidad.capacidad_vendible.minutos_vendibles_netos_30d) }}
+              netas ({{ d.pipeline_capacidad.capacidad_vendible.pct_reserva_internos }}% reserva
+              internos)
+            </p>
+          </div>
+          <div>
+            <p class="text-xs text-text-muted">Cobertura del pipeline</p>
+            <p
+              class="mt-0.5 font-mono font-semibold tabular-nums"
+              [class.text-warning-text]="d.pipeline_capacidad.sobrecapacidad"
+              [class.text-success]="!d.pipeline_capacidad.sobrecapacidad"
+            >
+              @if (
+                d.pipeline_capacidad.cobertura_pipeline_pct !== undefined &&
+                d.pipeline_capacidad.cobertura_pipeline_pct !== null
+              ) {
+                {{ d.pipeline_capacidad.cobertura_pipeline_pct }}%
+              } @else {
+                Sin tarifa base
+              }
+            </p>
+            <p class="text-xs text-text-muted">
+              @if (
+                d.pipeline_capacidad.tarifa_hora_referencia !== undefined &&
+                d.pipeline_capacidad.tarifa_hora_referencia !== null
+              ) {
+                Ref: {{ formatCLP(d.pipeline_capacidad.tarifa_hora_referencia) }}/h
+              } @else {
+                Registra ingresos y estimaciones para proyectar monto.
+              }
+            </p>
+          </div>
+        </div>
+
+        @if (
+          d.pipeline_capacidad.cobertura_pipeline_pct !== undefined &&
+          d.pipeline_capacidad.cobertura_pipeline_pct !== null
+        ) {
+          <div class="h-2.5 w-full overflow-hidden rounded-full bg-background">
+            <div
+              class="h-full rounded-full transition-all duration-300"
+              [class.bg-warning-emphasis]="d.pipeline_capacidad.sobrecapacidad"
+              [class.bg-primary]="!d.pipeline_capacidad.sobrecapacidad"
+              [style.width.%]="coberturaBarraPct()"
+            ></div>
+          </div>
+        }
+      }
+    </section>
+
+    <!-- CANALES (ORIGEN) + MOTIVOS DE PÉRDIDA / GANANCIA -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <!-- Canales / Orígenes -->
+      <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <svg lucideBriefcase class="size-4 text-primary-text" aria-hidden="true" />
+            <h3 class="text-base font-semibold text-text-main">Qué canales convierten mejor</h3>
+          </div>
+          <a routerLink="/crm" class="text-xs font-medium text-primary-text hover:underline">
+            Abrir CRM
+          </a>
+        </div>
+
+        @if (d.embudo.por_origen.length === 0) {
+          <p class="py-4 text-sm text-text-muted">
+            Sin oportunidades registradas en este período.
+          </p>
+        } @else {
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[420px] text-left text-xs">
+              <thead>
+                <tr class="border-b border-surface-border text-text-muted">
+                  <th class="pb-2 pr-3 font-medium">Origen</th>
+                  <th class="pb-2 px-2 text-right font-medium">Creadas</th>
+                  <th class="pb-2 px-2 text-right font-medium">G / P</th>
+                  <th class="pb-2 px-2 text-right font-medium">Cierre</th>
+                  <th class="pb-2 pl-2 text-right font-medium">Ganado</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-surface-border/60">
+                @for (o of d.embudo.por_origen; track o.origen) {
+                  <tr class="hover:bg-background/50">
+                    <td class="py-2.5 pr-3 font-medium text-text-main">
+                      {{ o.origen }}
+                      @if (o.activas > 0) {
+                        <span class="block text-[11px] font-normal text-text-muted">
+                          {{ o.activas }} activas ({{ formatCLP(o.pipeline_monto) }})
+                        </span>
+                      }
+                    </td>
+                    <td class="py-2.5 px-2 text-right font-mono tabular-nums text-text-muted">
+                      {{ o.creadas }}
+                    </td>
+                    <td class="py-2.5 px-2 text-right font-mono tabular-nums">
+                      <span class="text-success">{{ o.ganadas }}</span>
+                      <span class="text-text-muted"> / </span>
+                      <span class="text-danger">{{ o.perdidas + o.descartadas }}</span>
+                    </td>
+                    <td class="py-2.5 px-2 text-right font-mono tabular-nums text-text-main">
+                      {{
+                        o.tasa_cierre_pct !== undefined && o.tasa_cierre_pct !== null
+                          ? o.tasa_cierre_pct + '%'
+                          : '—'
+                      }}
+                    </td>
+                    <td class="py-2.5 pl-2 text-right font-mono tabular-nums text-success">
+                      {{ formatCLP(o.monto_ganado) }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <!-- Motivos de pérdida y de éxito -->
+      <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+        <h3 class="text-base font-semibold text-text-main"
+          >Por qué se pierden y por qué se ganan</h3
+        >
+
+        <div class="space-y-4">
+          <div class="space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-danger">
+              Principales causas de pérdida / descarte ({{
+                d.embudo.perdidas + d.embudo.descartadas
+              }})
+            </p>
+            @if (d.embudo.motivos_perdida.length === 0) {
+              <p class="text-xs text-text-muted italic">
+                Sin pérdidas ni descartes registrados en este período.
+              </p>
+            } @else {
+              <div class="space-y-2">
+                @for (m of d.embudo.motivos_perdida; track m.motivo) {
+                  <div class="space-y-1 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-medium text-text-main">{{ motivoLabel(m.motivo) }}</span>
+                      <span class="font-mono tabular-nums text-text-muted">
+                        {{ m.cantidad }} ({{ m.porcentaje }}%) · {{ formatCLP(m.monto_asociado) }}
+                      </span>
+                    </div>
+                    <div class="h-1.5 w-full overflow-hidden rounded-full bg-background">
+                      <div
+                        class="h-full rounded-full bg-danger/80"
+                        [style.width.%]="m.porcentaje"
+                      ></div>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="border-t border-surface-border pt-3 space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wider text-success">
+              Factores de éxito en ganadas ({{ d.embudo.ganadas }})
+            </p>
+            @if (d.embudo.motivos_ganancia.length === 0) {
+              <p class="text-xs text-text-muted italic">
+                Sin oportunidades ganadas en este período.
+              </p>
+            } @else {
+              <div class="space-y-2">
+                @for (m of d.embudo.motivos_ganancia; track m.motivo) {
+                  <div class="space-y-1 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-medium text-text-main">{{ motivoLabel(m.motivo) }}</span>
+                      <span class="font-mono tabular-nums text-text-muted">
+                        {{ m.cantidad }} ({{ m.porcentaje }}%) · {{ formatCLP(m.monto_asociado) }}
+                      </span>
+                    </div>
+                    <div class="h-1.5 w-full overflow-hidden rounded-full bg-background">
+                      <div
+                        class="h-full rounded-full bg-success/80"
+                        [style.width.%]="m.porcentaje"
+                      ></div>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- REGISTRO DE APRENDIZAJES DE CIERRES (POST-MORTEM) -->
+    <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+      <div>
+        <h3 class="text-base font-semibold text-text-main">
+          Registro de aprendizajes (qué funcionó / qué falló y por qué)
+        </h3>
+        <p class="text-xs text-text-muted">
+          Post-mortems recientes del período para revisar patrones con perspectiva.
+        </p>
+      </div>
+
+      @if (d.embudo.aprendizajes_recientes.length === 0) {
+        <p class="text-sm text-text-muted">
+          Aún no hay cierres con aprendizaje registrado en este período. Al cerrar una oportunidad
+          en el CRM, anota qué funcionó o falló para construir tu historial.
+        </p>
+      } @else {
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          @for (ap of d.embudo.aprendizajes_recientes; track ap.oportunidad_id) {
+            @let meta = etapaMeta(ap.etapa);
+            <article
+              class="rounded-xl border border-surface-border bg-background/60 p-3.5 space-y-2 text-xs"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-text-main truncate">{{ ap.titulo }}</span>
+                    <span
+                      [class]="
+                        'rounded-md border px-1.5 py-0.5 text-[10px] font-semibold uppercase ' +
+                        meta.badgeClass
+                      "
+                    >
+                      {{ meta.label }}
+                    </span>
+                  </div>
+                  <p class="mt-0.5 text-[11px] text-text-muted">
+                    <a
+                      [routerLink]="['/crm/persona', ap.persona_id]"
+                      class="font-medium text-primary-text hover:underline"
+                    >
+                      {{ ap.persona_nombre }}
+                    </a>
+                    · {{ ap.fecha_cierre }} · {{ ap.dias_ciclo }}d ciclo ·
+                    {{ formatCLP(ap.monto_estimado) }}
+                  </p>
+                </div>
+              </div>
+
+              @if (ap.motivo_cierre) {
+                <p class="text-[11px] font-semibold text-text-main">
+                  Motivo: {{ motivoLabel(ap.motivo_cierre) }}
+                </p>
+              }
+              @if (ap.aprendizaje_cierre) {
+                <p class="text-xs text-text-muted leading-relaxed whitespace-pre-line">
+                  {{ ap.aprendizaje_cierre }}
+                </p>
+              }
+            </article>
+          }
+        </div>
+      }
+    </section>
+
+    <!-- RENTABILIDAD Y CONCENTRACIÓN POR CLIENTE -->
+    <section class="rounded-2xl border border-surface-border bg-surface p-5 space-y-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <svg lucideUsers class="size-4 text-primary-text" aria-hidden="true" />
+            <h3 class="text-base font-semibold text-text-main">
+              Rentabilidad y desvíos por cliente
+            </h3>
+          </div>
+          <p class="text-xs text-text-muted">
+            Ingresos y horas efectivas (sin doble conteo padre/subtarea) consolidados por contacto
+            CRM
+          </p>
+        </div>
+
+        @if (concentracionRiesgosa()) {
+          <span
+            class="inline-flex items-center gap-1 rounded-lg border border-warning-border bg-warning-surface px-2.5 py-0.5 text-xs font-medium text-warning-text"
+          >
+            <svg lucideAlertTriangle class="size-3.5" aria-hidden="true" />
+            <span>Alta concentración: top 1 representa {{ d.concentracion_top1_pct }}%</span>
+          </span>
+        }
+      </div>
+
+      @if (d.clientes.length === 0) {
+        <p class="py-4 text-sm text-text-muted">
+          Sin proyectos ni oportunidades vinculadas a clientes en este período. Vincula un contacto
+          CRM en tus proyectos para medir rentabilidad por cliente.
+        </p>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[680px] text-left text-xs">
+            <thead>
+              <tr class="border-b border-surface-border text-text-muted">
+                <th class="pb-2.5 pr-3 font-medium">Cliente</th>
+                <th class="pb-2.5 px-2 text-right font-medium">Revenue</th>
+                <th class="pb-2.5 px-2 text-right font-medium">% Conc.</th>
+                <th class="pb-2.5 px-2 text-right font-medium">Horas (est / real)</th>
+                <th class="pb-2.5 px-2 text-right font-medium">Tarifa/h</th>
+                <th class="pb-2.5 px-2 text-right font-medium">Ratio</th>
+                <th class="pb-2.5 pl-2 text-right font-medium">G / P · Bloq.</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-surface-border/60">
+              @for (c of d.clientes; track c.persona_id) {
+                <tr class="hover:bg-background/50">
+                  <td class="py-3 pr-3">
+                    <a
+                      [routerLink]="['/crm/persona', c.persona_id]"
+                      class="font-semibold text-text-main hover:text-primary-text hover:underline"
+                    >
+                      {{ c.nombre }}
+                    </a>
+                    <span class="block text-[11px] text-text-muted">
+                      {{ c.organizacion || 'Sin organización' }} · {{ c.proyectos_count }}
+                      {{ c.proyectos_count === 1 ? 'proy.' : 'proys.' }}
+                    </span>
+                  </td>
+                  <td
+                    class="py-3 px-2 text-right font-mono tabular-nums text-success font-semibold"
+                  >
+                    {{ formatCLP(c.revenue) }}
+                    @if (c.pipeline_monto > 0) {
+                      <span class="block text-[10px] font-normal text-text-muted">
+                        +{{ formatCLP(c.pipeline_monto) }} pipe
+                      </span>
+                    }
+                  </td>
+                  <td class="py-3 px-2 text-right font-mono tabular-nums">
+                    @if (c.pct_revenue !== undefined && c.pct_revenue !== null) {
+                      <span
+                        [class.text-warning-text]="c.pct_revenue >= 50"
+                        [class.font-semibold]="c.pct_revenue >= 50"
+                        [class.text-text-muted]="c.pct_revenue < 50"
+                      >
+                        {{ c.pct_revenue }}%
+                      </span>
+                    } @else {
+                      <span class="text-text-muted">—</span>
+                    }
+                  </td>
+                  <td class="py-3 px-2 text-right font-mono tabular-nums text-text-main">
+                    {{ horasTexto(c.minutos_estimados) }}
+                    @if (c.minutos_reales > 0) {
+                      <span class="text-text-muted"> / {{ horasTexto(c.minutos_reales) }}</span>
+                    }
+                  </td>
+                  <td class="py-3 px-2 text-right font-mono tabular-nums text-text-main">
+                    @if (c.tarifa_hora !== undefined && c.tarifa_hora !== null) {
+                      {{ formatCLP(c.tarifa_hora) }}/h
+                      @if (c.tarifa_hora_real !== undefined && c.tarifa_hora_real !== null) {
+                        <span class="block text-[10px] text-insight-text">
+                          Real {{ formatCLP(c.tarifa_hora_real) }}/h
+                        </span>
+                      }
+                    } @else {
+                      <span class="text-text-muted">—</span>
+                    }
+                  </td>
+                  <td class="py-3 px-2 text-right font-mono tabular-nums text-text-muted">
+                    {{
+                      c.ratio_estimado_real !== undefined && c.ratio_estimado_real !== null
+                        ? ratioTexto(c.ratio_estimado_real)
+                        : '—'
+                    }}
+                  </td>
+                  <td class="py-3 pl-2 text-right font-mono tabular-nums">
+                    <span class="text-success">{{ c.oportunidades_ganadas }}</span>
+                    <span class="text-text-muted">/</span>
+                    <span class="text-danger">{{ c.oportunidades_perdidas }}</span>
+                    @if (c.tareas_bloqueadas_activas > 0) {
+                      <span
+                        class="ml-1.5 rounded border border-warning-border bg-warning-surface px-1.5 py-0.5 text-[10px] font-semibold text-warning-text"
+                      >
+                        {{ c.tareas_bloqueadas_activas }} bloq.
+                      </span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <!-- FRICCIÓN POR TERCEROS (DETALLE DE BLOQUEOS) -->
+    @if (d.friccion_terceros.por_persona.length > 0) {
+      <section class="rounded-2xl border border-warning-border/60 bg-surface p-5 space-y-3">
+        <div class="flex items-center gap-2">
+          <svg lucideClock class="size-4 text-warning-emphasis" aria-hidden="true" />
+          <h3 class="text-base font-semibold text-text-main">
+            Detalle de fricción por terceros (bloqueos activos)
+          </h3>
+        </div>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          @for (f of d.friccion_terceros.por_persona; track f.persona_id) {
+            <a
+              [routerLink]="['/crm/persona', f.persona_id]"
+              class="block rounded-xl border border-warning-border/50 bg-warning-surface/20 hover:bg-warning-surface/35 p-3.5 transition-colors space-y-1 text-xs"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-text-main truncate">{{ f.nombre }}</span>
+                <span class="font-mono font-semibold text-warning-emphasis shrink-0">
+                  {{ f.dias_acumulados }}d acum.
+                </span>
+              </div>
+              <p class="text-[11px] text-text-muted">
+                {{ f.tareas_bloqueadas }}
+                {{ f.tareas_bloqueadas === 1 ? 'tarea bloqueada' : 'tareas bloqueadas' }} · máx.
+                {{ f.max_dias_bloqueo }}d
+              </p>
+              @if (f.proyectos.length > 0) {
+                <p class="text-[11px] text-text-muted truncate">
+                  {{ f.proyectos.join(', ') }}
+                </p>
+              }
+            </a>
+          }
+        </div>
+      </section>
+    }
+  }
+</section>

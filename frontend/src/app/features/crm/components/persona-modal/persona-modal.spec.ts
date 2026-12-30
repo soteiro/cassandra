@@ -50,7 +50,7 @@ describe('PersonaModal', () => {
     expect(component.alias()).toBe('anita');
     expect(component.entorno()).toBe('Trabajo');
     expect(component.informacion()).toBe('Info');
-    expect(component.previewAvatarUrl).toBe('https://robohash.org/7?size=160x160');
+    expect(component.previewInitials).toBe('AN');
   });
 
   it('resets the form in create mode when opened', async () => {
@@ -65,10 +65,10 @@ describe('PersonaModal', () => {
     expect(component.errorMessage()).toBe('');
   });
 
-  it('previewAvatarUrl uses the encoded name or a default in create mode', () => {
-    expect(component.previewAvatarUrl).toBe('https://robohash.org/new-persona?size=160x160');
+  it('previewInitials reflects the typed contact name', () => {
+    expect(component.previewInitials).toBe('?');
     component.nombre.set(' Ana María ');
-    expect(component.previewAvatarUrl).toBe('https://robohash.org/Ana%20Mar%C3%ADa?size=160x160');
+    expect(component.previewInitials).toBe('AM');
   });
 
   it('selectEntorno sets the entorno', () => {
@@ -83,13 +83,52 @@ describe('PersonaModal', () => {
     expect(saved).toEqual([]);
   });
 
-  it('onSubmit emits a trimmed payload', () => {
+  it('onSubmit emits a trimmed commercial payload', () => {
     component.nombre.set(' Ana ');
     component.alias.set(' a ');
     component.entorno.set(' Trabajo ');
     component.informacion.set(' x ');
+    component.organizacion.set(' Acme ');
+    component.cargo.set(' CTO ');
+    component.email.set(' ana@acme.cl ');
+    component.telefono.set(' +569 ');
+    component.enlace.set(' https://acme.cl ');
+    component.tipoRelacion.set('cliente');
+    component.origen.set(' Referido ');
+    component.proximoSeguimientoFecha.set('2027-01-10');
+    component.proximoSeguimientoNota.set(' Llamar ');
     component.onSubmit();
-    expect(saved).toEqual([{ nombre: 'Ana', alias: 'a', entorno: 'Trabajo', informacion: 'x' }]);
+    expect(saved).toEqual([
+      {
+        nombre: 'Ana',
+        alias: 'a',
+        entorno: 'Trabajo',
+        informacion: 'x',
+        organizacion: 'Acme',
+        cargo: 'CTO',
+        email: 'ana@acme.cl',
+        telefono: '+569',
+        enlace: 'https://acme.cl',
+        tipo_relacion: 'cliente',
+        origen: 'Referido',
+        proximo_seguimiento_fecha: '2027-01-10',
+        proximo_seguimiento_nota: 'Llamar',
+      },
+    ]);
+  });
+
+  it('onSubmit sends clear_proximo_seguimiento_fecha when clearing an existing date in edit mode', async () => {
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('initialData', {
+      ...data,
+      proximo_seguimiento_fecha: '2026-12-30',
+    });
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+
+    component.clearSeguimientoFecha();
+    component.onSubmit();
+    expect(saved[0]).toMatchObject({ clear_proximo_seguimiento_fecha: true });
   });
 
   it('onClose emits close', () => {

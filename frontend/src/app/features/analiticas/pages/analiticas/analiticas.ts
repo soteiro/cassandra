@@ -19,6 +19,7 @@ import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-butt
 import { AnaliticasService } from '../../data/analiticas.service';
 import {
   AnaliticasResumen,
+  ComercialResumen,
   DominioAnaliticas,
   FiltroAnaliticas,
   FiltroRentabilidad,
@@ -30,6 +31,7 @@ import { LogsChart } from '../../components/logs-chart/logs-chart';
 import { FlowChart } from '../../components/flow-chart/flow-chart';
 import { FinanzasPanel } from '../../components/finanzas-panel/finanzas-panel';
 import { RentabilidadPanel } from '../../components/rentabilidad-panel/rentabilidad-panel';
+import { ComercialPanel } from '../../components/comercial-panel/comercial-panel';
 
 function fechaISO(d: Date): string {
   const y = d.getFullYear();
@@ -48,6 +50,7 @@ function fechaISO(d: Date): string {
     FlowChart,
     FinanzasPanel,
     RentabilidadPanel,
+    ComercialPanel,
     LucideBot,
     LucideAlertTriangle,
     LucideArrowRight,
@@ -94,6 +97,17 @@ export class Analiticas implements OnInit {
   protected readonly errorRentabilidad = signal<string | null>(null);
   protected readonly rentabilidad = signal<RentabilidadResumen | null>(null);
 
+  // Estado propio de analíticas comerciales (pestaña Comercial, oculta en demo)
+  protected readonly comercialPeriodo = signal<PeriodoRentabilidad>('6m');
+  protected readonly comercialAncla = signal<{ anio: number; mes: number }>({
+    anio: this.hoy.getFullYear(),
+    mes: this.hoy.getMonth() + 1,
+  });
+  protected readonly comercialSoloCobrados = signal(false);
+  protected readonly cargandoComercial = signal(false);
+  protected readonly errorComercial = signal<string | null>(null);
+  protected readonly comercial = signal<ComercialResumen | null>(null);
+
   protected readonly rangoForm = new FormGroup({
     desde: new FormControl(fechaISO(this.hace7), {
       nonNullable: true,
@@ -111,9 +125,15 @@ export class Analiticas implements OnInit {
     () => !this.demo && this.dominioActivo() === 'finanzas',
   );
 
-  protected readonly estaCargando = computed(() =>
-    this.mostrarFinanzas() ? this.cargando() || this.cargandoRentabilidad() : this.cargando(),
+  protected readonly mostrarComercial = computed(
+    () => !this.demo && this.dominioActivo() === 'comercial',
   );
+
+  protected readonly estaCargando = computed(() => {
+    if (this.mostrarFinanzas()) return this.cargando() || this.cargandoRentabilidad();
+    if (this.mostrarComercial()) return this.cargando() || this.cargandoComercial();
+    return this.cargando();
+  });
 
   protected readonly fraseFlujo = computed(() => {
     const d = this.datos();
@@ -162,10 +182,13 @@ export class Analiticas implements OnInit {
   }
 
   protected seleccionarDominio(dominio: DominioAnaliticas): void {
-    if (this.demo && dominio === 'finanzas') return;
+    if (this.demo && (dominio === 'finanzas' || dominio === 'comercial')) return;
     this.dominioActivo.set(dominio);
     if (dominio === 'finanzas' && !this.rentabilidad() && !this.cargandoRentabilidad()) {
       this.cargarRentabilidad();
+    }
+    if (dominio === 'comercial' && !this.comercial() && !this.cargandoComercial()) {
+      this.cargarComercial();
     }
   }
 
@@ -173,6 +196,9 @@ export class Analiticas implements OnInit {
     this.cargar();
     if (this.mostrarFinanzas()) {
       this.cargarRentabilidad();
+    }
+    if (this.mostrarComercial()) {
+      this.cargarComercial();
     }
   }
 
@@ -233,6 +259,27 @@ export class Analiticas implements OnInit {
     this.cargarRentabilidad();
   }
 
+  protected cambiarPeriodoComercial(periodo: PeriodoRentabilidad): void {
+    this.comercialPeriodo.set(periodo);
+    this.cargarComercial();
+  }
+
+  protected navegarComercial(delta: number): void {
+    const actual = this.comercialAncla();
+    if (this.comercialPeriodo() === 'anio') {
+      this.comercialAncla.set({ anio: actual.anio + delta, mes: actual.mes });
+    } else {
+      const d = new Date(actual.anio, actual.mes - 1 + delta, 1);
+      this.comercialAncla.set({ anio: d.getFullYear(), mes: d.getMonth() + 1 });
+    }
+    this.cargarComercial();
+  }
+
+  protected cambiarSoloCobradosComercial(valor: boolean): void {
+    this.comercialSoloCobrados.set(valor);
+    this.cargarComercial();
+  }
+
   protected cargar(): void {
     const filtro: FiltroAnaliticas = {
       rango: this.rangoActivo(),
@@ -289,6 +336,37 @@ export class Analiticas implements OnInit {
           'No se pudo cargar la rentabilidad por proyecto. Intenta nuevamente.',
         );
         this.cargandoRentabilidad.set(false);
+      },
+    });
+  }
+
+  protected cargarComercial(): void {
+    if (this.demo) return;
+    const periodo = this.comercialPeriodo();
+    const ancla = this.comercialAncla();
+    const filtro: FiltroRentabilidad = {
+      periodo,
+      soloCobrados: this.comercialSoloCobrados(),
+    };
+    if (periodo !== 'historico') {
+      filtro.anio = ancla.anio;
+      if (periodo !== 'anio') {
+        filtro.mes = ancla.mes;
+      }
+    }
+
+    this.cargandoComercial.set(true);
+    this.errorComercial.set(null);
+    this.service.obtenerComercial(filtro).subscribe({
+      next: (res) => {
+        this.comercial.set(res);
+        this.cargandoComercial.set(false);
+      },
+      error: () => {
+        this.errorComercial.set(
+          'No se pudieron cargar las analíticas comerciales. Intenta nuevamente.',
+        );
+        this.cargandoComercial.set(false);
       },
     });
   }

@@ -83,8 +83,8 @@ func TestTareasGetByIDLogsUnreadableSubtasks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Dato editado a mano: descripcion NULL no se puede leer en un string.
-	if _, err := db.Exec(ctx, `UPDATE tareas_proyectos SET descripcion = NULL WHERE nombre = 'Rota'`); err != nil {
+	// Dato editado a mano: fecha_creacion NULL no se puede leer en un time.Time.
+	if _, err := db.Exec(ctx, `UPDATE tareas_proyectos SET fecha_creacion = NULL WHERE nombre = 'Rota'`); err != nil {
 		t.Fatal(err)
 	}
 

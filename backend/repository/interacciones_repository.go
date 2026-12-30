@@ -32,7 +32,7 @@ func (r *InteraccionesRepository) decryptInteraccion(item *models.InteraccionRes
 	return nil
 }
 
-// Create inserta una nueva interacción con su texto cifrado.
+// Create inserta una nueva interacción con su texto cifrado, tipo/canal y fecha real.
 func (r *InteraccionesRepository) Create(ctx context.Context, req *models.InteraccionRequest) (*models.InteraccionResponse, error) {
 	if r.cipher == nil {
 		return nil, crmcrypto.ErrCipherNotConfigured
@@ -43,11 +43,16 @@ func (r *InteraccionesRepository) Create(ctx context.Context, req *models.Intera
 		return nil, err
 	}
 
+	tipo := req.Tipo
+	if tipo == "" {
+		tipo = models.InteraccionTipoOtro
+	}
+
 	var interaccion models.InteraccionResponse
 	query := `
-	INSERT INTO interacciones (user_id, persona_id, interaccion)
-	VALUES ($1, $2, $3)
-	RETURNING id, user_id, persona_id, interaccion, fecha_creacion, fecha_actualizacion, eliminado
+	INSERT INTO interacciones (user_id, persona_id, interaccion, tipo, fecha_interaccion)
+	VALUES ($1, $2, $3, $4, COALESCE($5, CURRENT_TIMESTAMP))
+	RETURNING id, user_id, persona_id, interaccion, tipo, fecha_interaccion, fecha_creacion, fecha_actualizacion, eliminado
 	`
 
 	err = r.db.QueryRow(
@@ -56,11 +61,15 @@ func (r *InteraccionesRepository) Create(ctx context.Context, req *models.Intera
 		req.UserID,
 		req.PersonaID,
 		encTexto,
+		tipo,
+		req.FechaInteraccion,
 	).Scan(
 		&interaccion.ID,
 		&interaccion.UserID,
 		&interaccion.PersonaID,
 		&interaccion.Interaccion,
+		&interaccion.Tipo,
+		&interaccion.FechaInteraccion,
 		&interaccion.FechaCreacion,
 		&interaccion.FechaActualizacion,
 		&interaccion.Eliminado,
@@ -79,24 +88,26 @@ func (r *InteraccionesRepository) Create(ctx context.Context, req *models.Intera
 	return &interaccion, nil
 }
 
-// GetAll obtiene todas las interacciones activas de un usuario.
+// GetAll obtiene todas las interacciones activas de un usuario ordenadas por fecha real DESC.
 func (r *InteraccionesRepository) GetAll(ctx context.Context, userID int) ([]*models.InteraccionResponse, error) {
 	if r.cipher == nil {
 		return nil, crmcrypto.ErrCipherNotConfigured
 	}
 	query := `
-	SELECT 
+	SELECT
 		id,
 		user_id,
 		persona_id,
 		interaccion,
+		tipo,
+		fecha_interaccion,
 		fecha_creacion,
 		fecha_actualizacion,
-		eliminado 
+		eliminado
 	FROM interacciones
 	WHERE eliminado = false
 	  AND user_id = $1
-	ORDER BY fecha_creacion DESC
+	ORDER BY fecha_interaccion DESC, id DESC
 	`
 
 	rows, err := r.db.Query(ctx, query, userID)
@@ -115,6 +126,8 @@ func (r *InteraccionesRepository) GetAll(ctx context.Context, userID int) ([]*mo
 			&interaccion.UserID,
 			&interaccion.PersonaID,
 			&interaccion.Interaccion,
+			&interaccion.Tipo,
+			&interaccion.FechaInteraccion,
 			&interaccion.FechaCreacion,
 			&interaccion.FechaActualizacion,
 			&interaccion.Eliminado,
@@ -144,16 +157,18 @@ func (r *InteraccionesRepository) GetByID(ctx context.Context, id int, userID in
 	}
 	var interaccion models.InteraccionResponse
 	query := `
-	SELECT 
+	SELECT
 		id,
 		user_id,
 		persona_id,
 		interaccion,
+		tipo,
+		fecha_interaccion,
 		fecha_creacion,
 		fecha_actualizacion,
 		eliminado
 	FROM interacciones
-	WHERE id = $1 
+	WHERE id = $1
 	  AND user_id = $2
 	  AND eliminado = false
 	`
@@ -163,6 +178,8 @@ func (r *InteraccionesRepository) GetByID(ctx context.Context, id int, userID in
 		&interaccion.UserID,
 		&interaccion.PersonaID,
 		&interaccion.Interaccion,
+		&interaccion.Tipo,
+		&interaccion.FechaInteraccion,
 		&interaccion.FechaCreacion,
 		&interaccion.FechaActualizacion,
 		&interaccion.Eliminado,
@@ -181,25 +198,27 @@ func (r *InteraccionesRepository) GetByID(ctx context.Context, id int, userID in
 	return &interaccion, nil
 }
 
-// GetByPersonaID obtiene todas las interacciones activas asociadas a una persona.
+// GetByPersonaID obtiene todas las interacciones activas asociadas a una persona ordenadas por fecha real DESC.
 func (r *InteraccionesRepository) GetByPersonaID(ctx context.Context, personaID int, userID int) ([]*models.InteraccionResponse, error) {
 	if r.cipher == nil {
 		return nil, crmcrypto.ErrCipherNotConfigured
 	}
 	query := `
-	SELECT 
+	SELECT
 		id,
 		user_id,
 		persona_id,
 		interaccion,
+		tipo,
+		fecha_interaccion,
 		fecha_creacion,
 		fecha_actualizacion,
-		eliminado 
+		eliminado
 	FROM interacciones
 	WHERE eliminado = false
 	  AND persona_id = $1
 	  AND user_id = $2
-	ORDER BY fecha_creacion DESC
+	ORDER BY fecha_interaccion DESC, id DESC
 	`
 
 	rows, err := r.db.Query(ctx, query, personaID, userID)
@@ -218,6 +237,8 @@ func (r *InteraccionesRepository) GetByPersonaID(ctx context.Context, personaID 
 			&interaccion.UserID,
 			&interaccion.PersonaID,
 			&interaccion.Interaccion,
+			&interaccion.Tipo,
+			&interaccion.FechaInteraccion,
 			&interaccion.FechaCreacion,
 			&interaccion.FechaActualizacion,
 			&interaccion.Eliminado,
@@ -240,7 +261,7 @@ func (r *InteraccionesRepository) GetByPersonaID(ctx context.Context, personaID 
 	return interacciones, nil
 }
 
-// Update actualiza el contenido o estado de una interacción.
+// Update actualiza el contenido, tipo, fecha real o estado de una interacción.
 func (r *InteraccionesRepository) Update(ctx context.Context, id int, userID int, req *models.InteraccionUpdateRequest) (*models.InteraccionResponse, error) {
 	if r.cipher == nil {
 		return nil, crmcrypto.ErrCipherNotConfigured
@@ -260,21 +281,25 @@ func (r *InteraccionesRepository) Update(ctx context.Context, id int, userID int
 
 	query := `
 	UPDATE interacciones
-	SET 
+	SET
 		interaccion = COALESCE($1, interaccion),
-		eliminado = COALESCE($2, eliminado),
+		tipo = COALESCE($2, tipo),
+		fecha_interaccion = COALESCE($3, fecha_interaccion),
+		eliminado = COALESCE($4, eliminado),
 		fecha_actualizacion = CURRENT_TIMESTAMP
-	WHERE id = $3 
-	  AND user_id = $4
+	WHERE id = $5
+	  AND user_id = $6
 	  AND eliminado = false
-	RETURNING id, user_id, persona_id, interaccion, fecha_creacion, fecha_actualizacion, eliminado
+	RETURNING id, user_id, persona_id, interaccion, tipo, fecha_interaccion, fecha_creacion, fecha_actualizacion, eliminado
 	`
 
-	err := r.db.QueryRow(ctx, query, encTexto, req.Eliminado, id, userID).Scan(
+	err := r.db.QueryRow(ctx, query, encTexto, req.Tipo, req.FechaInteraccion, req.Eliminado, id, userID).Scan(
 		&interaccion.ID,
 		&interaccion.UserID,
 		&interaccion.PersonaID,
 		&interaccion.Interaccion,
+		&interaccion.Tipo,
+		&interaccion.FechaInteraccion,
 		&interaccion.FechaCreacion,
 		&interaccion.FechaActualizacion,
 		&interaccion.Eliminado,

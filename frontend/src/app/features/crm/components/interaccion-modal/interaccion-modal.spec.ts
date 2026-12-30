@@ -89,11 +89,16 @@ describe('InteraccionModal', () => {
     expect(service.updateInteraccion).not.toHaveBeenCalled();
   });
 
-  it('saveEdit updates and emits updated', () => {
+  it('saveEdit updates interaccion, tipo and fecha_interaccion and emits updated', () => {
     component.startEdit();
     component.editingText.set('  nuevo  ');
+    component.editingTipo.set('call');
+    component.editingFecha.set('');
     component.saveEdit();
-    expect(service.updateInteraccion).toHaveBeenCalledWith(11, { interaccion: 'nuevo' });
+    expect(service.updateInteraccion).toHaveBeenCalledWith(11, {
+      interaccion: 'nuevo',
+      tipo: 'call',
+    });
     expect(component.isEditing()).toBe(false);
     expect(component.isSubmitting()).toBe(false);
     expect(toast.success).toHaveBeenCalledWith('Interacción actualizada');
@@ -117,6 +122,7 @@ describe('InteraccionModal', () => {
     expect(service.deleteInteraccion).toHaveBeenCalledWith(11);
     expect(component.showDeleteConfirm()).toBe(false);
     expect(component.isDeleting()).toBe(false);
+    expect(component.displayedItem()).toBeNull();
     expect(events).toEqual(['deleted', 'close']);
   });
 

@@ -1,45 +1,97 @@
 <a [routerLink]="['/crm/persona', persona().id]" class="group block w-full">
   <article
-    class="p-3.5 sm:p-4 bg-surface border border-surface-border hover:border-primary/40 rounded-2xl transition-all duration-200 hover:shadow-xl hover:shadow-primary/5 hover:-translate-y-0.5 flex items-center justify-between gap-4"
+    class="p-3.5 bg-surface border border-surface-border hover:border-primary/40 rounded-xl transition-all duration-150 space-y-2.5"
   >
-    <!-- IZQUIERDA: AVATAR ROBOHASH + NOMBRE Y ALIAS -->
-    <div class="flex items-center gap-3.5 sm:gap-4 min-w-0">
-      <!-- AVATAR CONTAINER CON SCALE HOVER -->
-      <div
-        class="relative w-12 h-12 sm:w-13 sm:h-13 shrink-0 rounded-2xl bg-surface-border/40 border border-surface-border p-1 flex items-center justify-center overflow-hidden group-hover:border-primary/40 group-hover:bg-primary/5 transition-all shadow-inner"
-      >
-        <img
-          [src]="avatarUrl"
-          [alt]="'Avatar de ' + persona().nombre"
-          loading="lazy"
-          class="w-full h-full object-contain filter drop-shadow-xs transition-transform duration-300 group-hover:scale-105"
-        />
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div
+          [class]="
+            'w-9 h-9 shrink-0 rounded-lg border font-bold text-xs flex items-center justify-center ' +
+            tipoMeta().badgeClass
+          "
+          aria-hidden="true"
+        >
+          {{ initials() }}
+        </div>
+
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3
+              class="text-sm font-bold text-text-main group-hover:text-primary-text transition-colors truncate"
+            >
+              {{ persona().nombre }}
+            </h3>
+            <span
+              [class]="
+                'text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border ' +
+                tipoMeta().badgeClass
+              "
+            >
+              {{ tipoMeta().label }}
+            </span>
+          </div>
+
+          @if (persona().organizacion || persona().cargo) {
+            <p class="text-xs text-text-muted flex items-center gap-1 truncate mt-0.5">
+              <svg lucideBuilding2 class="w-3 h-3 shrink-0 text-text-muted/70" aria-hidden="true" />
+              <span class="truncate">
+                {{ persona().organizacion
+                }}{{ persona().organizacion && persona().cargo ? ' · ' : '' }}{{ persona().cargo }}
+              </span>
+            </p>
+          } @else if (persona().alias) {
+            <p class="text-xs text-text-muted truncate mt-0.5">{{ '@' + persona().alias }}</p>
+          }
+        </div>
       </div>
 
-      <!-- DATOS: NOMBRE Y ALIAS -->
-      <div class="min-w-0">
-        <h3
-          class="text-sm sm:text-base font-bold text-text-main group-hover:text-primary-text transition-colors tracking-tight truncate"
-        >
-          {{ persona().nombre }}
-        </h3>
+      <svg
+        lucideArrowRight
+        class="w-4 h-4 shrink-0 text-text-muted group-hover:text-primary-text group-hover:translate-x-0.5 transition-all mt-1"
+        aria-hidden="true"
+      />
+    </div>
 
-        <p
-          class="text-xs text-text-muted group-hover:text-text-muted/90 transition-colors truncate mt-0.5"
+    <!-- METADATOS RÁPIDOS -->
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-surface-border/60 text-[11px]"
+    >
+      <div class="flex items-center gap-2 flex-wrap min-w-0">
+        @if (seguimiento(); as seg) {
+          <span [class]="'font-semibold px-2 py-0.5 rounded-md border ' + seg.badgeClass">
+            {{ seg.etiqueta }}
+          </span>
+        }
+        <span
+          class="inline-flex items-center gap-1"
+          [class.text-warning-emphasis]="enfriandose()"
+          [class.font-medium]="enfriandose()"
+          [class.text-text-muted]="!enfriandose()"
         >
-          {{ persona().alias ? '@' + persona().alias : 'Sin alias' }}
-        </p>
+          <svg lucideClock class="w-3 h-3" aria-hidden="true" />
+          <span>{{ ultimoContactoLabel() }}</span>
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2 text-text-muted">
+        @if (persona().email) {
+          <span class="inline-flex items-center gap-1 truncate max-w-36">
+            <svg lucideMail class="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span class="truncate">{{ persona().email }}</span>
+          </span>
+        } @else if (persona().telefono) {
+          <span class="inline-flex items-center gap-1">
+            <svg lucidePhone class="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span>{{ persona().telefono }}</span>
+          </span>
+        }
       </div>
     </div>
 
-    <!-- DERECHA: LINK INDICATOR CON SCALE / TRANSLATE -->
-    <div class="flex items-center gap-2 shrink-0 pr-1">
-      <span
-        class="text-xs font-semibold text-primary-text/80 group-hover:text-primary-text flex items-center gap-1 group-hover:translate-x-1 transition-all"
-      >
-        <span class="hidden sm:inline">Ver perfil</span>
-        <svg lucideArrowRight class="w-4 h-4" />
-      </span>
-    </div>
+    @if (persona().proximo_seguimiento_nota && seguimiento()) {
+      <p class="text-[11px] text-text-main/80 truncate">
+        Siguiente paso: {{ persona().proximo_seguimiento_nota }}
+      </p>
+    }
   </article>
 </a>
