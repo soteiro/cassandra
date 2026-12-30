@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.43.0](https://github.com/soteiro/cassandra/compare/v0.42.0...v0.43.0) (2026-12-30)
+
+
+### Features
+
+* **server:** enlazar servidor HTTP en 127.0.0.1 por defecto y soportar variable HOST ([6cccdaa](https://github.com/soteiro/cassandra/commit/6cccdaa93d2d533ca41ce012bf783bdb3f05f0fc))
+* **server:** enlazar servidor HTTP en 127.0.0.1 por defecto y soportar variable HOST ([c9ab17e](https://github.com/soteiro/cassandra/commit/c9ab17eee5ba8d2b2662b542e0004919408bf785))
+
 ## [0.42.0](https://github.com/soteiro/cassandra/compare/v0.41.1...v0.42.0) (2026-12-30)
 
 
