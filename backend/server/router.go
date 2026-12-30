@@ -54,6 +54,7 @@ func NewRouter(opts Options) http.Handler {
 	notasProyectoHandler := handlers.NewNotasProyectoHandler(repository.NewNotasProyectoRepository(db), owner)
 	personaHandler := handlers.NewPersonaHandler(repository.NewPersonaRepository(db, cfg.CRMCipher))
 	interaccionesHandler := handlers.NewInteraccionesHandler(repository.NewInteraccionesRepository(db, cfg.CRMCipher), owner)
+	oportunidadesHandler := handlers.NewOportunidadesHandler(repository.NewOportunidadesRepository(db, cfg.CRMCipher), owner)
 	reflexionesHandler := handlers.NewReflexionesHandler(repository.NewReflexionesRepository(db, cfg.CRMCipher))
 	finanzasHandler := handlers.NewFinanzasHandler(repository.NewFinanzasRepository(db), owner)
 	listaDeseosHandler := handlers.NewListaDeseosHandler(repository.NewListaDeseosRepository(db), owner)
@@ -237,6 +238,15 @@ func NewRouter(opts Options) http.Handler {
 		r.Get("/api/interacciones/{id}", interaccionesHandler.GetByID)
 		r.Put("/api/interacciones/{id}", interaccionesHandler.Update)
 		r.Delete("/api/interacciones/{id}", interaccionesHandler.Delete)
+
+		// Rutas de Oportunidades Comerciales
+		r.Post("/api/personas/{persona_id}/oportunidades", oportunidadesHandler.Create)
+		r.Get("/api/personas/{persona_id}/oportunidades", oportunidadesHandler.GetAll)
+		r.Post("/api/oportunidades", oportunidadesHandler.Create)
+		r.Get("/api/oportunidades", oportunidadesHandler.GetAll)
+		r.Get("/api/oportunidades/{id}", oportunidadesHandler.GetByID)
+		r.Put("/api/oportunidades/{id}", oportunidadesHandler.Update)
+		r.Delete("/api/oportunidades/{id}", oportunidadesHandler.Delete)
 
 		// Rutas de Reflexiones
 		r.Post("/api/reflexiones", reflexionesHandler.Create)

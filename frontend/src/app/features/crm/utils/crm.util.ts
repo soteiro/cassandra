@@ -1,5 +1,6 @@
 import { PersonaResponse, PersonaTipoRelacion } from '../data/persona.model';
 import { InteraccionTipo } from '../data/interaccion.model';
+import { MotivoCierre, OportunidadEtapa, OportunidadResponse } from '../data/oportunidad.model';
 
 export interface TipoRelacionOption {
   value: PersonaTipoRelacion;
@@ -250,4 +251,104 @@ export function safeExternalUrl(raw?: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+export interface EtapaOportunidadOption {
+  value: OportunidadEtapa;
+  label: string;
+  badgeClass: string;
+  cerrada: boolean;
+}
+
+export const OPORTUNIDAD_ETAPA_OPTIONS: readonly EtapaOportunidadOption[] = [
+  {
+    value: 'exploracion',
+    label: 'Exploración',
+    badgeClass: 'bg-info/15 text-info-emphasis border-info/30',
+    cerrada: false,
+  },
+  {
+    value: 'propuesta_enviada',
+    label: 'Propuesta enviada',
+    badgeClass: 'bg-warning/15 text-warning-emphasis border-warning/30',
+    cerrada: false,
+  },
+  {
+    value: 'negociacion',
+    label: 'Negociación',
+    badgeClass: 'bg-insight/15 text-insight-emphasis border-insight/30',
+    cerrada: false,
+  },
+  {
+    value: 'ganada',
+    label: 'Ganada',
+    badgeClass: 'bg-positive/15 text-positive-text border-positive/30',
+    cerrada: true,
+  },
+  {
+    value: 'perdida',
+    label: 'Perdida',
+    badgeClass: 'bg-danger/15 text-danger border-danger/30',
+    cerrada: true,
+  },
+  {
+    value: 'descartada',
+    label: 'Descartada',
+    badgeClass: 'bg-surface-border/60 text-text-muted border-surface-border',
+    cerrada: true,
+  },
+];
+
+export interface MotivoCierreOption {
+  value: Exclude<MotivoCierre, ''>;
+  label: string;
+  aplicaA: 'ganada' | 'perdida' | 'ambas';
+}
+
+export const MOTIVO_CIERRE_OPTIONS: readonly MotivoCierreOption[] = [
+  { value: 'sin_seguimiento', label: 'Sin seguimiento / dejé pasar tiempo', aplicaA: 'perdida' },
+  { value: 'tarde_en_cotizar', label: 'Tardé en cotizar', aplicaA: 'perdida' },
+  { value: 'precio', label: 'Precio / presupuesto', aplicaA: 'ambas' },
+  { value: 'alcance', label: 'Alcance poco claro', aplicaA: 'perdida' },
+  { value: 'eligieron_otro', label: 'Eligieron otra opción', aplicaA: 'perdida' },
+  { value: 'mal_fit', label: 'Mal fit / bandera roja', aplicaA: 'perdida' },
+  { value: 'timing', label: 'Timing / momento', aplicaA: 'ambas' },
+  { value: 'valor_propuesta', label: 'Valor de la propuesta', aplicaA: 'ganada' },
+  { value: 'confianza_referido', label: 'Confianza / referido', aplicaA: 'ganada' },
+  { value: 'otro', label: 'Otro', aplicaA: 'ambas' },
+];
+
+export const DIAS_OPORTUNIDAD_QUIETA = 10;
+
+export function getEtapaOportunidadMeta(
+  etapa?: OportunidadEtapa | string | null,
+): EtapaOportunidadOption {
+  return (
+    OPORTUNIDAD_ETAPA_OPTIONS.find((opt) => opt.value === etapa) ?? OPORTUNIDAD_ETAPA_OPTIONS[0]
+  );
+}
+
+export function isOportunidadActiva(etapa?: OportunidadEtapa | string | null): boolean {
+  return !getEtapaOportunidadMeta(etapa).cerrada;
+}
+
+export function esOportunidadEnfriandose(op: OportunidadResponse): boolean {
+  return isOportunidadActiva(op.etapa) && op.dias_en_etapa >= DIAS_OPORTUNIDAD_QUIETA;
+}
+
+export function getMotivoCierreLabel(motivo?: MotivoCierre | string | null): string {
+  if (!motivo) return '';
+  return MOTIVO_CIERRE_OPTIONS.find((m) => m.value === motivo)?.label ?? motivo;
+}
+
+export function getMotivosParaResultado(
+  etapa: 'ganada' | 'perdida' | 'descartada',
+): MotivoCierreOption[] {
+  const target = etapa === 'ganada' ? 'ganada' : 'perdida';
+  return MOTIVO_CIERRE_OPTIONS.filter((m) => m.aplicaA === target || m.aplicaA === 'ambas');
+}
+
+export function formatCLP(monto?: number | null): string {
+  const value = monto ?? 0;
+  return '$' + Math.round(value).toLocaleString('es-CL');
 }

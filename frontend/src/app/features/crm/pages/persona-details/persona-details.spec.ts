@@ -8,9 +8,13 @@ import { BehaviorSubject, of, throwError } from 'rxjs';
 import { PersonaDetails } from './persona-details';
 import { PersonaService } from '../../data/persona.service';
 import { InteraccionService } from '../../data/interaccion.service';
+import { OportunidadService } from '../../data/oportunidad.service';
+import { ProjectService } from '../../../proyectos/data/project.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaResponse } from '../../data/persona.model';
 import { InteraccionResponse } from '../../data/interaccion.model';
+import { OportunidadResponse } from '../../data/oportunidad.model';
+import { ProjectResponse } from '../../../proyectos/data/project.model';
 
 function fakeResource<T>(value: T) {
   return {
@@ -94,6 +98,26 @@ describe('PersonaDetails', () => {
         { provide: ActivatedRoute, useValue: { paramMap: params.asObservable() } },
         { provide: PersonaService, useValue: personaService },
         { provide: InteraccionService, useValue: interaccionService },
+        {
+          provide: OportunidadService,
+          useValue: {
+            getOportunidadesByPersonaId: vi
+              .fn()
+              .mockReturnValue(fakeResource<OportunidadResponse[] | undefined>([])),
+            createOportunidad: vi.fn().mockReturnValue(of({})),
+            updateOportunidad: vi.fn().mockReturnValue(of({})),
+            deleteOportunidad: vi.fn().mockReturnValue(of(undefined)),
+            reload: vi.fn(),
+          },
+        },
+        {
+          provide: ProjectService,
+          useValue: {
+            projectsResource: fakeResource<ProjectResponse[] | undefined>([]),
+            createProject: vi.fn(),
+            reload: vi.fn(),
+          },
+        },
         { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();

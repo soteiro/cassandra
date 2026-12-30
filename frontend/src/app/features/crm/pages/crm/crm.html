@@ -21,25 +21,88 @@
       </p>
     </div>
 
-    <div class="flex items-center gap-2.5">
+    <div class="flex items-center gap-2.5 flex-wrap">
+      <!-- PESTAÑAS CONTACTOS / OPORTUNIDADES -->
+      <div
+        class="inline-flex items-center p-1 rounded-xl bg-surface border border-surface-border text-xs"
+        role="tablist"
+        aria-label="Vistas del CRM"
+      >
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="activeTab() === 'contactos'"
+          (click)="setTab('contactos')"
+          [class]="
+            'px-3 py-1.5 rounded-lg font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ' +
+            (activeTab() === 'contactos'
+              ? 'bg-primary text-on-primary font-semibold'
+              : 'text-text-muted hover:text-text-main')
+          "
+        >
+          <svg lucideUsers class="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Contactos</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="activeTab() === 'oportunidades'"
+          (click)="setTab('oportunidades')"
+          [class]="
+            'px-3 py-1.5 rounded-lg font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ' +
+            (activeTab() === 'oportunidades'
+              ? 'bg-primary text-on-primary font-semibold'
+              : 'text-text-muted hover:text-text-main')
+          "
+        >
+          <svg lucideBriefcase class="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Oportunidades</span>
+          @if (getActiveOportunidadesCount() > 0) {
+            <span
+              class="px-1.5 py-0.2 rounded-md text-[10px] font-bold"
+              [class.bg-on-primary/20]="activeTab() === 'oportunidades'"
+              [class.bg-primary/15]="activeTab() !== 'oportunidades'"
+              [class.text-primary-text]="activeTab() !== 'oportunidades'"
+            >
+              {{ getActiveOportunidadesCount() }}
+            </span>
+          }
+        </button>
+      </div>
+
       <app-refresh-button
         label="Recargar personas"
-        [busy]="personasResource.isLoading()"
+        [busy]="personasResource.isLoading() || oportunidadesResource.isLoading()"
         (refresh)="reload()"
       />
 
-      <button
-        type="button"
-        (click)="openCreateModal()"
-        class="bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl px-4 py-2 text-xs shadow-sm transition-all flex items-center gap-2 cursor-pointer"
-      >
-        <svg lucidePlus class="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-        <span>Nueva Persona</span>
-      </button>
+      @if (activeTab() === 'contactos') {
+        <button
+          type="button"
+          (click)="openCreateModal()"
+          class="bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl px-4 py-2 text-xs shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+        >
+          <svg lucidePlus class="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+          <span>Nueva Persona</span>
+        </button>
+      } @else {
+        <button
+          type="button"
+          (click)="openNewOportunidad()"
+          class="bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl px-4 py-2 text-xs shadow-sm transition-all flex items-center gap-2 cursor-pointer"
+        >
+          <svg lucidePlus class="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+          <span>Nueva Oportunidad</span>
+        </button>
+      }
     </div>
   </div>
 
-  @if (personasResource.isLoading() && !personasResource.value()) {
+  @if (activeTab() === 'oportunidades') {
+    <app-oportunidades-view
+      [personas]="personasResource.error() ? [] : personasResource.value() || []"
+    />
+  } @else if (personasResource.isLoading() && !personasResource.value()) {
     <div class="bg-surface border border-surface-border rounded-2xl overflow-hidden animate-pulse">
       @for (item of [1, 2, 3, 4, 5]; track item) {
         <div class="p-4 border-b border-surface-border/60 flex items-center justify-between gap-4">

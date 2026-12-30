@@ -7,8 +7,12 @@ import { of, throwError } from 'rxjs';
 
 import { Crm } from './crm';
 import { PersonaService } from '../../data/persona.service';
+import { OportunidadService } from '../../data/oportunidad.service';
+import { ProjectService } from '../../../proyectos/data/project.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaResponse } from '../../data/persona.model';
+import { OportunidadResponse } from '../../data/oportunidad.model';
+import { ProjectResponse } from '../../../proyectos/data/project.model';
 
 function persona(over: Partial<PersonaResponse>): PersonaResponse {
   return {
@@ -90,6 +94,34 @@ describe('Crm', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: PersonaService, useValue: personaService },
+        {
+          provide: OportunidadService,
+          useValue: {
+            oportunidadesResource: {
+              value: signal<OportunidadResponse[] | undefined>([]),
+              isLoading: signal(false),
+              error: signal<unknown>(undefined),
+              reload: vi.fn(),
+            },
+            reload: vi.fn(),
+            createOportunidad: vi.fn(),
+            updateOportunidad: vi.fn(),
+            deleteOportunidad: vi.fn(),
+          },
+        },
+        {
+          provide: ProjectService,
+          useValue: {
+            projectsResource: {
+              value: signal<ProjectResponse[] | undefined>([]),
+              isLoading: signal(false),
+              error: signal<unknown>(undefined),
+              reload: vi.fn(),
+            },
+            createProject: vi.fn(),
+            reload: vi.fn(),
+          },
+        },
         { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();

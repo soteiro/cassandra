@@ -4,8 +4,11 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { switchMap } from 'rxjs';
 import { PersonaService } from '../../data/persona.service';
 import { InteraccionService } from '../../data/interaccion.service';
+import { OportunidadService } from '../../data/oportunidad.service';
+import { ProjectService } from '../../../proyectos/data/project.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaUpdateRequest } from '../../data/persona.model';
 import {
@@ -13,17 +16,32 @@ import {
   InteraccionResponse,
   InteraccionTipo,
 } from '../../data/interaccion.model';
+import {
+  OportunidadEtapa,
+  OportunidadRequest,
+  OportunidadResponse,
+  OportunidadUpdateRequest,
+} from '../../data/oportunidad.model';
 import { PersonaModal } from '../../components/persona-modal/persona-modal';
 import { ConfirmModal } from '../../../../shared/ui/confirm-modal/confirm-modal';
 import { InteraccionModal } from '../../components/interaccion-modal/interaccion-modal';
+import { OportunidadModal } from '../../components/oportunidad-modal/oportunidad-modal';
 import {
+  CierreOportunidadPayload,
+  OportunidadCierreModal,
+} from '../../components/oportunidad-cierre-modal/oportunidad-cierre-modal';
+import {
+  formatCLP,
   formatDiasSinContacto,
   fromDateTimeLocalValue,
+  getEtapaOportunidadMeta,
   getInitials,
   getInteraccionTipoMeta,
+  getMotivoCierreLabel,
   getSeguimientoInfo,
   getTipoRelacionMeta,
   INTERACCION_TIPO_OPTIONS,
+  isOportunidadActiva,
   safeExternalUrl,
   toDateTimeLocalValue,
 } from '../../utils/crm.util';
@@ -44,6 +62,9 @@ import {
   LucideExternalLink,
   LucideCheck,
   LucideCopy,
+  LucideBriefcase,
+  LucideCheckCircle2,
+  LucideFolder,
 } from '@lucide/angular';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
 
@@ -57,6 +78,8 @@ import { getErrorMessage } from '../../../../shared/utils/http-error.util';
     PersonaModal,
     ConfirmModal,
     InteraccionModal,
+    OportunidadModal,
+    OportunidadCierreModal,
     LucideArrowLeft,
     LucidePencil,
     LucideTrash2,
@@ -73,6 +96,9 @@ import { getErrorMessage } from '../../../../shared/utils/http-error.util';
     LucideExternalLink,
     LucideCheck,
     LucideCopy,
+    LucideBriefcase,
+    LucideCheckCircle2,
+    LucideFolder,
   ],
   templateUrl: './persona-details.html',
   styleUrl: './persona-details.css',
@@ -82,6 +108,8 @@ export class PersonaDetails {
   private readonly router = inject(Router);
   private readonly personaService = inject(PersonaService);
   private readonly interaccionService = inject(InteraccionService);
+  private readonly oportunidadService = inject(OportunidadService);
+  private readonly projectService = inject(ProjectService);
   private readonly toast = inject(ToastService);
 
   private readonly paramMap = toSignal(this.route.paramMap);
@@ -93,6 +121,10 @@ export class PersonaDetails {
   protected readonly interaccionesResource = this.interaccionService.getInteraccionesByPersonaId(
     this.id,
   );
+  protected readonly oportunidadesResource = this.oportunidadService.getOportunidadesByPersonaId(
+    this.id,
+  );
+  protected readonly projectsResource = this.projectService.projectsResource;
 
   // Compatibilidad con enlaces antiguos al perfil propio (`es_yo`): redirige a /bitacora.
   private readonly _redirectOwnProfileEffect = effect(() => {
@@ -144,6 +176,141 @@ export class PersonaDetails {
   // Right-hand Side Drawer Detail Modal signals
   selectedInteraccion = signal<InteraccionResponse | null>(null);
   showDetailDrawer = signal(false);
+
+  // Oportunidades de este contacto
+  showOportunidadModal = signal(false);
+  oportunidadModalMode = signal<'create' | 'edit'>('create');
+  editingOportunidad = signal<OportunidadResponse | null>(null);
+  isSavingOportunidad = signal(false);
+
+  showCierreOportunidadModal = signal(false);
+  closingOportunidad = signal<OportunidadResponse | null>(null);
+  isClosingOportunidad = signal(false);
+
+  getEtapaMeta(etapa: OportunidadEtapa) {
+    return getEtapaOportunidadMeta(etapa);
+  }
+
+  isOpActiva(etapa: OportunidadEtapa) {
+    return isOportunidadActiva(etapa);
+  }
+
+  getMotivoLabel(motivo?: string | null) {
+    return getMotivoCierreLabel(motivo);
+  }
+
+  formatMonto(monto?: number | null) {
+    return formatCLP(monto);
+  }
+
+  openCreateOportunidad() {
+    this.oportunidadModalMode.set('create');
+    this.editingOportunidad.set(null);
+    this.showOportunidadModal.set(true);
+  }
+
+  openEditOportunidad(op: OportunidadResponse) {
+    this.oportunidadModalMode.set('edit');
+    this.editingOportunidad.set(op);
+    this.showOportunidadModal.set(true);
+  }
+
+  closeOportunidadModal() {
+    this.showOportunidadModal.set(false);
+    this.editingOportunidad.set(null);
+  }
+
+  saveOportunidad(payload: OportunidadRequest & OportunidadUpdateRequest) {
+    this.isSavingOportunidad.set(true);
+    const editing = this.editingOportunidad();
+    const obs =
+      this.oportunidadModalMode() === 'edit' && editing
+        ? this.oportunidadService.updateOportunidad(editing.id, payload)
+        : this.oportunidadService.createOportunidad({
+            ...payload,
+            persona_id: this.personaIdNumber(),
+          });
+
+    obs.subscribe({
+      next: () => {
+        this.isSavingOportunidad.set(false);
+        this.closeOportunidadModal();
+        this.oportunidadesResource?.reload();
+        this.oportunidadService.reload();
+        this.toast.success(
+          this.oportunidadModalMode() === 'edit' ? 'Oportunidad actualizada' : 'Oportunidad creada',
+        );
+      },
+      error: (err) => {
+        this.isSavingOportunidad.set(false);
+        this.toast.error(getErrorMessage(err, 'Error al guardar la oportunidad'));
+      },
+    });
+  }
+
+  openCierreOportunidad(op: OportunidadResponse) {
+    this.closingOportunidad.set(op);
+    this.showCierreOportunidadModal.set(true);
+  }
+
+  closeCierreOportunidad() {
+    this.showCierreOportunidadModal.set(false);
+    this.closingOportunidad.set(null);
+  }
+
+  confirmCierreOportunidad(payload: CierreOportunidadPayload) {
+    const op = this.closingOportunidad();
+    if (!op) return;
+
+    this.isClosingOportunidad.set(true);
+    const buildUpdate = (proyectoId?: number | null): OportunidadUpdateRequest => ({
+      etapa: payload.etapa,
+      motivo_cierre: payload.motivo_cierre,
+      aprendizaje_cierre: payload.aprendizaje_cierre,
+      clear_proximo_seguimiento_fecha: true,
+      proximo_seguimiento_nota: '',
+      ...(proyectoId ? { proyecto_id: proyectoId } : {}),
+    });
+
+    const req$ =
+      payload.etapa === 'ganada' && payload.crear_proyecto && payload.nombre_proyecto
+        ? this.projectService
+            .createProject({
+              nombre: payload.nombre_proyecto,
+              descripcion:
+                op.notas || `Proyecto originado desde oportunidad con ${op.persona_nombre}`,
+              comentario: '',
+              por_que: `Oportunidad ganada con ${op.persona_nombre}`,
+              para_que: 'Entrega comercial freelance',
+              criterio_finalizacion: 'Entregado y cobrado',
+              prioridad: 'Media',
+              estado: 'Pendiente',
+            })
+            .pipe(
+              switchMap((createdProject) => {
+                this.projectService.reload();
+                return this.oportunidadService.updateOportunidad(
+                  op.id,
+                  buildUpdate(createdProject.id),
+                );
+              }),
+            )
+        : this.oportunidadService.updateOportunidad(op.id, buildUpdate(payload.proyecto_id));
+
+    req$.subscribe({
+      next: () => {
+        this.isClosingOportunidad.set(false);
+        this.closeCierreOportunidad();
+        this.oportunidadesResource?.reload();
+        this.oportunidadService.reload();
+        this.toast.success('Cierre y aprendizaje registrados');
+      },
+      error: (err) => {
+        this.isClosingOportunidad.set(false);
+        this.toast.error(getErrorMessage(err, 'Error al cerrar la oportunidad'));
+      },
+    });
+  }
 
   getInteraccionMeta(tipo?: InteraccionTipo) {
     return getInteraccionTipoMeta(tipo);

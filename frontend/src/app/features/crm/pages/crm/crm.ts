@@ -1,13 +1,15 @@
 import { LoadingDirective } from '../../../../shared/directives/loading.directive';
-import { Component, signal, inject } from '@angular/core';
+import { Component, signal, inject, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PersonaService } from '../../data/persona.service';
+import { OportunidadService } from '../../data/oportunidad.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaRequest, PersonaResponse, PersonaTipoRelacion } from '../../data/persona.model';
 import { PersonaCard } from '../../components/persona-card/persona-card';
 import { PersonaModal } from '../../components/persona-modal/persona-modal';
+import { OportunidadesView } from '../../components/oportunidades-view/oportunidades-view';
 import { BackButtonService } from '../../../../core/platform/back-button.service';
 import {
   comparePersonas,
@@ -17,6 +19,7 @@ import {
   getInitials,
   getSeguimientoInfo,
   getTipoRelacionMeta,
+  isOportunidadActiva,
   safeExternalUrl,
   SeguimientoInfo,
   TIPO_RELACION_OPTIONS,
@@ -36,11 +39,13 @@ import {
   LucideX,
   LucideCheck,
   LucideBuilding2,
+  LucideBriefcase,
 } from '@lucide/angular';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
 import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-button';
 
 export type PulsoFilter = 'todos' | 'seguimiento' | 'enfriandose';
+export type CrmViewTab = 'contactos' | 'oportunidades';
 
 export interface PulsoSeguimientoItem {
   persona: PersonaResponse;
@@ -64,6 +69,7 @@ export interface PulsoSeguimiento {
     RouterLink,
     PersonaCard,
     PersonaModal,
+    OportunidadesView,
     LucideUsers,
     LucideUserPlus,
     LucidePlus,
@@ -79,17 +85,24 @@ export interface PulsoSeguimiento {
     LucideX,
     LucideCheck,
     LucideBuilding2,
+    LucideBriefcase,
   ],
   templateUrl: './crm.html',
   styleUrl: './crm.css',
 })
 export class Crm {
   protected readonly personaService = inject(PersonaService);
+  protected readonly oportunidadService = inject(OportunidadService);
   protected readonly toastService = inject(ToastService);
   private readonly backButtonService = inject(BackButtonService);
   protected readonly personasResource = this.personaService.personaResource;
+  protected readonly oportunidadesResource = this.oportunidadService.oportunidadesResource;
 
+  protected readonly oportunidadesView = viewChild(OportunidadesView);
   protected readonly tipoOptions = TIPO_RELACION_OPTIONS;
+
+  // Active tab: 'contactos' | 'oportunidades'
+  activeTab = signal<CrmViewTab>('contactos');
 
   // Search, filter & sort signals
   searchQuery = signal('');
@@ -113,6 +126,23 @@ export class Crm {
 
   reload() {
     this.personaService.reload();
+    this.oportunidadService.reload();
+  }
+
+  setTab(tab: CrmViewTab) {
+    this.activeTab.set(tab);
+  }
+
+  openNewOportunidad() {
+    this.activeTab.set('oportunidades');
+    this.oportunidadesView()?.openCreateModal();
+  }
+
+  getActiveOportunidadesCount(): number {
+    const items = this.oportunidadesResource.error()
+      ? []
+      : this.oportunidadesResource.value() || [];
+    return items.filter((o) => isOportunidadActiva(o.etapa)).length;
   }
 
   setTipoFilter(tipo: 'todos' | PersonaTipoRelacion) {

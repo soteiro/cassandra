@@ -1,0 +1,224 @@
+@if (isOpen() && oportunidad(); as op) {
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay/70 backdrop-blur-xs"
+    (click)="onClose()"
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cierre-modal-title"
+      class="bg-surface border border-surface-border rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="flex items-start justify-between gap-3 pb-3 border-b border-surface-border">
+        <div class="min-w-0">
+          <h3 id="cierre-modal-title" class="text-base font-bold text-text-main">
+            Cerrar oportunidad & registrar aprendizaje
+          </h3>
+          <p class="text-xs text-text-muted mt-0.5 truncate">
+            {{ op.titulo }} · {{ op.persona_nombre }}
+          </p>
+        </div>
+        <button
+          type="button"
+          (click)="onClose()"
+          aria-label="Cerrar modal"
+          class="p-1 text-text-muted hover:text-text-main rounded-lg hover:bg-background cursor-pointer"
+        >
+          <svg lucideX class="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <!-- SELECTOR DE RESULTADO -->
+      <div class="space-y-2 text-xs">
+        <span class="font-semibold text-text-main block">Resultado</span>
+        <div class="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            (click)="setResultado('ganada')"
+            [attr.aria-pressed]="resultado() === 'ganada'"
+            [class]="
+              'py-2.5 px-3 rounded-xl border font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all ' +
+              (resultado() === 'ganada'
+                ? 'bg-positive/20 text-positive-text border-positive/50 shadow-xs'
+                : 'bg-background text-text-muted border-surface-border hover:text-text-main')
+            "
+          >
+            <svg lucideCheckCircle2 class="w-4 h-4" aria-hidden="true" />
+            <span>Ganada</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="setResultado('perdida')"
+            [attr.aria-pressed]="resultado() === 'perdida'"
+            [class]="
+              'py-2.5 px-3 rounded-xl border font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all ' +
+              (resultado() === 'perdida'
+                ? 'bg-danger/20 text-danger border-danger/50 shadow-xs'
+                : 'bg-background text-text-muted border-surface-border hover:text-text-main')
+            "
+          >
+            <svg lucideXCircle class="w-4 h-4" aria-hidden="true" />
+            <span>Perdida</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="setResultado('descartada')"
+            [attr.aria-pressed]="resultado() === 'descartada'"
+            [class]="
+              'py-2.5 px-3 rounded-xl border font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all ' +
+              (resultado() === 'descartada'
+                ? 'bg-surface-border text-text-main border-text-muted/40 shadow-xs'
+                : 'bg-background text-text-muted border-surface-border hover:text-text-main')
+            "
+          >
+            <svg lucideBan class="w-4 h-4" aria-hidden="true" />
+            <span>Descartada</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- MOTIVO PRINCIPAL -->
+      <div class="space-y-1.5 text-xs">
+        <label for="cierre-motivo" class="block font-semibold text-text-main">
+          {{
+            resultado() === 'ganada' ? '¿Por qué funcionó?' : 'Motivo principal de fallo / descarte'
+          }}
+        </label>
+        <select
+          id="cierre-motivo"
+          [ngModel]="motivo()"
+          (ngModelChange)="motivo.set($event)"
+          class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2.5 outline-none"
+        >
+          <option value="">Selecciona una causa…</option>
+          @for (m of motivos(); track m.value) {
+            <option [value]="m.value">{{ m.label }}</option>
+          }
+        </select>
+      </div>
+
+      <!-- APRENDIZAJE / POST-MORTEM -->
+      <div class="space-y-1.5 text-xs">
+        <label for="cierre-aprendizaje" class="block font-semibold text-text-main">
+          {{
+            resultado() === 'ganada'
+              ? 'Aprendizaje: ¿qué funcionó y conviene repetir?'
+              : 'Post-mortem: ¿qué falló y qué harías distinto la próxima vez?'
+          }}
+        </label>
+        <textarea
+          id="cierre-aprendizaje"
+          rows="3"
+          [ngModel]="aprendizaje()"
+          (ngModelChange)="aprendizaje.set($event)"
+          [placeholder]="
+            resultado() === 'ganada'
+              ? 'Ej: La call técnica previa y precio cerrado dieron confianza…'
+              : 'Ej: Tardé 6 días en cotizar; fijar máximo 48h para presupuestos…'
+          "
+          class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-3 outline-none leading-relaxed"
+        ></textarea>
+      </div>
+
+      <!-- VINCULAR O CREAR PROYECTO AL GANAR -->
+      @if (resultado() === 'ganada') {
+        <div
+          class="p-3.5 bg-background/70 border border-surface-border rounded-xl space-y-3 text-xs"
+        >
+          <span class="font-semibold text-text-main block">Proyecto en Cassandra (opcional)</span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              (click)="proyectoMode.set('ninguno')"
+              [class]="
+                proyectoMode() === 'ninguno'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'bg-surface text-text-muted border border-surface-border'
+              "
+              class="px-2.5 py-1 rounded-lg cursor-pointer"
+            >
+              Ahora no
+            </button>
+            <button
+              type="button"
+              (click)="proyectoMode.set('nuevo')"
+              [class]="
+                proyectoMode() === 'nuevo'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'bg-surface text-text-muted border border-surface-border'
+              "
+              class="px-2.5 py-1 rounded-lg cursor-pointer"
+            >
+              Crear proyecto nuevo
+            </button>
+            <button
+              type="button"
+              (click)="proyectoMode.set('existente')"
+              [class]="
+                proyectoMode() === 'existente'
+                  ? 'bg-primary text-on-primary font-semibold'
+                  : 'bg-surface text-text-muted border border-surface-border'
+              "
+              class="px-2.5 py-1 rounded-lg cursor-pointer"
+            >
+              Vincular existente
+            </button>
+          </div>
+
+          @if (proyectoMode() === 'nuevo') {
+            <div>
+              <label for="cierre-nuevo-proyecto" class="block text-text-muted mb-1">
+                Nombre del proyecto a crear
+              </label>
+              <input
+                id="cierre-nuevo-proyecto"
+                type="text"
+                [ngModel]="nuevoProyectoNombre()"
+                (ngModelChange)="nuevoProyectoNombre.set($event)"
+                class="w-full bg-surface border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none"
+              />
+            </div>
+          } @else if (proyectoMode() === 'existente') {
+            <div>
+              <label for="cierre-proyecto-existente" class="block text-text-muted mb-1">
+                Selecciona el proyecto
+              </label>
+              <select
+                id="cierre-proyecto-existente"
+                [ngModel]="proyectoId()"
+                (ngModelChange)="proyectoId.set(+$event)"
+                class="w-full bg-surface border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none"
+              >
+                <option [value]="0">Selecciona un proyecto…</option>
+                @for (pr of availableProyectos(); track pr.id) {
+                  <option [value]="pr.id">{{ pr.nombre }}</option>
+                }
+              </select>
+            </div>
+          }
+        </div>
+      }
+
+      <div class="flex justify-end gap-2.5 pt-3 border-t border-surface-border">
+        <button
+          type="button"
+          (click)="onClose()"
+          class="px-4 py-2 text-xs text-text-muted hover:text-text-main bg-background border border-surface-border rounded-xl cursor-pointer"
+        >
+          Cancelar
+        </button>
+        <button
+          type="button"
+          [disabled]="isSubmitting()"
+          (click)="onSubmit()"
+          class="bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl px-5 py-2 text-xs shadow-sm cursor-pointer disabled:opacity-50"
+        >
+          {{ isSubmitting() ? 'Guardando…' : 'Confirmar cierre' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
