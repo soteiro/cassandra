@@ -183,6 +183,7 @@ export class InteraccionModal {
         this.toast.success('Interacción eliminada');
         this.isDeleting.set(false);
         this.showDeleteConfirm.set(false);
+        this.displayedItem.set(null);
         this.deleted.emit();
         this.onClose();
       },

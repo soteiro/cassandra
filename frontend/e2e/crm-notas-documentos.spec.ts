@@ -100,7 +100,7 @@ test.describe('Bitácora Personal', () => {
 
     const updatedCard = page.locator('article').filter({ hasText: editado });
     await updatedCard.getByRole('button', { name: 'Eliminar entrada' }).click();
-    await page.getByRole('button', { name: 'Eliminar Entrada' }).click();
+    await page.getByRole('button', { name: 'Eliminar Entrada', exact: true }).click();
     await expect(page.getByText('Entrada eliminada')).toBeVisible();
     await expect(page.getByText(editado)).toHaveCount(0);
   });

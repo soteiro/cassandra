@@ -122,6 +122,7 @@ describe('InteraccionModal', () => {
     expect(service.deleteInteraccion).toHaveBeenCalledWith(11);
     expect(component.showDeleteConfirm()).toBe(false);
     expect(component.isDeleting()).toBe(false);
+    expect(component.displayedItem()).toBeNull();
     expect(events).toEqual(['deleted', 'close']);
   });
 
