@@ -113,6 +113,8 @@ type EsfuerzoProyectoAnalitica struct {
 	Prioridad               string     `json:"prioridad"`
 	TareasAbiertas          int        `json:"tareas_abiertas"`
 	TareasTerminadasPeriodo int        `json:"tareas_terminadas_periodo"`
+	MinutosEstimadosPeriodo int        `json:"minutos_estimados_periodo"`
+	MinutosRealesPeriodo    int        `json:"minutos_reales_periodo"`
 	MinutosBloquesPeriodo   int        `json:"minutos_bloques_periodo"`
 	LogsAgentePeriodo       int        `json:"logs_agente_periodo"`
 	LogsManualesPeriodo     int        `json:"logs_manuales_periodo"`
@@ -223,4 +225,122 @@ type RentabilidadProyecto struct {
 	MovimientosAgente   int      `json:"movimientos_agente"`
 	PctRevenue          *float64 `json:"pct_revenue,omitempty"`
 	PctTiempo           *float64 `json:"pct_tiempo,omitempty"`
+}
+
+// ComercialResumen cruza CRM (contactos y oportunidades), proyectos, tareas y finanzas
+// para analizar embudo, aprendizaje de cierres, rentabilidad por cliente y bloqueos externos (#506).
+type ComercialResumen struct {
+	Periodo              string                         `json:"periodo"` // mes | 3m | 6m | anio | historico
+	Anio                 int                            `json:"anio"`
+	Mes                  int                            `json:"mes"`
+	Etiqueta             string                         `json:"etiqueta"`
+	SoloCobrados         bool                           `json:"solo_cobrados"`
+	Embudo               EmbudoComercialAnalitica       `json:"embudo"`
+	PipelineCapacidad    PipelineCapacidadAnalitica     `json:"pipeline_capacidad"`
+	RevenueClientesTotal int                            `json:"revenue_clientes_total"`
+	ConcentracionTop1Pct *float64                       `json:"concentracion_top1_pct,omitempty"`
+	Clientes             []RentabilidadClienteAnalitica `json:"clientes"`
+	FriccionTerceros     FriccionTercerosAnalitica      `json:"friccion_terceros"`
+}
+
+type EmbudoComercialAnalitica struct {
+	OportunidadesCreadas  int                        `json:"oportunidades_creadas"`
+	ActivasTotal          int                        `json:"activas_total"`
+	ActivasEnPropuesta    int                        `json:"activas_en_propuesta"`
+	ActivasEnNegociacion  int                        `json:"activas_en_negociacion"`
+	EnfriandoseCount      int                        `json:"enfriandose_count"`
+	Ganadas               int                        `json:"ganadas"`
+	Perdidas              int                        `json:"perdidas"`
+	Descartadas           int                        `json:"descartadas"`
+	MontoGanado           int                        `json:"monto_ganado"`
+	MontoPerdido          int                        `json:"monto_perdido"`
+	PipelineActivoMonto   int                        `json:"pipeline_activo_monto"`
+	TasaCierrePct         *float64                   `json:"tasa_cierre_pct,omitempty"`
+	CicloPromedioDias     *float64                   `json:"ciclo_promedio_dias,omitempty"`
+	CicloPropuestaDias    *float64                   `json:"ciclo_propuesta_dias,omitempty"`
+	CicloDecisionDias     *float64                   `json:"ciclo_decision_dias,omitempty"`
+	PorOrigen             []OrigenComercialAnalitica `json:"por_origen"`
+	MotivosPerdida        []MotivoCierreAnalitica    `json:"motivos_perdida"`
+	MotivosGanancia       []MotivoCierreAnalitica    `json:"motivos_ganancia"`
+	AprendizajesRecientes []AprendizajeCierreItem    `json:"aprendizajes_recientes"`
+}
+
+type OrigenComercialAnalitica struct {
+	Origen        string   `json:"origen"`
+	Creadas       int      `json:"creadas"`
+	Ganadas       int      `json:"ganadas"`
+	Perdidas      int      `json:"perdidas"`
+	Descartadas   int      `json:"descartadas"`
+	Activas       int      `json:"activas"`
+	TasaCierrePct *float64 `json:"tasa_cierre_pct,omitempty"`
+	MontoGanado   int      `json:"monto_ganado"`
+	PipelineMonto int      `json:"pipeline_monto"`
+}
+
+type MotivoCierreAnalitica struct {
+	Motivo        string  `json:"motivo"`
+	Cantidad      int     `json:"cantidad"`
+	Porcentaje    float64 `json:"porcentaje"`
+	MontoAsociado int     `json:"monto_asociado"`
+}
+
+type AprendizajeCierreItem struct {
+	OportunidadID     int    `json:"oportunidad_id"`
+	Titulo            string `json:"titulo"`
+	PersonaID         int    `json:"persona_id"`
+	PersonaNombre     string `json:"persona_nombre"`
+	Etapa             string `json:"etapa"`
+	MotivoCierre      string `json:"motivo_cierre"`
+	AprendizajeCierre string `json:"aprendizaje_cierre"`
+	MontoEstimado     int    `json:"monto_estimado"`
+	FechaCierre       string `json:"fecha_cierre"`
+	DiasCiclo         int    `json:"dias_ciclo"`
+}
+
+type PipelineCapacidadAnalitica struct {
+	PipelineActivoMonto    int                        `json:"pipeline_activo_monto"`
+	OportunidadesActivas   int                        `json:"oportunidades_activas"`
+	CapacidadVendible      CapacidadVendibleAnalitica `json:"capacidad_vendible"`
+	TarifaHoraReferencia   *int                       `json:"tarifa_hora_referencia,omitempty"`
+	CoberturaPipelinePct   *float64                   `json:"cobertura_pipeline_pct,omitempty"`
+	HorasPipelineEstimadas *float64                   `json:"horas_pipeline_estimadas,omitempty"`
+	Sobrecapacidad         bool                       `json:"sobrecapacidad"`
+}
+
+type RentabilidadClienteAnalitica struct {
+	PersonaID               int      `json:"persona_id"`
+	Nombre                  string   `json:"nombre"`
+	Organizacion            string   `json:"organizacion,omitempty"`
+	TipoRelacion            string   `json:"tipo_relacion,omitempty"`
+	ProyectosCount          int      `json:"proyectos_count"`
+	Revenue                 int      `json:"revenue"`
+	IngresosCount           int      `json:"ingresos_count"`
+	PctRevenue              *float64 `json:"pct_revenue,omitempty"`
+	MinutosEstimados        int      `json:"minutos_estimados"`
+	MinutosReales           int      `json:"minutos_reales"`
+	TareasTerminadas        int      `json:"tareas_terminadas"`
+	TarifaHora              *int     `json:"tarifa_hora,omitempty"`
+	TarifaHoraReal          *int     `json:"tarifa_hora_real,omitempty"`
+	RatioEstimadoReal       *float64 `json:"ratio_estimado_real,omitempty"`
+	OportunidadesGanadas    int      `json:"oportunidades_ganadas"`
+	OportunidadesPerdidas   int      `json:"oportunidades_perdidas"`
+	PipelineMonto           int      `json:"pipeline_monto"`
+	TareasBloqueadasActivas int      `json:"tareas_bloqueadas_activas"`
+}
+
+type FriccionTercerosAnalitica struct {
+	TotalTareasBloqueadas int                   `json:"total_tareas_bloqueadas"`
+	TotalDiasAcumulados   int                   `json:"total_dias_acumulados"`
+	PersonasBloqueando    int                   `json:"personas_bloqueando"`
+	PorPersona            []FriccionPersonaItem `json:"por_persona"`
+}
+
+type FriccionPersonaItem struct {
+	PersonaID        int      `json:"persona_id"`
+	Nombre           string   `json:"nombre"`
+	Organizacion     string   `json:"organizacion,omitempty"`
+	TareasBloqueadas int      `json:"tareas_bloqueadas"`
+	DiasAcumulados   int      `json:"dias_acumulados"`
+	MaxDiasBloqueo   int      `json:"max_dias_bloqueo"`
+	Proyectos        []string `json:"proyectos"`
 }

@@ -4,7 +4,10 @@
     (click)="onClose()"
   >
     <div
-      class="bg-surface border border-surface-border rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="persona-modal-title"
+      class="bg-surface border border-surface-border rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150"
       (click)="$event.stopPropagation()"
     >
       <!-- HEADER DEL MODAL -->
@@ -14,20 +17,20 @@
             class="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 text-primary-text flex items-center justify-center shrink-0"
           >
             @if (mode() === 'edit') {
-              <svg lucidePencil class="w-5 h-5" />
+              <svg lucidePencil class="w-5 h-5" aria-hidden="true" />
             } @else {
-              <svg lucideUserPlus class="w-5 h-5" />
+              <svg lucideUserPlus class="w-5 h-5" aria-hidden="true" />
             }
           </div>
           <div>
-            <h3 class="text-lg font-bold text-text-main">
-              {{ mode() === 'edit' ? 'Editar Persona' : 'Nueva Persona en CRM' }}
+            <h3 id="persona-modal-title" class="text-lg font-bold text-text-main">
+              {{ mode() === 'edit' ? 'Editar Contacto' : 'Nueva Persona en CRM' }}
             </h3>
             <p class="text-xs text-text-muted mt-0.5">
               {{
                 mode() === 'edit'
-                  ? 'Actualiza los datos, notas o entorno del contacto.'
-                  : 'Registra un contacto clave y asígnale su entorno relacional.'
+                  ? 'Actualiza los datos comerciales, contacto y próximo seguimiento.'
+                  : 'Registra un contacto comercial, su empresa y el siguiente paso.'
               }}
             </p>
           </div>
@@ -35,59 +38,71 @@
         <button
           type="button"
           (click)="onClose()"
+          aria-label="Cerrar modal"
           class="text-text-muted hover:text-text-main p-1 rounded-lg hover:bg-background transition-colors cursor-pointer"
         >
-          <svg lucideX class="w-4 h-4" />
+          <svg lucideX class="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
       <!-- ERROR MESSAGE -->
       @if (errorMessage()) {
-        <div class="p-3 bg-danger/15 border border-danger/30 rounded-xl text-danger text-xs">
+        <div
+          role="alert"
+          class="p-3 bg-danger/15 border border-danger/30 rounded-xl text-danger text-xs"
+        >
           {{ errorMessage() }}
         </div>
       }
 
-      <!-- AVATAR PREVIEW CARD (ROBOHASH) -->
+      <!-- RESUMEN COMERCIAL -->
       <div
-        class="p-3.5 bg-background/70 rounded-2xl border border-surface-border flex items-center gap-4"
+        class="p-3 bg-background/70 rounded-xl border border-surface-border flex items-center justify-between gap-3"
       >
-        <div
-          class="w-16 h-16 rounded-2xl bg-surface-border/40 border border-primary/30 p-1 flex items-center justify-center overflow-hidden shrink-0 shadow-inner"
-        >
-          <img
-            [src]="previewAvatarUrl"
-            [alt]="nombre() || 'Nueva Persona'"
-            class="w-full h-full object-contain filter drop-shadow-xs"
-          />
-        </div>
-        <div class="min-w-0 flex-1">
-          <span
-            class="text-[10px] uppercase font-semibold tracking-wider text-primary-text/80 block"
+        <div class="flex items-center gap-3 min-w-0">
+          <div
+            [class]="
+              'w-10 h-10 rounded-xl border font-bold text-xs flex items-center justify-center shrink-0 ' +
+              previewTipoMeta.badgeClass
+            "
+            aria-hidden="true"
           >
-            Avatar RoboHash
-          </span>
-          <p class="text-sm font-bold text-text-main truncate">
-            {{ nombre() || 'Nombre de la Persona' }}
-          </p>
-          <p class="text-xs text-text-muted/70 truncate">
-            {{
-              alias()
-                ? '@' + alias()
-                : entorno()
-                  ? 'Entorno: ' + entorno()
-                  : 'Identificador asignado por sistema'
-            }}
-          </p>
+            {{ previewInitials }}
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-text-main truncate">
+              {{ nombre() || 'Nombre del Contacto' }}
+            </p>
+            <p class="text-xs text-text-muted/80 truncate">
+              @if (organizacion() || cargo()) {
+                {{ organizacion() }}{{ organizacion() && cargo() ? ' · ' : '' }}{{ cargo() }}
+              } @else if (alias()) {
+                {{ '@' + alias() }}
+              } @else {
+                Completa los datos clave para consultar rápido
+              }
+            </p>
+          </div>
         </div>
+        <span
+          [class]="
+            'text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md border shrink-0 ' +
+            previewTipoMeta.badgeClass
+          "
+        >
+          {{ previewTipoMeta.label }}
+        </span>
       </div>
 
       <form (ngSubmit)="onSubmit()" class="space-y-4 text-xs">
-        <!-- NOMBRE Y ALIAS -->
+        <!-- NOMBRE Y TIPO DE RELACIÓN -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label class="block text-text-main font-medium mb-1"> Nombre Completo * </label>
+            <label for="persona-nombre" class="block text-text-main font-medium mb-1">
+              Nombre Completo *
+            </label>
             <input
+              id="persona-nombre"
               type="text"
               [ngModel]="nombre()"
               (ngModelChange)="nombre.set($event)"
@@ -98,47 +113,123 @@
           </div>
 
           <div>
-            <label class="block text-text-main font-medium mb-1">
-              Alias / Apodo / Cargo <span class="text-text-muted font-normal">(Opcional)</span>
+            <label for="persona-tipo-relacion" class="block text-text-main font-medium mb-1">
+              Tipo de relación
+            </label>
+            <select
+              id="persona-tipo-relacion"
+              [ngModel]="tipoRelacion()"
+              (ngModelChange)="tipoRelacion.set($event)"
+              name="tipoRelacion"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2.5 outline-none transition-colors"
+            >
+              @for (opt of tipoRelacionOptions; track opt.value) {
+                <option [value]="opt.value">{{ opt.label }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <!-- ORGANIZACIÓN Y CARGO -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label for="persona-organizacion" class="block text-text-main font-medium mb-1">
+              Empresa / Organización <span class="text-text-muted font-normal">(Opcional)</span>
             </label>
             <input
+              id="persona-organizacion"
               type="text"
-              [ngModel]="alias()"
-              (ngModelChange)="alias.set($event)"
-              name="alias"
-              placeholder="Ej: Directora Técnica / Cassie"
+              [ngModel]="organizacion()"
+              (ngModelChange)="organizacion.set($event)"
+              name="organizacion"
+              placeholder="Ej: Acme SpA / Independiente"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none transition-colors"
+            />
+          </div>
+
+          <div>
+            <label for="persona-cargo" class="block text-text-main font-medium mb-1">
+              Cargo / Rol <span class="text-text-muted font-normal">(Opcional)</span>
+            </label>
+            <input
+              id="persona-cargo"
+              type="text"
+              [ngModel]="cargo()"
+              (ngModelChange)="cargo.set($event)"
+              name="cargo"
+              placeholder="Ej: CTO, Fundadora, Jefe de Proyectos"
               class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none transition-colors"
             />
           </div>
         </div>
 
-        <!-- ENTORNO Y SUGERENCIAS -->
+        <!-- CANALES DE CONTACTO -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label for="persona-email" class="block text-text-main font-medium mb-1">Email</label>
+            <input
+              id="persona-email"
+              type="email"
+              [ngModel]="email()"
+              (ngModelChange)="email.set($event)"
+              name="email"
+              placeholder="nombre@empresa.cl"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none transition-colors"
+            />
+          </div>
+
+          <div>
+            <label for="persona-telefono" class="block text-text-main font-medium mb-1">
+              Teléfono / WhatsApp
+            </label>
+            <input
+              id="persona-telefono"
+              type="tel"
+              [ngModel]="telefono()"
+              (ngModelChange)="telefono.set($event)"
+              name="telefono"
+              placeholder="+56 9 1234 5678"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none transition-colors"
+            />
+          </div>
+
+          <div>
+            <label for="persona-enlace" class="block text-text-main font-medium mb-1">
+              LinkedIn / Web
+            </label>
+            <input
+              id="persona-enlace"
+              type="text"
+              [ngModel]="enlace()"
+              (ngModelChange)="enlace.set($event)"
+              name="enlace"
+              placeholder="https://linkedin.com/in/..."
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none transition-colors"
+            />
+          </div>
+        </div>
+
+        <!-- ORIGEN (CÓMO LLEGÓ) -->
         <div>
-          <label class="block text-text-main font-medium mb-1">
-            Entorno / Categoría
-            <span class="text-text-muted font-normal">(Ámbito de relación)</span>
+          <label for="persona-origen" class="block text-text-main font-medium mb-1">
+            Origen <span class="text-text-muted font-normal">(¿Cómo llegó este contacto?)</span>
           </label>
           <input
+            id="persona-origen"
             type="text"
-            [ngModel]="entorno()"
-            (ngModelChange)="entorno.set($event)"
-            name="entorno"
-            placeholder="Ej: Trabajo, Cliente, Amigos, Universidad..."
+            [ngModel]="origen()"
+            (ngModelChange)="origen.set($event)"
+            name="origen"
+            placeholder="Ej: Referido por Juan, LinkedIn, Contacto previo..."
             class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none transition-colors mb-2"
           />
-
-          <!-- CHIPS DE SUGERENCIAS -->
-          <div class="flex flex-wrap items-center gap-1.5 pt-1">
-            <span class="text-[11px] text-text-muted/70 mr-1 flex items-center gap-1">
-              <svg lucideTag class="w-3 h-3" />
-              Sugerencias:
-            </span>
-            @for (sug of entornoSuggestions; track sug) {
+          <div class="flex flex-wrap items-center gap-1.5">
+            @for (sug of origenSuggestions; track sug) {
               <button
                 type="button"
-                (click)="selectEntorno(sug)"
+                (click)="selectOrigen(sug)"
                 [class]="
-                  entorno() === sug
+                  origen() === sug
                     ? 'bg-primary text-on-primary font-semibold'
                     : 'bg-background hover:bg-surface-border text-text-muted hover:text-text-main'
                 "
@@ -150,14 +241,110 @@
           </div>
         </div>
 
+        <!-- PRÓXIMO SEGUIMIENTO -->
+        <div class="p-3.5 bg-background/70 border border-surface-border rounded-xl space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-text-main">Próximo seguimiento</span>
+            @if (proximoSeguimientoFecha()) {
+              <button
+                type="button"
+                (click)="clearSeguimientoFecha()"
+                class="text-[11px] text-text-muted hover:text-danger underline cursor-pointer"
+              >
+                Quitar fecha
+              </button>
+            }
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label for="persona-seg-fecha" class="block text-text-muted mb-1">Fecha</label>
+              <input
+                id="persona-seg-fecha"
+                type="date"
+                [ngModel]="proximoSeguimientoFecha()"
+                (ngModelChange)="proximoSeguimientoFecha.set($event)"
+                name="proximoSeguimientoFecha"
+                class="w-full bg-surface border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none transition-colors"
+              />
+            </div>
+            <div class="md:col-span-2">
+              <label for="persona-seg-nota" class="block text-text-muted mb-1">
+                ¿Qué toca hacer?
+              </label>
+              <input
+                id="persona-seg-nota"
+                type="text"
+                [ngModel]="proximoSeguimientoNota()"
+                (ngModelChange)="proximoSeguimientoNota.set($event)"
+                name="proximoSeguimientoNota"
+                placeholder="Ej: Preguntar si revisaron el presupuesto"
+                class="w-full bg-surface border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2 outline-none transition-colors"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- ALIAS Y ENTORNO (COMPATIBILIDAD Y CONTEXTO ADICIONAL) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label for="persona-alias" class="block text-text-main font-medium mb-1">
+              Alias / Apodo <span class="text-text-muted font-normal">(Opcional)</span>
+            </label>
+            <input
+              id="persona-alias"
+              type="text"
+              [ngModel]="alias()"
+              (ngModelChange)="alias.set($event)"
+              name="alias"
+              placeholder="Ej: Directora Técnica / Cassie"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none transition-colors"
+            />
+          </div>
+
+          <div>
+            <label for="persona-entorno" class="block text-text-main font-medium mb-1">
+              Entorno / Etiqueta <span class="text-text-muted font-normal">(Opcional)</span>
+            </label>
+            <input
+              id="persona-entorno"
+              type="text"
+              [ngModel]="entorno()"
+              (ngModelChange)="entorno.set($event)"
+              name="entorno"
+              placeholder="Ej: Trabajo, Cliente, Amigos, Universidad..."
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none transition-colors mb-1.5"
+            />
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="text-[11px] text-text-muted/70 mr-0.5 flex items-center gap-1">
+                <svg lucideTag class="w-3 h-3" aria-hidden="true" />
+              </span>
+              @for (sug of entornoSuggestions; track sug) {
+                <button
+                  type="button"
+                  (click)="selectEntorno(sug)"
+                  [class]="
+                    entorno() === sug
+                      ? 'bg-primary text-on-primary font-semibold'
+                      : 'bg-background hover:bg-surface-border text-text-muted hover:text-text-main'
+                  "
+                  class="px-2 py-0.5 rounded-lg border border-surface-border text-[11px] transition-colors cursor-pointer"
+                >
+                  {{ sug }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+
         <!-- INFORMACIÓN / NOTAS -->
         <div>
-          <label class="block text-text-main font-medium mb-1">
+          <label for="persona-info" class="block text-text-main font-medium mb-1">
             Información, Notas y Contexto
             <span class="text-text-muted font-normal">(Opcional)</span>
           </label>
           <textarea
-            rows="4"
+            id="persona-info"
+            rows="3"
             [ngModel]="informacion()"
             (ngModelChange)="informacion.set($event)"
             name="informacion"

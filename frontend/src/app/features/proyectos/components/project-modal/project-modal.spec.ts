@@ -168,6 +168,24 @@ describe('ProjectModal', () => {
     );
   });
 
+  it('incluye persona_id al crear y clear_persona_id al desvincular al editar', async () => {
+    await setInputs({ isOpen: true });
+    fillRequired();
+    component.persona_id.set(12);
+    component.onSubmit();
+    expect((saveSpy.mock.calls[0][0] as Record<string, unknown>)['persona_id']).toBe(12);
+
+    await setInputs({
+      isOpen: true,
+      mode: 'edit',
+      initialData: makeProject({ persona_id: 12, persona_nombre: 'Lucía' }),
+    });
+    expect(component.persona_id()).toBe(12);
+    component.persona_id.set(null);
+    component.onSubmit();
+    expect((saveSpy.mock.calls[1][0] as Record<string, unknown>)['clear_persona_id']).toBe(true);
+  });
+
   describe('retrospectiva al cerrar', () => {
     it('aparece solo al pasar a Completado o Cancelado', async () => {
       await setInputs({

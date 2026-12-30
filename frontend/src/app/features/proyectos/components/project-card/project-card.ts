@@ -11,7 +11,9 @@ import {
   LucideArrowRight,
   LucideLayers,
   LucideCornerDownRight,
+  LucideUser,
 } from '@lucide/angular';
+import { environment } from '../../../../../environments/environment';
 
 @Component({
   selector: 'app-project-card',
@@ -24,10 +26,12 @@ import {
     LucideArrowRight,
     LucideLayers,
     LucideCornerDownRight,
+    LucideUser,
   ],
   templateUrl: './project-card.html',
 })
 export class ProjectCard {
+  protected readonly isDemo = environment.demo;
   project = input.required<ProjectResponse>();
   isSubproject = input<boolean>(false);
 

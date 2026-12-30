@@ -12,7 +12,7 @@
     (click)="onBackdropClick($event)"
   ></div>
 
-  <!-- PANEL LATERAL CON TRANSICIÓN SUAVE DESDE LA DERECHA (SLIDE-IN / SLIDE-OUT) -->
+  <!-- PANEL LATERAL CON TRANSICIÓN SUAVE DESDE LA DERECHA -->
   @if (displayedItem(); as item) {
     <div
       class="relative w-full max-w-lg bg-surface border-l border-surface-border h-full p-6 shadow-2xl flex flex-col justify-between overflow-y-auto transform transition-transform duration-300 ease-out z-10"
@@ -27,11 +27,19 @@
             <div
               class="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 text-primary-text flex items-center justify-center shrink-0"
             >
-              <svg lucideMessageSquare class="w-5 h-5" />
+              <svg lucideMessageSquare class="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <h3 class="text-lg font-bold text-text-main"> Detalle de Interacción </h3>
+                <span
+                  [class]="
+                    'text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md border ' +
+                    tipoMeta().badgeClass
+                  "
+                >
+                  {{ tipoMeta().label }}
+                </span>
                 <span
                   class="text-[10px] font-mono text-text-muted/70 bg-background/90 px-1.5 py-0.5 rounded border border-surface-border"
                 >
@@ -39,7 +47,7 @@
                 </span>
               </div>
               <p class="text-xs text-text-muted mt-0.5">
-                Registro de contacto o nota de interacción
+                Registro de contacto o acuerdo comercial
               </p>
             </div>
           </div>
@@ -49,8 +57,9 @@
             (click)="onClose()"
             class="text-text-muted hover:text-text-main p-1.5 rounded-lg hover:bg-surface-border transition-colors cursor-pointer"
             title="Cerrar panel"
+            aria-label="Cerrar panel"
           >
-            <svg lucideX class="w-5 h-5" />
+            <svg lucideX class="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -59,15 +68,18 @@
           <div
             class="flex items-center gap-1.5 bg-background/80 px-2.5 py-1 rounded-lg border border-surface-border"
           >
-            <svg lucideCalendar class="w-3.5 h-3.5 text-primary-text" />
-            <span>Creada: {{ item.fecha_creacion | date: 'dd/MM/yyyy HH:mm' }}</span>
+            <svg lucideCalendar class="w-3.5 h-3.5 text-primary-text" aria-hidden="true" />
+            <span>
+              Fecha:
+              {{ item.fecha_interaccion || item.fecha_creacion | date: 'dd/MM/yyyy HH:mm' }}
+            </span>
           </div>
 
           @if (item.fecha_actualizacion) {
             <div
               class="flex items-center gap-1.5 bg-background/80 px-2.5 py-1 rounded-lg border border-surface-border text-primary-text/80"
             >
-              <svg lucideClock class="w-3.5 h-3.5" />
+              <svg lucideClock class="w-3.5 h-3.5" aria-hidden="true" />
               <span>Editada: {{ item.fecha_actualizacion | date: 'dd/MM/yyyy HH:mm' }}</span>
             </div>
           }
@@ -77,18 +89,53 @@
       <!-- CUERPO: TEXTO / EDICIÓN -->
       <div class="flex-1 py-6 space-y-4">
         @if (isEditing()) {
-          <!-- MODO EDICIÓN -->
-          <div class="space-y-2">
-            <label class="block text-xs font-semibold text-text-main">
-              Editar texto de la interacción
-            </label>
-            <textarea
-              rows="8"
-              [ngModel]="editingText()"
-              (ngModelChange)="editingText.set($event)"
-              placeholder="Escribe la nota o detalle de la interacción..."
-              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-3 text-xs sm:text-sm outline-none transition-colors leading-relaxed"
-            ></textarea>
+          <div class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label for="interaccion-edit-tipo" class="block font-semibold text-text-main mb-1">
+                  Canal / Tipo
+                </label>
+                <select
+                  id="interaccion-edit-tipo"
+                  [ngModel]="editingTipo()"
+                  (ngModelChange)="editingTipo.set($event)"
+                  class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none transition-colors"
+                >
+                  @for (opt of tipoOptions; track opt.value) {
+                    <option [value]="opt.value">{{ opt.label }}</option>
+                  }
+                </select>
+              </div>
+              <div>
+                <label for="interaccion-edit-fecha" class="block font-semibold text-text-main mb-1">
+                  Fecha real
+                </label>
+                <input
+                  id="interaccion-edit-fecha"
+                  type="datetime-local"
+                  [ngModel]="editingFecha()"
+                  (ngModelChange)="editingFecha.set($event)"
+                  class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none transition-colors"
+                />
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <label
+                for="interaccion-edit-texto"
+                class="block text-xs font-semibold text-text-main"
+              >
+                Editar texto de la interacción
+              </label>
+              <textarea
+                id="interaccion-edit-texto"
+                rows="8"
+                [ngModel]="editingText()"
+                (ngModelChange)="editingText.set($event)"
+                placeholder="Escribe la nota o detalle de la interacción..."
+                class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-3 text-xs sm:text-sm outline-none transition-colors leading-relaxed"
+              ></textarea>
+            </div>
           </div>
         } @else {
           <!-- MODO VISUALIZACIÓN DETALLADA -->
@@ -104,10 +151,10 @@
                 title="Copiar texto"
               >
                 @if (isCopied()) {
-                  <svg lucideCheck class="w-3.5 h-3.5 text-success" />
+                  <svg lucideCheck class="w-3.5 h-3.5 text-success" aria-hidden="true" />
                   <span class="text-success font-medium">Copiado</span>
                 } @else {
-                  <svg lucideCopy class="w-3.5 h-3.5" />
+                  <svg lucideCopy class="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Copiar</span>
                 }
               </button>
@@ -157,7 +204,7 @@
             class="p-2 text-text-muted hover:text-danger hover:bg-danger/10 border border-surface-border hover:border-danger/30 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 text-xs"
             title="Eliminar interacción"
           >
-            <svg lucideTrash2 class="w-4 h-4" />
+            <svg lucideTrash2 class="w-4 h-4" aria-hidden="true" />
             <span class="hidden sm:inline">Eliminar</span>
           </button>
 
@@ -167,7 +214,7 @@
               (click)="startEdit()"
               class="bg-background hover:bg-surface-border text-text-main border border-surface-border font-medium rounded-xl px-4 py-2 text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <svg lucidePencil class="w-3.5 h-3.5" />
+              <svg lucidePencil class="w-3.5 h-3.5" aria-hidden="true" />
               <span>Editar</span>
             </button>
 

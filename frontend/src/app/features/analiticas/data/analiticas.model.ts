@@ -1,6 +1,6 @@
 export type RangoPreset = '1d' | '7d' | '14d' | '30d' | 'personalizado';
 
-export type DominioAnaliticas = 'tareas' | 'finanzas';
+export type DominioAnaliticas = 'tareas' | 'finanzas' | 'comercial';
 
 export type PeriodoRentabilidad = 'mes' | '3m' | '6m' | 'anio' | 'historico';
 
@@ -127,6 +127,8 @@ export interface EsfuerzoProyectoAnalitica {
   prioridad: string;
   tareas_abiertas: number;
   tareas_terminadas_periodo: number;
+  minutos_estimados_periodo: number;
+  minutos_reales_periodo: number;
   minutos_bloques_periodo: number;
   logs_agente_periodo: number;
   logs_manuales_periodo: number;
@@ -233,4 +235,120 @@ export interface RentabilidadProyecto {
   movimientos_agente: number;
   pct_revenue?: number;
   pct_tiempo?: number;
+}
+
+export interface ComercialResumen {
+  periodo: PeriodoRentabilidad;
+  anio: number;
+  mes: number;
+  etiqueta: string;
+  solo_cobrados: boolean;
+  embudo: EmbudoComercialAnalitica;
+  pipeline_capacidad: PipelineCapacidadAnalitica;
+  revenue_clientes_total: number;
+  concentracion_top1_pct?: number;
+  clientes: RentabilidadClienteAnalitica[];
+  friccion_terceros: FriccionTercerosAnalitica;
+}
+
+export interface EmbudoComercialAnalitica {
+  oportunidades_creadas: number;
+  activas_total: number;
+  activas_en_propuesta: number;
+  activas_en_negociacion: number;
+  enfriandose_count: number;
+  ganadas: number;
+  perdidas: number;
+  descartadas: number;
+  monto_ganado: number;
+  monto_perdido: number;
+  pipeline_activo_monto: number;
+  tasa_cierre_pct?: number;
+  ciclo_promedio_dias?: number;
+  ciclo_propuesta_dias?: number;
+  ciclo_decision_dias?: number;
+  por_origen: OrigenComercialAnalitica[];
+  motivos_perdida: MotivoCierreAnalitica[];
+  motivos_ganancia: MotivoCierreAnalitica[];
+  aprendizajes_recientes: AprendizajeCierreItem[];
+}
+
+export interface OrigenComercialAnalitica {
+  origen: string;
+  creadas: number;
+  ganadas: number;
+  perdidas: number;
+  descartadas: number;
+  activas: number;
+  tasa_cierre_pct?: number;
+  monto_ganado: number;
+  pipeline_monto: number;
+}
+
+export interface MotivoCierreAnalitica {
+  motivo: string;
+  cantidad: number;
+  porcentaje: number;
+  monto_asociado: number;
+}
+
+export interface AprendizajeCierreItem {
+  oportunidad_id: number;
+  titulo: string;
+  persona_id: number;
+  persona_nombre: string;
+  etapa: string;
+  motivo_cierre: string;
+  aprendizaje_cierre: string;
+  monto_estimado: number;
+  fecha_cierre: string;
+  dias_ciclo: number;
+}
+
+export interface PipelineCapacidadAnalitica {
+  pipeline_activo_monto: number;
+  oportunidades_activas: number;
+  capacidad_vendible: CapacidadVendibleAnalitica;
+  tarifa_hora_referencia?: number;
+  cobertura_pipeline_pct?: number;
+  horas_pipeline_estimadas?: number;
+  sobrecapacidad: boolean;
+}
+
+export interface RentabilidadClienteAnalitica {
+  persona_id: number;
+  nombre: string;
+  organizacion?: string;
+  tipo_relacion?: string;
+  proyectos_count: number;
+  revenue: number;
+  ingresos_count: number;
+  pct_revenue?: number;
+  minutos_estimados: number;
+  minutos_reales: number;
+  tareas_terminadas: number;
+  tarifa_hora?: number;
+  tarifa_hora_real?: number;
+  ratio_estimado_real?: number;
+  oportunidades_ganadas: number;
+  oportunidades_perdidas: number;
+  pipeline_monto: number;
+  tareas_bloqueadas_activas: number;
+}
+
+export interface FriccionTercerosAnalitica {
+  total_tareas_bloqueadas: number;
+  total_dias_acumulados: number;
+  personas_bloqueando: number;
+  por_persona: FriccionPersonaItem[];
+}
+
+export interface FriccionPersonaItem {
+  persona_id: number;
+  nombre: string;
+  organizacion?: string;
+  tareas_bloqueadas: number;
+  dias_acumulados: number;
+  max_dias_bloqueo: number;
+  proyectos: string[];
 }

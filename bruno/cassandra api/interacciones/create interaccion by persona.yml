@@ -10,7 +10,9 @@ http:
     type: json
     data: |-
       {
-        "interaccion": "Reunión de seguimiento sobre planificación trimestral y entregables"
+        "interaccion": "Reunión de seguimiento sobre planificación trimestral y entregables",
+        "tipo": "reunion",
+        "fecha_interaccion": "2026-12-28T15:00:00Z"
       }
   auth: inherit
 

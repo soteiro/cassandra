@@ -33,23 +33,28 @@ describe('PersonaCard', () => {
     expect(component).toBeTruthy();
   });
 
-  it('builds the avatar url from the persona id', () => {
-    expect(component.avatarUrl).toBe('https://robohash.org/42');
-    const img = fixture.nativeElement.querySelector('img') as HTMLImageElement;
-    expect(img.getAttribute('src')).toBe('https://robohash.org/42');
-    expect(img.alt).toBe('Avatar de Ana Pérez');
-  });
-
-  it('renders nombre, alias and a link to the persona detail', () => {
+  it('renders initials, nombre, alias and a link to the persona detail', () => {
     const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('AP');
     expect(el.querySelector('h3')!.textContent).toContain('Ana Pérez');
     expect(el.textContent).toContain('@anita');
     expect(el.querySelector('a')!.getAttribute('href')).toBe('/crm/persona/42');
   });
 
-  it('shows "Sin alias" when there is no alias', async () => {
-    fixture.componentRef.setInput('persona', { ...base, alias: undefined });
+  it('renders organizacion, cargo, tipo_relacion, email and days since last contact', async () => {
+    fixture.componentRef.setInput('persona', {
+      ...base,
+      organizacion: 'Acme SpA',
+      cargo: 'CTO',
+      email: 'ana@acme.cl',
+      tipo_relacion: 'cliente',
+      dias_sin_contacto: 5,
+    });
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Sin alias');
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Cliente');
+    expect(text).toContain('Acme SpA · CTO');
+    expect(text).toContain('ana@acme.cl');
+    expect(text).toContain('Hace 5d');
   });
 });

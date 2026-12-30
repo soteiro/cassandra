@@ -19,7 +19,9 @@ http:
         "criterio_finalizacion": "Completar la fase de pruebas integradas",
         "prioridad": "Critica",
         "premortem": "El alcance podría crecer sin una entrega clara.",
-        "fecha_limite": null
+        "fecha_limite": null,
+        "persona_id": null,
+        "clear_persona_id": false
       }
   auth: inherit
 

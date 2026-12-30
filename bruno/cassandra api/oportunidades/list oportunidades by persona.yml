@@ -1,0 +1,15 @@
+info:
+  name: list oportunidades by persona
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{base_url}}/api/personas/{{persona_id}}/oportunidades"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

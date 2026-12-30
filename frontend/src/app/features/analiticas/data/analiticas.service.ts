@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { ServerConfigService } from '../../../core/server/server-config.service';
 import {
   AnaliticasResumen,
+  ComercialResumen,
   FiltroAnaliticas,
   FiltroRentabilidad,
   RentabilidadResumen,
@@ -36,6 +37,18 @@ export class AnaliticasService {
   }
 
   obtenerRentabilidad(filtro: FiltroRentabilidad): Observable<RentabilidadResumen> {
+    return this.http.get<RentabilidadResumen>(`${this.apiUrl}/analiticas/rentabilidad`, {
+      params: this.buildPeriodoParams(filtro),
+    });
+  }
+
+  obtenerComercial(filtro: FiltroRentabilidad): Observable<ComercialResumen> {
+    return this.http.get<ComercialResumen>(`${this.apiUrl}/analiticas/comercial`, {
+      params: this.buildPeriodoParams(filtro),
+    });
+  }
+
+  private buildPeriodoParams(filtro: FiltroRentabilidad): HttpParams {
     let params = new HttpParams().set('periodo', filtro.periodo);
     if (filtro.periodo !== 'historico') {
       if (filtro.periodo === 'anio' && filtro.anio) {
@@ -47,6 +60,6 @@ export class AnaliticasService {
     if (filtro.soloCobrados) {
       params = params.set('solo_cobrados', 'true');
     }
-    return this.http.get<RentabilidadResumen>(`${this.apiUrl}/analiticas/rentabilidad`, { params });
+    return params;
   }
 }

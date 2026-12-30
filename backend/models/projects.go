@@ -66,6 +66,7 @@ type Projects struct {
 	FechaLimite     *time.Time `json:"fecha_limite"`
 	FechaInicio     *time.Time `json:"fecha_inicio"`
 	ProyectoPadreID *int       `json:"proyecto_padre_id"`
+	PersonaID       *int       `json:"persona_id,omitempty"`
 }
 
 // definir los datos que se espera recibir la creacion de un proyecto
@@ -83,6 +84,7 @@ type ProjectRequest struct {
 	FechaLimite          *time.Time `json:"fecha_limite"`
 	FechaInicio          *time.Time `json:"fecha_inicio"`
 	ProyectoPadreID      *int       `json:"proyecto_padre_id"`
+	PersonaID            *int       `json:"persona_id,omitempty"`
 }
 
 // datos que devuelva la creacion de un proyecto
@@ -103,6 +105,8 @@ type ProjectResponse struct {
 	FechaLimite          *time.Time `json:"fecha_limite"`
 	FechaInicio          *time.Time `json:"fecha_inicio"`
 	ProyectoPadreID      *int       `json:"proyecto_padre_id"`
+	PersonaID            *int       `json:"persona_id,omitempty"`
+	PersonaNombre        *string    `json:"persona_nombre,omitempty"`
 	SubproyectosCount    int        `json:"subproyectos_count"`
 	NombrePadre          *string    `json:"nombre_padre,omitempty"`
 	// Último evento del proyecto o de lo que cuelga de él (tareas, notas, documentos, logs).
@@ -123,6 +127,8 @@ type ProjectUpdateRequest struct {
 	FechaLimite          *time.Time `json:"fecha_limite"`
 	FechaInicio          *time.Time `json:"fecha_inicio"`
 	ProyectoPadreID      *int       `json:"proyecto_padre_id"`
+	PersonaID            *int       `json:"persona_id,omitempty"`
+	ClearPersonaID       *bool      `json:"clear_persona_id,omitempty"`
 	// true quita la fecha (con COALESCE no se puede mandar null).
 	ClearFechaInicio *bool `json:"clear_fecha_inicio,omitempty"`
 	ClearFechaLimite *bool `json:"clear_fecha_limite,omitempty"`
@@ -143,6 +149,8 @@ type ProjectUpdateResponse struct {
 	FechaLimite          *time.Time `json:"fecha_limite"`
 	FechaInicio          *time.Time `json:"fecha_inicio"`
 	ProyectoPadreID      *int       `json:"proyecto_padre_id"`
+	PersonaID            *int       `json:"persona_id,omitempty"`
+	PersonaNombre        *string    `json:"persona_nombre,omitempty"`
 }
 
 // IntegrationProject es la ficha breve de un proyecto que ve una integración (listar_proyectos).

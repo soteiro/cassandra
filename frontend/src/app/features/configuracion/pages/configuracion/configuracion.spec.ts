@@ -58,6 +58,7 @@ describe('Configuración routing', () => {
     expect(page.querySelector('#appearance-title')?.textContent).toBe('Apariencia');
     expect(page.querySelector('#appearance-palette')).not.toBeNull();
     expect(page.querySelector('a[href="/configuracion/claves-api"]')).not.toBeNull();
+    expect(page.querySelector('a[href="/configuracion/docs"]')).not.toBeNull();
     expect(page.querySelector('app-api-keys')).toBeNull();
     expect(page.querySelector('a[href="/configuracion"]')?.getAttribute('aria-current')).toBe(
       'page',
@@ -109,11 +110,18 @@ describe('Configuración routing', () => {
     expect(listKeys).toHaveBeenCalledOnce();
   }, 30_000);
 
+  it('redirects /docs to /configuracion/docs', async () => {
+    await RouterTestingHarness.create('/docs');
+    expect(TestBed.inject(Router).url).toBe('/configuracion/docs');
+  }, 30_000);
+
   it.each([
     '/configuracion',
     '/configuracion/claves-api',
     '/configuracion/ticktick',
+    '/configuracion/docs',
     '/claves-api',
+    '/docs',
   ])('requires a session before opening %s', async (url) => {
     loggedIn.set(false);
     await RouterTestingHarness.create(url);

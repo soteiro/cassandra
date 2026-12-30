@@ -236,3 +236,87 @@ func TestNoSeCreanInteraccionesEnPersonaBorrada(t *testing.T) {
 	expect4xx(t, api.Do(ana, http.MethodPost, apitest.Path("/api/personas/%d/interacciones", p.ID),
 		map[string]any{"interaccion": "hablando con un fantasma"}), "POST interacción en persona borrada")
 }
+
+func TestPersonaCamposComercialesYSeguimiento(t *testing.T) {
+	api, ana, _ := setup(t)
+
+	var p models.PersonaResponse
+	api.Do(ana, http.MethodPost, "/api/personas", map[string]any{
+		"nombre":                    "  Lucía Morales ",
+		"organizacion":              " Acme SpA ",
+		"cargo":                     " CTO ",
+		"email":                     " lucia@acme.cl ",
+		"telefono":                  " +56 9 1234 5678 ",
+		"enlace":                    " https://linkedin.com/in/lucia ",
+		"tipo_relacion":             "CLIENTE",
+		"origen":                    " Referido ",
+		"proximo_seguimiento_fecha": "2026-12-31",
+		"proximo_seguimiento_nota":  " Mandar propuesta v2 ",
+	}).Expect(t, http.StatusCreated).JSON(t, &p)
+
+	if p.Organizacion != "Acme SpA" || p.Cargo != "CTO" || p.Email != "lucia@acme.cl" ||
+		p.Telefono != "+56 9 1234 5678" || p.Enlace != "https://linkedin.com/in/lucia" ||
+		p.TipoRelacion != "cliente" || p.Origen != "Referido" ||
+		p.ProximoSeguimientoFecha == nil || *p.ProximoSeguimientoFecha != "2026-12-31" ||
+		p.ProximoSeguimientoNota != "Mandar propuesta v2" ||
+		p.UltimaInteraccion != nil || p.DiasSinContacto != nil || p.TotalInteracciones != 0 {
+		t.Fatalf("persona comercial inesperada: %+v", p)
+	}
+
+	// Validaciones de tipo_relacion y fecha inválida.
+	api.Do(ana, http.MethodPost, "/api/personas", map[string]any{
+		"nombre": "Mala", "tipo_relacion": "enemigo",
+	}).Expect(t, http.StatusBadRequest)
+	api.Do(ana, http.MethodPost, "/api/personas", map[string]any{
+		"nombre": "MalaFecha", "proximo_seguimiento_fecha": "31-12-2026",
+	}).Expect(t, http.StatusBadRequest)
+	api.Do(ana, http.MethodPut, apitest.Path("/api/personas/%d", p.ID), map[string]any{
+		"tipo_relacion": "desconocido",
+	}).Expect(t, http.StatusBadRequest)
+	api.Do(ana, http.MethodPut, apitest.Path("/api/personas/%d", p.ID), map[string]any{
+		"proximo_seguimiento_fecha": "no-es-fecha",
+	}).Expect(t, http.StatusBadRequest)
+
+	// Actualizar seguimiento y luego limpiar fecha con clear_proximo_seguimiento_fecha.
+	var upd models.PersonaResponse
+	api.Do(ana, http.MethodPut, apitest.Path("/api/personas/%d", p.ID), map[string]any{
+		"tipo_relacion":             "aliado",
+		"proximo_seguimiento_fecha": "2027-01-15",
+		"proximo_seguimiento_nota":  "Confirmar referido",
+	}).Expect(t, http.StatusOK).JSON(t, &upd)
+	if upd.TipoRelacion != "aliado" || upd.ProximoSeguimientoFecha == nil ||
+		*upd.ProximoSeguimientoFecha != "2027-01-15" || upd.ProximoSeguimientoNota != "Confirmar referido" {
+		t.Fatalf("PUT seguimiento inesperado: %+v", upd)
+	}
+
+	api.Do(ana, http.MethodPut, apitest.Path("/api/personas/%d", p.ID), map[string]any{
+		"clear_proximo_seguimiento_fecha": true,
+		"proximo_seguimiento_nota":        "",
+	}).Expect(t, http.StatusOK).JSON(t, &upd)
+	if upd.ProximoSeguimientoFecha != nil || upd.ProximoSeguimientoNota != "" {
+		t.Fatalf("clear_proximo_seguimiento_fecha no limpió fecha/nota: %+v", upd)
+	}
+
+	// Registrar interacciones en fechas distintas y comprobar ultima_interaccion, dias_sin_contacto y total.
+	api.Do(ana, http.MethodPost, apitest.Path("/api/personas/%d/interacciones", p.ID), map[string]any{
+		"interaccion":       "Primera llamada",
+		"tipo":              "call",
+		"fecha_interaccion": "2026-12-01T15:00:00Z",
+	}).Expect(t, http.StatusCreated)
+	api.Do(ana, http.MethodPost, apitest.Path("/api/personas/%d/interacciones", p.ID), map[string]any{
+		"interaccion":       "Envío de propuesta",
+		"tipo":              "propuesta",
+		"fecha_interaccion": "2026-12-10T18:30:00Z",
+	}).Expect(t, http.StatusCreated)
+
+	got := getPersona(t, api, ana, p.ID)
+	if got.TotalInteracciones != 2 || got.UltimaInteraccion == nil || got.DiasSinContacto == nil {
+		t.Fatalf("métricas de interacción faltantes: %+v", got)
+	}
+	if got.UltimaInteraccion.UTC().Format("2006-01-02T15:04:05Z") != "2026-12-10T18:30:00Z" {
+		t.Errorf("ultima_interaccion = %v, se esperaba 2026-12-10T18:30:00Z", got.UltimaInteraccion)
+	}
+	if *got.DiasSinContacto < 0 {
+		t.Errorf("dias_sin_contacto negativo: %d", *got.DiasSinContacto)
+	}
+}

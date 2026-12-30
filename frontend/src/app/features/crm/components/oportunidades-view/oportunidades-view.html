@@ -1,0 +1,532 @@
+<div class="space-y-5">
+  @if (oportunidadesResource.isLoading() && !oportunidadesResource.value()) {
+    <div class="bg-surface border border-surface-border rounded-2xl p-5 animate-pulse space-y-3">
+      <div class="h-14 bg-background rounded-xl"></div>
+      <div class="h-14 bg-background rounded-xl"></div>
+      <div class="h-14 bg-background rounded-xl"></div>
+    </div>
+  } @else if (oportunidadesResource.error()) {
+    <div
+      role="alert"
+      class="p-5 bg-danger/15 border border-danger/30 rounded-2xl flex items-center justify-between"
+    >
+      <div>
+        <h3 class="text-sm font-semibold text-danger">Error al cargar oportunidades</h3>
+        <p class="text-xs text-text-muted mt-0.5">No se pudo obtener el pipeline comercial.</p>
+      </div>
+      <button
+        type="button"
+        (click)="reload()"
+        class="text-xs bg-danger/20 hover:bg-danger/30 text-danger border border-danger/40 px-3 py-1.5 rounded-lg cursor-pointer"
+      >
+        Reintentar
+      </button>
+    </div>
+  } @else if (oportunidadesResource.value(); as oportunidades) {
+    @let stats = kpis();
+    @let filtered = getFiltered(oportunidades);
+
+    <!-- KPIS COMERCIALES CLICKABLES -->
+    <section
+      aria-label="Resumen de oportunidades"
+      class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5"
+    >
+      <button
+        type="button"
+        (click)="activeFilter.set('activas')"
+        [attr.aria-pressed]="activeFilter() === 'activas'"
+        [class]="
+          'p-3 rounded-xl border text-left transition-all cursor-pointer ' +
+          (activeFilter() === 'activas'
+            ? 'bg-primary/10 border-primary/40 shadow-xs'
+            : 'bg-surface border-surface-border hover:border-primary/30')
+        "
+      >
+        <span class="block text-[11px] font-medium text-text-muted">Pipeline activo</span>
+        <span class="block text-lg font-bold text-text-main mt-0.5 tabular-nums">
+          {{ formatMonto(stats.pipelineMonto) }}
+        </span>
+        <span class="text-[10px] text-text-muted">{{ stats.activasCount }} activas</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="activeFilter.set('propuesta_enviada')"
+        [attr.aria-pressed]="activeFilter() === 'propuesta_enviada'"
+        [class]="
+          'p-3 rounded-xl border text-left transition-all cursor-pointer ' +
+          (activeFilter() === 'propuesta_enviada'
+            ? 'bg-warning/15 border-warning/40 shadow-xs'
+            : 'bg-surface border-surface-border hover:border-warning/35')
+        "
+      >
+        <span class="block text-[11px] font-medium text-text-muted">Propuestas enviadas</span>
+        <span class="block text-lg font-bold text-warning-emphasis mt-0.5 tabular-nums">
+          {{ formatMonto(stats.propuestasMonto) }}
+        </span>
+        <span class="text-[10px] text-text-muted">{{ stats.propuestasCount }} en espera</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="activeFilter.set(activeFilter() === 'alertas' ? 'activas' : 'alertas')"
+        [attr.aria-pressed]="activeFilter() === 'alertas'"
+        [class]="
+          'p-3 rounded-xl border text-left transition-all cursor-pointer ' +
+          (activeFilter() === 'alertas'
+            ? 'bg-danger/15 border-danger/50 shadow-xs'
+            : stats.alertasCount > 0
+              ? 'bg-surface border-danger/35 hover:border-danger/60'
+              : 'bg-surface border-surface-border hover:border-primary/30')
+        "
+      >
+        <span class="block text-[11px] font-medium text-text-muted">Requieren acción</span>
+        <span
+          class="block text-lg font-bold mt-0.5 tabular-nums"
+          [class.text-danger]="stats.alertasCount > 0"
+          [class.text-text-main]="stats.alertasCount === 0"
+        >
+          {{ stats.alertasCount }}
+        </span>
+        <span class="text-[10px] text-text-muted">Vencidas / quietas ≥10d</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="activeFilter.set('ganada')"
+        [attr.aria-pressed]="activeFilter() === 'ganada'"
+        [class]="
+          'p-3 rounded-xl border text-left transition-all cursor-pointer ' +
+          (activeFilter() === 'ganada'
+            ? 'bg-positive/15 border-positive/40 shadow-xs'
+            : 'bg-surface border-surface-border hover:border-positive/35')
+        "
+      >
+        <span class="block text-[11px] font-medium text-text-muted">Ganadas</span>
+        <span class="block text-lg font-bold text-positive-text mt-0.5 tabular-nums">
+          {{ stats.ganadasCount }}
+          @if (stats.tasaCierrePct !== null) {
+            <span class="text-xs font-semibold">({{ stats.tasaCierrePct }}%)</span>
+          }
+        </span>
+        <span class="text-[10px] text-text-muted">{{ formatMonto(stats.ganadasMonto) }}</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="activeFilter.set('perdida')"
+        [attr.aria-pressed]="activeFilter() === 'perdida'"
+        [class]="
+          'p-3 rounded-xl border text-left transition-all cursor-pointer ' +
+          (activeFilter() === 'perdida'
+            ? 'bg-danger/15 border-danger/40 shadow-xs'
+            : 'bg-surface border-surface-border hover:border-danger/35')
+        "
+      >
+        <span class="block text-[11px] font-medium text-text-muted">Perdidas / Descart.</span>
+        <span class="block text-lg font-bold text-text-main mt-0.5 tabular-nums">
+          {{ stats.perdidasCount }}
+        </span>
+        <span class="text-[10px] text-text-muted">Registro de aprendizajes</span>
+      </button>
+    </section>
+
+    <!-- TOOLBAR -->
+    <div class="bg-surface border border-surface-border rounded-2xl p-3 space-y-3 shadow-xs">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="relative flex-1 min-w-60">
+          <span
+            class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none"
+          >
+            <svg lucideSearch class="w-4 h-4" aria-hidden="true" />
+          </span>
+          <input
+            type="text"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+            placeholder="Buscar por título, contacto, empresa, motivo o aprendizaje…"
+            class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl pl-9 pr-3 py-2 text-xs outline-none"
+          />
+        </div>
+        <div
+          class="px-2.5 py-1.5 bg-background rounded-xl border border-surface-border text-xs text-text-muted tabular-nums"
+        >
+          <strong class="text-text-main">{{ filtered.length }}</strong> / {{ stats.total }}
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 flex-wrap" role="group" aria-label="Filtrar por etapa">
+        <button
+          type="button"
+          (click)="activeFilter.set('activas')"
+          [attr.aria-pressed]="activeFilter() === 'activas'"
+          [class]="
+            'px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer ' +
+            (activeFilter() === 'activas'
+              ? 'bg-primary text-on-primary border-primary font-semibold'
+              : 'bg-background text-text-muted hover:text-text-main border-surface-border')
+          "
+        >
+          Activas ({{ stats.activasCount }})
+        </button>
+        <button
+          type="button"
+          (click)="activeFilter.set('todas')"
+          [attr.aria-pressed]="activeFilter() === 'todas'"
+          [class]="
+            'px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer ' +
+            (activeFilter() === 'todas'
+              ? 'bg-primary text-on-primary border-primary font-semibold'
+              : 'bg-background text-text-muted hover:text-text-main border-surface-border')
+          "
+        >
+          Todas ({{ stats.total }})
+        </button>
+        @for (opt of etapaOptions; track opt.value) {
+          <button
+            type="button"
+            (click)="activeFilter.set(opt.value)"
+            [attr.aria-pressed]="activeFilter() === opt.value"
+            [class]="
+              'px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer ' +
+              (activeFilter() === opt.value
+                ? opt.badgeClass + ' font-semibold'
+                : 'bg-background text-text-muted hover:text-text-main border-surface-border')
+            "
+          >
+            {{ opt.label }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- TABLA COMERCIAL DE OPORTUNIDADES (DESKTOP) -->
+    @if (filtered.length > 0) {
+      <div
+        class="hidden md:block bg-surface border border-surface-border rounded-2xl overflow-hidden shadow-xs"
+      >
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr
+                class="border-b border-surface-border bg-background/60 text-[11px] font-semibold uppercase tracking-wider text-text-muted"
+              >
+                <th class="py-2.5 pl-4 pr-3">Oportunidad</th>
+                <th class="py-2.5 px-3">Contacto</th>
+                <th class="py-2.5 px-3">Etapa / Tiempo</th>
+                <th class="py-2.5 px-3 text-right">Monto</th>
+                <th class="py-2.5 px-3">Seguimiento / Resultado</th>
+                <th class="py-2.5 pl-3 pr-4 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-surface-border/60 text-xs">
+              @for (op of filtered; track op.id) {
+                @let meta = getEtapaMeta(op.etapa);
+                @let seg = getSeguimiento(op.proximo_seguimiento_fecha);
+                <tr class="hover:bg-background/60 transition-colors">
+                  <td class="py-3 pl-4 pr-3 max-w-64">
+                    <div class="space-y-0.5 min-w-0">
+                      <p class="font-semibold text-text-main truncate">{{ op.titulo }}</p>
+                      @if (op.proyecto_id && op.proyecto_nombre) {
+                        <a
+                          [routerLink]="['/proyectos', op.proyecto_id]"
+                          class="inline-flex items-center gap-1 text-[11px] text-primary-text hover:underline"
+                        >
+                          <svg lucideFolder class="w-3 h-3" aria-hidden="true" />
+                          <span class="truncate">{{ op.proyecto_nombre }}</span>
+                        </a>
+                      } @else if (op.origen) {
+                        <span class="text-[11px] text-text-muted block truncate">
+                          Origen: {{ op.origen }}
+                        </span>
+                      }
+                    </div>
+                  </td>
+
+                  <td class="py-3 px-3 max-w-48">
+                    <a
+                      [routerLink]="['/crm/persona', op.persona_id]"
+                      class="font-medium text-text-main hover:text-primary-text block truncate"
+                    >
+                      {{ op.persona_nombre }}
+                    </a>
+                    @if (op.persona_organizacion) {
+                      <span class="text-[11px] text-text-muted block truncate">
+                        {{ op.persona_organizacion }}
+                      </span>
+                    }
+                  </td>
+
+                  <td class="py-3 px-3 whitespace-nowrap">
+                    <div class="space-y-1">
+                      <span
+                        [class]="
+                          'text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md border inline-block ' +
+                          meta.badgeClass
+                        "
+                      >
+                        {{ meta.label }}
+                      </span>
+                      <div
+                        class="text-[11px] flex items-center gap-1"
+                        [class.text-warning-emphasis]="isEnfriandose(op)"
+                        [class.font-medium]="isEnfriandose(op)"
+                        [class.text-text-muted]="!isEnfriandose(op)"
+                      >
+                        <svg lucideClock class="w-3 h-3" aria-hidden="true" />
+                        @if (isActiva(op.etapa)) {
+                          <span>{{ op.dias_en_etapa }}d en etapa · {{ op.dias_ciclo }}d ciclo</span>
+                        } @else {
+                          <span>Cerrada en {{ op.dias_ciclo }}d</span>
+                        }
+                      </div>
+                    </div>
+                  </td>
+
+                  <td
+                    class="py-3 px-3 text-right font-semibold text-text-main whitespace-nowrap tabular-nums"
+                  >
+                    {{ formatMonto(op.monto_estimado) }}
+                  </td>
+
+                  <td class="py-3 px-3 max-w-64">
+                    @if (isActiva(op.etapa)) {
+                      @if (seg) {
+                        <div class="space-y-0.5">
+                          <span
+                            [class]="
+                              'text-[10px] font-semibold px-2 py-0.5 rounded-md border inline-block ' +
+                              seg.badgeClass
+                            "
+                          >
+                            {{ seg.etiqueta }} · {{ op.proximo_seguimiento_fecha }}
+                          </span>
+                          @if (op.proximo_seguimiento_nota) {
+                            <p
+                              class="text-[11px] text-text-muted truncate"
+                              [title]="op.proximo_seguimiento_nota"
+                            >
+                              {{ op.proximo_seguimiento_nota }}
+                            </p>
+                          }
+                        </div>
+                      } @else {
+                        <span class="text-text-muted/60">Sin seguimiento</span>
+                      }
+                    } @else {
+                      <div class="space-y-0.5">
+                        @if (op.motivo_cierre) {
+                          <span class="text-[11px] font-semibold text-text-main block truncate">
+                            {{ getMotivoLabel(op.motivo_cierre) }}
+                          </span>
+                        }
+                        @if (op.aprendizaje_cierre) {
+                          <p
+                            class="text-[11px] text-text-muted line-clamp-2"
+                            [title]="op.aprendizaje_cierre"
+                          >
+                            {{ op.aprendizaje_cierre }}
+                          </p>
+                        } @else if (!op.motivo_cierre) {
+                          <span class="text-text-muted/60 italic">Sin post-mortem</span>
+                        }
+                      </div>
+                    }
+                  </td>
+
+                  <td class="py-3 pl-3 pr-4 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center gap-1">
+                      @if (isActiva(op.etapa)) {
+                        <button
+                          type="button"
+                          (click)="openCierreModal(op)"
+                          class="px-2.5 py-1 rounded-lg bg-primary/15 hover:bg-primary/25 text-primary-text border border-primary/30 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <svg lucideCheckCircle2 class="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Cerrar</span>
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        (click)="openEditModal(op)"
+                        aria-label="Editar oportunidad"
+                        title="Editar oportunidad"
+                        class="p-1.5 rounded-lg text-text-muted hover:text-text-main hover:bg-surface-border/60 cursor-pointer"
+                      >
+                        <svg lucidePencil class="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        (click)="openDeleteModal(op)"
+                        aria-label="Eliminar oportunidad"
+                        title="Eliminar oportunidad"
+                        class="p-1.5 rounded-lg text-text-muted hover:text-danger hover:bg-danger/10 cursor-pointer"
+                      >
+                        <svg lucideTrash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TARJETAS MÓVIL -->
+      <div class="flex flex-col gap-2.5 md:hidden">
+        @for (op of filtered; track op.id) {
+          @let meta = getEtapaMeta(op.etapa);
+          @let seg = getSeguimiento(op.proximo_seguimiento_fecha);
+          <article
+            class="p-4 bg-surface border border-surface-border rounded-xl space-y-2.5 text-xs"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="font-bold text-text-main truncate">{{ op.titulo }}</h3>
+                <a
+                  [routerLink]="['/crm/persona', op.persona_id]"
+                  class="text-primary-text text-[11px] font-medium"
+                >
+                  {{ op.persona_nombre }}
+                </a>
+              </div>
+              <span class="font-bold text-text-main tabular-nums shrink-0">
+                {{ formatMonto(op.monto_estimado) }}
+              </span>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+              <span
+                [class]="
+                  'text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md border ' +
+                  meta.badgeClass
+                "
+              >
+                {{ meta.label }}
+              </span>
+              @if (seg && isActiva(op.etapa)) {
+                <span
+                  [class]="
+                    'text-[10px] font-semibold px-2 py-0.5 rounded-md border ' + seg.badgeClass
+                  "
+                >
+                  {{ seg.etiqueta }}
+                </span>
+              }
+              <span class="text-[11px] text-text-muted">
+                {{
+                  isActiva(op.etapa)
+                    ? op.dias_en_etapa + 'd en etapa'
+                    : 'Ciclo ' + op.dias_ciclo + 'd'
+                }}
+              </span>
+            </div>
+
+            @if (!isActiva(op.etapa) && (op.motivo_cierre || op.aprendizaje_cierre)) {
+              <div
+                class="p-2.5 rounded-lg bg-background/70 border border-surface-border text-[11px] space-y-0.5"
+              >
+                @if (op.motivo_cierre) {
+                  <p class="font-semibold text-text-main">{{ getMotivoLabel(op.motivo_cierre) }}</p>
+                }
+                @if (op.aprendizaje_cierre) {
+                  <p class="text-text-muted">{{ op.aprendizaje_cierre }}</p>
+                }
+              </div>
+            }
+
+            <div class="flex items-center justify-end gap-2 pt-1 border-t border-surface-border/60">
+              @if (isActiva(op.etapa)) {
+                <button
+                  type="button"
+                  (click)="openCierreModal(op)"
+                  class="px-2.5 py-1 rounded-lg bg-primary/15 text-primary-text border border-primary/30 text-[11px] font-semibold cursor-pointer"
+                >
+                  Cerrar
+                </button>
+              }
+              <button
+                type="button"
+                (click)="openEditModal(op)"
+                class="px-2.5 py-1 rounded-lg bg-background text-text-main border border-surface-border text-[11px] cursor-pointer"
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                (click)="openDeleteModal(op)"
+                class="px-2 py-1 rounded-lg text-danger bg-danger/10 text-[11px] cursor-pointer"
+              >
+                Eliminar
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    } @else {
+      <div class="p-12 text-center bg-surface border border-surface-border rounded-2xl space-y-3">
+        <div
+          class="w-12 h-12 mx-auto rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-primary-text"
+        >
+          <svg lucideBriefcase class="w-6 h-6" aria-hidden="true" />
+        </div>
+        <div>
+          <h4 class="text-base font-semibold text-text-main">
+            {{
+              searchQuery() || activeFilter() !== 'activas'
+                ? 'No hay oportunidades con ese filtro'
+                : 'Todavía no tienes oportunidades registradas'
+            }}
+          </h4>
+          <p class="text-xs text-text-muted mt-1 max-w-md mx-auto">
+            Registra cada cotización o negociación para medir tu tasa de cierre, tiempos reales y
+            guardar qué funcionó o falló.
+          </p>
+        </div>
+        <button
+          type="button"
+          (click)="openCreateModal()"
+          class="bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl px-5 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <svg lucidePlus class="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+          <span>Nueva Oportunidad</span>
+        </button>
+      </div>
+    }
+  }
+
+  <app-oportunidad-modal
+    [isOpen]="showModal()"
+    [mode]="modalMode()"
+    [initialData]="editingOportunidad()"
+    [personas]="personas()"
+    [proyectos]="projectsResource.error() ? [] : projectsResource.value() || []"
+    [isSubmitting]="isSubmitting()"
+    (save)="handleSave($event)"
+    (close)="closeModal()"
+  />
+
+  <app-oportunidad-cierre-modal
+    [isOpen]="showCierreModal()"
+    [oportunidad]="closingOportunidad()"
+    [proyectos]="projectsResource.error() ? [] : projectsResource.value() || []"
+    [isSubmitting]="isClosing()"
+    (confirm)="handleCierre($event)"
+    (close)="closeCierreModal()"
+  />
+
+  <app-confirm-modal
+    [isOpen]="showDeleteModal()"
+    title="¿Eliminar oportunidad?"
+    [message]="
+      '¿Seguro que deseas eliminar la oportunidad «' + (deletingOportunidad()?.titulo || '') + '»?'
+    "
+    confirmText="Eliminar Oportunidad"
+    cancelText="Cancelar"
+    variant="danger"
+    [isProcessing]="isDeleting()"
+    (confirm)="confirmDelete()"
+    (cancel)="closeDeleteModal()"
+  />
+</div>

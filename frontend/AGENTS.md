@@ -76,7 +76,7 @@ src/app/
         └── utils/                # pure functions
 ```
 
-- Features with pages: `analiticas`, `auth`, `calendario`, `configuracion`, `crm`, `docs`, `finanzas`, `home`, `proyectos`, `revision`, `ticktick`.
+- Features with pages: `analiticas`, `auth`, `bitacora`, `calendario`, `configuracion`, `crm`, `docs`, `finanzas`, `home`, `proyectos`, `revision`, `ticktick`.
 - Cross-cutting features without routes: `actividad`, `notas`, `tareas`.
 
 ### Where new code goes

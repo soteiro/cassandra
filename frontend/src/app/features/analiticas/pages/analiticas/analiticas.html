@@ -43,6 +43,19 @@
           >
             Finanzas
           </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="dominioActivo() === 'comercial'"
+            (click)="seleccionarDominio('comercial')"
+            class="min-h-9 cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            [class.bg-primary]="dominioActivo() === 'comercial'"
+            [class.text-on-primary]="dominioActivo() === 'comercial'"
+            [class.text-text-muted]="dominioActivo() !== 'comercial'"
+            [class.hover:text-text-main]="dominioActivo() !== 'comercial'"
+          >
+            Comercial
+          </button>
         </div>
       }
     </div>
@@ -497,15 +510,16 @@
           </p>
         } @else {
           <div class="overflow-x-auto">
-            <table class="w-full min-w-[540px] text-left text-sm">
+            <table class="w-full min-w-[640px] text-left text-sm">
               <thead>
                 <tr class="border-b border-surface-border text-xs text-text-muted">
-                  <th class="pb-2.5 pr-4 font-medium">Proyecto</th>
-                  <th class="pb-2.5 px-3 font-medium">Prioridad</th>
-                  <th class="pb-2.5 px-3 text-right font-medium">Logs agente</th>
-                  <th class="pb-2.5 px-3 text-right font-medium">Cerradas</th>
-                  <th class="pb-2.5 px-3 text-right font-medium">Bloques</th>
-                  <th class="pb-2.5 pl-3 text-right font-medium">Abiertas</th>
+                  <th scope="col" class="pb-2.5 pr-4 font-medium">Proyecto</th>
+                  <th scope="col" class="pb-2.5 px-3 font-medium">Prioridad</th>
+                  <th scope="col" class="pb-2.5 px-3 text-right font-medium">Logs agente</th>
+                  <th scope="col" class="pb-2.5 px-3 text-right font-medium">Cerradas</th>
+                  <th scope="col" class="pb-2.5 px-3 text-right font-medium">Real / Estimado</th>
+                  <th scope="col" class="pb-2.5 px-3 text-right font-medium">Bloques</th>
+                  <th scope="col" class="pb-2.5 pl-3 text-right font-medium">Abiertas</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-surface-border/60">
@@ -539,6 +553,42 @@
                     <td class="py-3 px-3 text-right font-mono tabular-nums text-text-main">
                       {{ p.tareas_terminadas_periodo }}
                     </td>
+                    <td class="py-3 px-3 text-right font-mono tabular-nums">
+                      @if (p.minutos_reales_periodo > 0 || p.minutos_estimados_periodo > 0) {
+                        <span class="block text-text-main">
+                          {{
+                            p.minutos_reales_periodo > 0
+                              ? duracionCorta(p.minutos_reales_periodo)
+                              : '—'
+                          }}
+                          /
+                          {{
+                            p.minutos_estimados_periodo > 0
+                              ? duracionCorta(p.minutos_estimados_periodo)
+                              : '—'
+                          }}
+                        </span>
+                        @if (p.minutos_reales_periodo > 0 && p.minutos_estimados_periodo > 0) {
+                          <span
+                            class="block text-xs"
+                            [class.text-warning-text]="
+                              p.minutos_reales_periodo > p.minutos_estimados_periodo
+                            "
+                            [class.text-success]="
+                              p.minutos_reales_periodo <= p.minutos_estimados_periodo
+                            "
+                          >
+                            {{
+                              desviacionTexto(
+                                p.minutos_reales_periodo - p.minutos_estimados_periodo
+                              )
+                            }}
+                          </span>
+                        }
+                      } @else {
+                        <span class="text-text-muted">—</span>
+                      }
+                    </td>
                     <td class="py-3 px-3 text-right font-mono tabular-nums text-text-muted">
                       {{ horasTexto(p.minutos_bloques_periodo) }}
                     </td>
@@ -569,6 +619,20 @@
           (reintentar)="cargarRentabilidad()"
         />
       </div>
+    }
+
+    @if (mostrarComercial()) {
+      <app-comercial-panel
+        [datos]="comercial()"
+        [cargando]="cargandoComercial()"
+        [error]="errorComercial()"
+        [periodo]="comercialPeriodo()"
+        [soloCobrados]="comercialSoloCobrados()"
+        (periodoChange)="cambiarPeriodoComercial($event)"
+        (navegar)="navegarComercial($event)"
+        (soloCobradosChange)="cambiarSoloCobradosComercial($event)"
+        (reintentar)="cargarComercial()"
+      />
     }
   }
 </div>

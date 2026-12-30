@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -21,6 +22,19 @@ type PersonaHandler struct {
 
 func NewPersonaHandler(repo *repository.PersonaRepository) *PersonaHandler {
 	return &PersonaHandler{repo: repo}
+}
+
+func trimStringPtr(p *string) *string {
+	if p == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*p)
+	return &trimmed
+}
+
+func validateFechaSeguimiento(raw string) error {
+	_, err := time.Parse("2006-01-02", raw)
+	return err
 }
 
 // Create atiende POST /api/personas
@@ -43,11 +57,40 @@ func (h *PersonaHandler) Create(w http.ResponseWriter, r *http.Request) {
 	req.Alias = strings.TrimSpace(req.Alias)
 	req.Entorno = strings.TrimSpace(req.Entorno)
 	req.Informacion = strings.TrimSpace(req.Informacion)
+	req.Organizacion = strings.TrimSpace(req.Organizacion)
+	req.Cargo = strings.TrimSpace(req.Cargo)
+	req.Email = strings.TrimSpace(req.Email)
+	req.Telefono = strings.TrimSpace(req.Telefono)
+	req.Enlace = strings.TrimSpace(req.Enlace)
+	req.TipoRelacion = strings.ToLower(strings.TrimSpace(req.TipoRelacion))
+	req.Origen = strings.TrimSpace(req.Origen)
+	req.ProximoSeguimientoNota = strings.TrimSpace(req.ProximoSeguimientoNota)
 
 	if req.Nombre == "" {
 		log.Printf("[HANDLER:Persona.Create] Validación fallida: nombre es obligatorio | user_id=%d", userID)
 		http.Error(w, "El nombre de la persona es obligatorio", http.StatusBadRequest)
 		return
+	}
+
+	if req.TipoRelacion == "" {
+		req.TipoRelacion = models.PersonaTipoProspecto
+	} else if !models.IsValidPersonaTipoRelacion(req.TipoRelacion) {
+		log.Printf("[HANDLER:Persona.Create] Validación fallida: tipo_relacion inválido | user_id=%d", userID)
+		http.Error(w, "Tipo de relación inválido", http.StatusBadRequest)
+		return
+	}
+
+	if req.ProximoSeguimientoFecha != nil {
+		trimmed := strings.TrimSpace(*req.ProximoSeguimientoFecha)
+		if trimmed == "" {
+			req.ProximoSeguimientoFecha = nil
+		} else if err := validateFechaSeguimiento(trimmed); err != nil {
+			log.Printf("[HANDLER:Persona.Create] Validación fallida: proximo_seguimiento_fecha inválida | user_id=%d", userID)
+			http.Error(w, "La fecha de próximo seguimiento debe tener formato YYYY-MM-DD", http.StatusBadRequest)
+			return
+		} else {
+			req.ProximoSeguimientoFecha = &trimmed
+		}
 	}
 
 	req.UserID = userID
@@ -157,17 +200,40 @@ func (h *PersonaHandler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Nombre = &trimmed
 	}
-	if req.Alias != nil {
-		trimmed := strings.TrimSpace(*req.Alias)
-		req.Alias = &trimmed
+	req.Alias = trimStringPtr(req.Alias)
+	req.Entorno = trimStringPtr(req.Entorno)
+	req.Informacion = trimStringPtr(req.Informacion)
+	req.Organizacion = trimStringPtr(req.Organizacion)
+	req.Cargo = trimStringPtr(req.Cargo)
+	req.Email = trimStringPtr(req.Email)
+	req.Telefono = trimStringPtr(req.Telefono)
+	req.Enlace = trimStringPtr(req.Enlace)
+	req.Origen = trimStringPtr(req.Origen)
+	req.ProximoSeguimientoNota = trimStringPtr(req.ProximoSeguimientoNota)
+
+	if req.TipoRelacion != nil {
+		normalized := strings.ToLower(strings.TrimSpace(*req.TipoRelacion))
+		if !models.IsValidPersonaTipoRelacion(normalized) {
+			log.Printf("[HANDLER:Persona.Update] Validación fallida: tipo_relacion inválido | id=%d user_id=%d", id, userID)
+			http.Error(w, "Tipo de relación inválido", http.StatusBadRequest)
+			return
+		}
+		req.TipoRelacion = &normalized
 	}
-	if req.Entorno != nil {
-		trimmed := strings.TrimSpace(*req.Entorno)
-		req.Entorno = &trimmed
-	}
-	if req.Informacion != nil {
-		trimmed := strings.TrimSpace(*req.Informacion)
-		req.Informacion = &trimmed
+
+	if req.ProximoSeguimientoFecha != nil {
+		trimmed := strings.TrimSpace(*req.ProximoSeguimientoFecha)
+		if trimmed == "" {
+			clearFecha := true
+			req.ClearProximoSeguimientoFecha = &clearFecha
+			req.ProximoSeguimientoFecha = nil
+		} else if err := validateFechaSeguimiento(trimmed); err != nil {
+			log.Printf("[HANDLER:Persona.Update] Validación fallida: proximo_seguimiento_fecha inválida | id=%d user_id=%d", id, userID)
+			http.Error(w, "La fecha de próximo seguimiento debe tener formato YYYY-MM-DD", http.StatusBadRequest)
+			return
+		} else {
+			req.ProximoSeguimientoFecha = &trimmed
+		}
 	}
 
 	// eliminado y es_yo no se editan por PUT: el borrado va por DELETE (que protege a la

@@ -15,6 +15,9 @@ import { RespuestasRetrospectiva } from '../../utils/retrospectiva.util';
 import { BackButtonService } from '../../../../core/platform/back-button.service';
 import { PronosticoService } from '../../data/pronostico.service';
 import { ProjectService } from '../../data/project.service';
+import { PersonaService } from '../../../crm/data/persona.service';
+import { PersonaResponse } from '../../../crm/data/persona.model';
+import { environment } from '../../../../../environments/environment';
 import { fechaProbable, formatoFactor } from '../../utils/pronostico.util';
 import { diaAISO, isoADia } from '../../../../shared/utils/fecha.util';
 import { LucideSparkles, LucidePencil, LucideLayers, LucideX } from '@lucide/angular';
@@ -34,6 +37,10 @@ export class ProjectModal {
   private readonly backButtonService = inject(BackButtonService);
   private readonly pronosticoService = inject(PronosticoService);
   private readonly proyectos = inject(ProjectService);
+  private readonly personaService = inject(PersonaService);
+
+  protected readonly isDemo = environment.demo;
+  protected readonly contactos = signal<PersonaResponse[]>([]);
 
   isOpen = input<boolean>(false);
   mode = input<'create' | 'edit' | 'create-subproject'>('create');
@@ -67,6 +74,7 @@ export class ProjectModal {
   fecha_limite = signal('');
   fecha_inicio = signal('');
   proyecto_padre_id = signal<number | null>(null);
+  persona_id = signal<number | null>(null);
 
   errorMessage = signal('');
 
@@ -115,7 +123,15 @@ export class ProjectModal {
         this.retroParaQue.set('');
         this.retroAprendizaje.set('');
         // Por si completaste un proyecto desde otra página desde la última vez.
-        untracked(() => this.pronosticoService.planificacionResource.reload());
+        untracked(() => {
+          this.pronosticoService.planificacionResource.reload();
+          if (!this.isDemo) {
+            this.personaService.fetchPersonas().subscribe({
+              next: (list) => this.contactos.set((list ?? []).filter((p) => !p.es_yo)),
+              error: () => {},
+            });
+          }
+        });
         const data = this.initialData();
         const parent = this.parentProject();
         const m = this.mode();
@@ -133,6 +149,7 @@ export class ProjectModal {
           this.fecha_limite.set(data.fecha_limite ? data.fecha_limite.split('T')[0] : '');
           this.fecha_inicio.set(isoADia(data.fecha_inicio));
           this.proyecto_padre_id.set(data.proyecto_padre_id || null);
+          this.persona_id.set(data.persona_id ?? null);
         } else if (m === 'create-subproject' && parent) {
           this.nombre.set('');
           this.descripcion.set('');
@@ -146,6 +163,7 @@ export class ProjectModal {
           this.fecha_limite.set('');
           this.fecha_inicio.set('');
           this.proyecto_padre_id.set(parent.id);
+          this.persona_id.set(parent.persona_id ?? null);
         } else {
           // create mode
           this.nombre.set('');
@@ -160,6 +178,7 @@ export class ProjectModal {
           this.fecha_limite.set('');
           this.fecha_inicio.set('');
           this.proyecto_padre_id.set(null);
+          this.persona_id.set(null);
         }
       }
     });
@@ -205,13 +224,20 @@ export class ProjectModal {
       fecha_inicio: fechaInicio,
     };
 
+    const personaId = this.persona_id() ? Number(this.persona_id()) : undefined;
+
     if (this.mode() === 'edit') {
       const payload: ProjectEditSubmit = {
         ...base,
         estado: this.estado(),
-        // Con COALESCE no se puede mandar null: borrar la fecha va con su bandera.
+        // Con COALESCE no se puede mandar null: borrar la fecha o el contacto va con su bandera.
         ...(fechaInicio ? {} : { clear_fecha_inicio: true }),
         ...(fechaLimite ? {} : { clear_fecha_limite: true }),
+        ...(personaId
+          ? { persona_id: personaId }
+          : this.initialData()?.persona_id
+            ? { clear_persona_id: true }
+            : {}),
       };
       const cumplido = this.retroParaQue().trim();
       const aprendido = this.retroAprendizaje().trim();
@@ -226,6 +252,7 @@ export class ProjectModal {
     const payload: ProjectRequest = {
       ...base,
       proyecto_padre_id: this.proyecto_padre_id() ? Number(this.proyecto_padre_id()) : undefined,
+      ...(personaId ? { persona_id: personaId } : {}),
     };
     this.save.emit(payload);
   }

@@ -1,0 +1,317 @@
+@if (isOpen()) {
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay/70 backdrop-blur-xs"
+    (click)="onClose()"
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="oportunidad-modal-title"
+      class="bg-surface border border-surface-border rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-5"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="flex justify-between items-start pb-4 border-b border-surface-border">
+        <div class="flex items-center gap-3">
+          <div
+            class="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 text-primary-text flex items-center justify-center shrink-0"
+          >
+            @if (mode() === 'edit') {
+              <svg lucidePencil class="w-5 h-5" aria-hidden="true" />
+            } @else {
+              <svg lucideBriefcase class="w-5 h-5" aria-hidden="true" />
+            }
+          </div>
+          <div>
+            <h3 id="oportunidad-modal-title" class="text-lg font-bold text-text-main">
+              {{ mode() === 'edit' ? 'Editar Oportunidad' : 'Nueva Oportunidad' }}
+            </h3>
+            <p class="text-xs text-text-muted mt-0.5">
+              Registra una propuesta o negociación para medir tiempos, monto y aprendizajes.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          (click)="onClose()"
+          aria-label="Cerrar modal"
+          class="text-text-muted hover:text-text-main p-1 rounded-lg hover:bg-background cursor-pointer"
+        >
+          <svg lucideX class="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      @if (errorMessage()) {
+        <div
+          role="alert"
+          class="p-3 bg-danger/15 border border-danger/30 rounded-xl text-danger text-xs"
+        >
+          {{ errorMessage() }}
+        </div>
+      }
+
+      <form (ngSubmit)="onSubmit()" class="space-y-4 text-xs">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="md:col-span-2">
+            <label for="op-titulo" class="block text-text-main font-medium mb-1">
+              Título de la oportunidad / propuesta *
+            </label>
+            <input
+              id="op-titulo"
+              type="text"
+              [ngModel]="titulo()"
+              (ngModelChange)="titulo.set($event)"
+              name="titulo"
+              placeholder="Ej: Rediseño web e-commerce / Automatización ERP"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none"
+            />
+          </div>
+
+          @if (!lockedPersonaId()) {
+            <div>
+              <label for="op-persona" class="block text-text-main font-medium mb-1">
+                Contacto *
+              </label>
+              <select
+                id="op-persona"
+                [ngModel]="personaId()"
+                (ngModelChange)="onPersonaChange($event)"
+                name="personaId"
+                class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2.5 outline-none"
+              >
+                <option [value]="0">Selecciona un contacto…</option>
+                @for (p of availablePersonas(); track p.id) {
+                  <option [value]="p.id">
+                    {{ p.nombre }}{{ p.organizacion ? ' (' + p.organizacion + ')' : '' }}
+                  </option>
+                }
+              </select>
+            </div>
+          }
+
+          <div>
+            <label for="op-etapa" class="block text-text-main font-medium mb-1">Etapa</label>
+            <select
+              id="op-etapa"
+              [ngModel]="etapa()"
+              (ngModelChange)="etapa.set($event)"
+              name="etapa"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2.5 outline-none"
+            >
+              @for (opt of etapaOptions; track opt.value) {
+                <option [value]="opt.value">{{ opt.label }}</option>
+              }
+            </select>
+          </div>
+
+          <div>
+            <label for="op-monto" class="block text-text-main font-medium mb-1">
+              Monto estimado (CLP)
+            </label>
+            <input
+              id="op-monto"
+              type="number"
+              min="0"
+              step="10000"
+              [ngModel]="montoEstimado()"
+              (ngModelChange)="montoEstimado.set($event)"
+              name="montoEstimado"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2.5 outline-none"
+            />
+          </div>
+
+          <div>
+            <label for="op-origen" class="block text-text-main font-medium mb-1">Origen</label>
+            <input
+              id="op-origen"
+              type="text"
+              [ngModel]="origen()"
+              (ngModelChange)="origen.set($event)"
+              name="origen"
+              placeholder="Ej: Referido, LinkedIn..."
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none"
+            />
+            <div class="flex flex-wrap gap-1 mt-1.5">
+              @for (sug of origenSuggestions; track sug) {
+                <button
+                  type="button"
+                  (click)="origen.set(sug)"
+                  [class]="
+                    origen() === sug
+                      ? 'bg-primary text-on-primary font-semibold'
+                      : 'bg-background hover:bg-surface-border text-text-muted'
+                  "
+                  class="px-2 py-0.5 rounded-md border border-surface-border text-[10px] cursor-pointer"
+                >
+                  {{ sug }}
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+
+        <!-- FECHAS DE CICLO Y PROYECTO VINCULADO -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label for="op-fecha-inicio" class="block text-text-main font-medium mb-1">
+              Fecha inicio
+            </label>
+            <input
+              id="op-fecha-inicio"
+              type="date"
+              [ngModel]="fechaInicio()"
+              (ngModelChange)="fechaInicio.set($event)"
+              name="fechaInicio"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none"
+            />
+          </div>
+          <div>
+            <label for="op-fecha-propuesta" class="block text-text-main font-medium mb-1">
+              Fecha propuesta
+            </label>
+            <input
+              id="op-fecha-propuesta"
+              type="date"
+              [ngModel]="fechaPropuesta()"
+              (ngModelChange)="fechaPropuesta.set($event)"
+              name="fechaPropuesta"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none"
+            />
+          </div>
+          <div>
+            <label for="op-proyecto" class="block text-text-main font-medium mb-1">
+              Proyecto vinculado
+            </label>
+            <select
+              id="op-proyecto"
+              [ngModel]="proyectoId() ?? 0"
+              (ngModelChange)="onProyectoChange($event)"
+              name="proyectoId"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none"
+            >
+              <option [value]="0">Sin proyecto</option>
+              @for (pr of availableProyectos(); track pr.id) {
+                <option [value]="pr.id">{{ pr.nombre }}</option>
+              }
+            </select>
+          </div>
+        </div>
+
+        <!-- PRÓXIMO SEGUIMIENTO -->
+        <div class="p-3.5 bg-background/70 border border-surface-border rounded-xl space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-text-main">Próximo seguimiento</span>
+            @if (proximoSeguimientoFecha()) {
+              <button
+                type="button"
+                (click)="proximoSeguimientoFecha.set('')"
+                class="text-[11px] text-text-muted hover:text-danger underline cursor-pointer"
+              >
+                Quitar fecha
+              </button>
+            }
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label for="op-seg-fecha" class="block text-text-muted mb-1">Fecha</label>
+              <input
+                id="op-seg-fecha"
+                type="date"
+                [ngModel]="proximoSeguimientoFecha()"
+                (ngModelChange)="proximoSeguimientoFecha.set($event)"
+                name="proximoSeguimientoFecha"
+                class="w-full bg-surface border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none"
+              />
+            </div>
+            <div class="md:col-span-2">
+              <label for="op-seg-nota" class="block text-text-muted mb-1">Siguiente paso</label>
+              <input
+                id="op-seg-nota"
+                type="text"
+                [ngModel]="proximoSeguimientoNota()"
+                (ngModelChange)="proximoSeguimientoNota.set($event)"
+                name="proximoSeguimientoNota"
+                placeholder="Ej: Confirmar revisión del presupuesto"
+                class="w-full bg-surface border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2 outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
+        @if (isCerrada()) {
+          <div class="p-3.5 bg-background/70 border border-surface-border rounded-xl space-y-3">
+            <span class="font-semibold text-text-main block"
+              >Cierre y aprendizaje (post-mortem)</span
+            >
+            <div>
+              <label for="op-motivo" class="block text-text-muted mb-1">Motivo principal</label>
+              <select
+                id="op-motivo"
+                [ngModel]="motivoCierre()"
+                (ngModelChange)="motivoCierre.set($event)"
+                name="motivoCierre"
+                class="w-full bg-surface border border-surface-border focus:border-primary text-text-main rounded-xl p-2 outline-none"
+              >
+                <option value="">Sin especificar</option>
+                @for (m of motivosDisponibles(); track m.value) {
+                  <option [value]="m.value">{{ m.label }}</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label for="op-aprendizaje" class="block text-text-muted mb-1">
+                ¿Qué funcionó o qué falló? ¿Qué harías distinto?
+              </label>
+              <textarea
+                id="op-aprendizaje"
+                rows="3"
+                [ngModel]="aprendizajeCierre()"
+                (ngModelChange)="aprendizajeCierre.set($event)"
+                name="aprendizajeCierre"
+                placeholder="Nota breve para revisar en 6-12 meses..."
+                class="w-full bg-surface border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none"
+              ></textarea>
+            </div>
+          </div>
+        }
+
+        <div>
+          <label for="op-notas" class="block text-text-main font-medium mb-1">
+            Notas de alcance / contexto
+          </label>
+          <textarea
+            id="op-notas"
+            rows="3"
+            [ngModel]="notas()"
+            (ngModelChange)="notas.set($event)"
+            name="notas"
+            placeholder="Alcance acordado, supuestos, riesgos o detalles de la negociación..."
+            class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none resize-y"
+          ></textarea>
+        </div>
+
+        <div class="flex justify-end gap-3 pt-4 border-t border-surface-border">
+          <button
+            type="button"
+            (click)="onClose()"
+            class="px-4 py-2 text-text-muted hover:text-text-main bg-background border border-surface-border rounded-xl cursor-pointer"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            [disabled]="isSubmitting()"
+            class="bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl px-5 py-2 shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            {{
+              isSubmitting()
+                ? 'Guardando…'
+                : mode() === 'edit'
+                  ? 'Guardar Cambios'
+                  : 'Crear Oportunidad'
+            }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}

@@ -1,0 +1,25 @@
+info:
+  name: update oportunidad by id
+  type: http
+  seq: 6
+
+http:
+  method: PUT
+  url: "{{base_url}}/api/oportunidades/{{oportunidad_id}}"
+  body:
+    type: json
+    data: |-
+      {
+        "etapa": "perdida",
+        "motivo_cierre": "tarde_en_cotizar",
+        "aprendizaje_cierre": "Demoré 6 días en mandar la propuesta; fijar SLA interno de 48h",
+        "clear_proximo_seguimiento_fecha": true,
+        "proximo_seguimiento_nota": ""
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

@@ -16,21 +16,39 @@ describe('PersonaService', () => {
   beforeEach(async () => {
     http = setupHttpTesting();
     service = TestBed.inject(PersonaService);
-    TestBed.tick();
-    http.expectOne('/api/personas').flush([{ id: 1 }]);
-    await settle();
   });
 
   afterEach(() => http.verify());
 
-  it('personaResource should load the list when logged in', () => {
-    expect(service.personaResource.value()).toEqual([{ id: 1 }]);
+  it('personaResource should load lazily when accessed while logged in', async () => {
+    TestBed.tick();
+    http.expectNone('/api/personas');
+
+    const res = service.personaResource;
+    TestBed.tick();
+    http.expectOne('/api/personas').flush([{ id: 1 }]);
+    await settle();
+    expect(res.value()).toEqual([{ id: 1 }]);
   });
 
-  it('reload should request the list again', () => {
+  it('reload should request the list again once personaResource was accessed', async () => {
+    void service.personaResource;
+    TestBed.tick();
+    http.expectOne('/api/personas').flush([{ id: 1 }]);
+    await settle();
+
     service.reload();
     TestBed.tick();
     http.expectOne('/api/personas').flush([]);
+  });
+
+  it('fetchPersonas should call GET /api/personas without initializing personaResource', () => {
+    expectHttpCall(http, {
+      name: 'fetchPersonas',
+      call: () => service.fetchPersonas(),
+      method: 'GET',
+      url: '/api/personas',
+    });
   });
 
   it('getPersonaById should request the persona', () => {

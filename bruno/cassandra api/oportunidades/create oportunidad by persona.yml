@@ -1,0 +1,26 @@
+info:
+  name: create oportunidad by persona
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{base_url}}/api/personas/{{persona_id}}/oportunidades"
+  body:
+    type: json
+    data: |-
+      {
+        "titulo": "Automatización de reportes",
+        "etapa": "propuesta_enviada",
+        "monto_estimado": 850000,
+        "origen": "LinkedIn",
+        "proximo_seguimiento_fecha": "2027-01-18",
+        "proximo_seguimiento_nota": "Confirmar recepción de cotización"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

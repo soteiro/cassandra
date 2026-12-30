@@ -13,6 +13,15 @@ http:
         "nombre": "Juan Pérez",
         "alias": "Juancito",
         "entorno": "Trabajo / Tech",
+        "organizacion": "Acme SpA",
+        "cargo": "CTO",
+        "email": "juan@acme.cl",
+        "telefono": "+56 9 1234 5678",
+        "enlace": "https://linkedin.com/in/juan-perez",
+        "tipo_relacion": "prospecto",
+        "origen": "Referido",
+        "proximo_seguimiento_fecha": "2027-01-15",
+        "proximo_seguimiento_nota": "Enviar propuesta de arquitectura",
         "informacion": "Desarrollador backend especializado en Go y PostgreSQL"
       }
   auth: inherit

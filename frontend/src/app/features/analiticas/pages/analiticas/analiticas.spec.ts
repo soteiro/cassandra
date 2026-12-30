@@ -104,6 +104,8 @@ const MOCK_RESUMEN: AnaliticasResumen = {
       prioridad: 'Alta',
       tareas_abiertas: 8,
       tareas_terminadas_periodo: 5,
+      minutos_estimados_periodo: 180,
+      minutos_reales_periodo: 95,
       minutos_bloques_periodo: 180,
       logs_agente_periodo: 11,
       logs_manuales_periodo: 2,
@@ -116,6 +118,8 @@ const MOCK_RESUMEN: AnaliticasResumen = {
       prioridad: 'Alta',
       tareas_abiertas: 4,
       tareas_terminadas_periodo: 0,
+      minutos_estimados_periodo: 0,
+      minutos_reales_periodo: 0,
       minutos_bloques_periodo: 0,
       logs_agente_periodo: 0,
       logs_manuales_periodo: 0,
@@ -193,17 +197,67 @@ describe('Analiticas', () => {
         sin_revenue: [],
       }),
     ),
+    obtenerComercial = vi.fn(() =>
+      of({
+        periodo: '6m',
+        anio: 2026,
+        mes: 12,
+        etiqueta: 'Jul – Dic 2026',
+        solo_cobrados: false,
+        embudo: {
+          oportunidades_creadas: 2,
+          activas_total: 1,
+          activas_en_propuesta: 1,
+          activas_en_negociacion: 0,
+          enfriandose_count: 0,
+          ganadas: 1,
+          perdidas: 0,
+          descartadas: 0,
+          monto_ganado: 1000000,
+          monto_perdido: 0,
+          pipeline_activo_monto: 500000,
+          tasa_cierre_pct: 100,
+          por_origen: [],
+          motivos_perdida: [],
+          motivos_ganancia: [],
+          aprendizajes_recientes: [],
+        },
+        pipeline_capacidad: {
+          pipeline_activo_monto: 500000,
+          oportunidades_activas: 1,
+          capacidad_vendible: {
+            dias: 30,
+            tiene_horario_base: false,
+            minutos_libres_30d: 0,
+            pct_reserva_internos: 0,
+            minutos_vendibles_netos_30d: 0,
+          },
+          sobrecapacidad: false,
+        },
+        revenue_clientes_total: 0,
+        clientes: [],
+        friccion_terceros: {
+          total_tareas_bloqueadas: 0,
+          total_dias_acumulados: 0,
+          personas_bloqueando: 0,
+          por_persona: [],
+        },
+      }),
+    ),
   ) {
     TestBed.configureTestingModule({
       imports: [Analiticas],
       providers: [
         provideRouter([]),
-        { provide: AnaliticasService, useValue: { obtenerResumen, obtenerRentabilidad } },
+        {
+          provide: AnaliticasService,
+          useValue: { obtenerResumen, obtenerRentabilidad, obtenerComercial },
+        },
       ],
     });
     const fixture = TestBed.createComponent(Analiticas);
     fixture.detectChanges();
-    return { fixture, obtenerResumen, obtenerRentabilidad };
+    return { fixture, obtenerResumen, obtenerRentabilidad, obtenerComercial };
   }
 
   it('carga el resumen de 7d al iniciar en la pestaña Tareas y proyectos y oculta Finanzas hasta seleccionarla', () => {
@@ -216,6 +270,10 @@ describe('Analiticas', () => {
     expect(text).toContain('14');
     expect(text).toContain('Decisión analíticas');
     expect(text).toContain('Sin avance');
+    expect(text).toContain('Real / Estimado');
+    expect(text).toContain('1h 35m');
+    expect(text).toContain('3h');
+    expect(text).toContain('-1h 25m');
     expect(text).toContain('2 tareas abiertas sin estimación');
     expect(text).not.toContain('Presupuesto mensual');
   });
@@ -308,28 +366,50 @@ describe('Analiticas', () => {
     });
   });
 
+  it('abre la pestaña Comercial, carga sus analíticas de forma perezosa y la oculta en modo demo', () => {
+    const { fixture, obtenerComercial } = setup();
+    expect(obtenerComercial).not.toHaveBeenCalled();
+
+    const btnComercial = Array.from(fixture.nativeElement.querySelectorAll('button')).find(
+      (b) => (b as HTMLButtonElement).textContent?.trim() === 'Comercial',
+    ) as HTMLButtonElement;
+    expect(btnComercial).toBeTruthy();
+    btnComercial.click();
+    fixture.detectChanges();
+
+    expect(obtenerComercial).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.textContent).toContain('Operación comercial y aprendizaje');
+  });
+
   it('oculta la pestaña Finanzas y sus paneles en modo demo', () => {
     const obtenerResumen = vi.fn(() => of(MOCK_RESUMEN));
     const obtenerRentabilidad = vi.fn();
+    const obtenerComercial = vi.fn();
     TestBed.configureTestingModule({
       imports: [Analiticas],
       providers: [
         provideRouter([]),
-        { provide: AnaliticasService, useValue: { obtenerResumen, obtenerRentabilidad } },
+        {
+          provide: AnaliticasService,
+          useValue: { obtenerResumen, obtenerRentabilidad, obtenerComercial },
+        },
       ],
     });
     const fixture = TestBed.createComponent(Analiticas);
     const comp = fixture.componentInstance as unknown as {
       demo: boolean;
-      seleccionarDominio: (d: 'tareas' | 'finanzas') => void;
+      seleccionarDominio: (d: 'tareas' | 'finanzas' | 'comercial') => void;
     };
     comp.demo = true;
     fixture.detectChanges();
     comp.seleccionarDominio('finanzas');
+    comp.seleccionarDominio('comercial');
     fixture.detectChanges();
 
     expect(obtenerRentabilidad).not.toHaveBeenCalled();
+    expect(obtenerComercial).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('[role="tablist"]')).toBeNull();
     expect(fixture.nativeElement.textContent).not.toContain('Rentabilidad por proyecto');
+    expect(fixture.nativeElement.textContent).not.toContain('Operación comercial y aprendizaje');
   });
 });
