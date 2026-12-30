@@ -78,10 +78,10 @@ describe('Crm', () => {
     expect(component).toBeTruthy();
   });
 
-  it('getMyProfile returns the non-deleted es_yo persona', () => {
-    expect(component.getMyProfile(personas)?.id).toBe(1);
-    expect(component.getMyProfile([persona({ es_yo: true, eliminado: true })])).toBeUndefined();
-    expect(component.getMyProfile(undefined as unknown as PersonaResponse[])).toBeUndefined();
+  it('does not render the personal es_yo bitacora card in CRM', () => {
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).not.toContain('Abrir Bitácora');
+    expect(text).not.toContain('Yo Mismo');
   });
 
   it('getFilteredContacts excludes self/deleted and sorts by fecha_creacion DESC', () => {
@@ -98,9 +98,9 @@ describe('Crm', () => {
     expect(component.getFilteredContacts(personas)).toEqual([]);
   });
 
-  it('getStats counts active personas and contacts', () => {
-    expect(component.getStats(personas)).toEqual({ total: 4, contactos: 3 });
-    expect(component.getStats([])).toEqual({ total: 0, contactos: 0 });
+  it('getStats counts active contacts excluding es_yo', () => {
+    expect(component.getStats(personas)).toEqual({ contactos: 3 });
+    expect(component.getStats([])).toEqual({ contactos: 0 });
   });
 
   it('reloads the directory and blocks the button while the list is loading', () => {

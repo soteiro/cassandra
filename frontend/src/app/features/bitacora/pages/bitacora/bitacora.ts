@@ -1,17 +1,17 @@
 import { LoadingDirective } from '../../../../shared/directives/loading.directive';
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ReflexionService } from '../../data/reflexion.service';
 import { ToastService } from '../../../../shared/services/toast.service';
-import { PersonaResponse } from '../../data/persona.model';
 import {
   ReflexionResponse,
   ReflexionTipo,
   ReflexionUpdateRequest,
 } from '../../data/reflexion.model';
-import { ReflexionModal } from '../reflexion-modal/reflexion-modal';
+import { ReflexionModal } from '../../components/reflexion-modal/reflexion-modal';
 import { ConfirmModal } from '../../../../shared/ui/confirm-modal/confirm-modal';
+import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-button';
 import {
   LucidePlus,
   LucideClock,
@@ -24,13 +24,14 @@ import {
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
 
 @Component({
-  selector: 'app-reflexiones-view',
+  selector: 'app-bitacora',
   imports: [
     LoadingDirective,
     CommonModule,
     FormsModule,
     ReflexionModal,
     ConfirmModal,
+    RefreshButton,
     LucidePlus,
     LucideClock,
     LucidePencil,
@@ -39,13 +40,11 @@ import { getErrorMessage } from '../../../../shared/utils/http-error.util';
     LucideBookOpen,
     LucideFeather,
   ],
-  templateUrl: './reflexiones-view.html',
+  templateUrl: './bitacora.html',
 })
-export class ReflexionesView {
+export class Bitacora {
   private readonly reflexionService = inject(ReflexionService);
   private readonly toast = inject(ToastService);
-
-  persona = input<PersonaResponse | null>(null);
 
   // Active filter tab: 'todas' | 'reflexion' | 'memoria' | 'evento'
   activeFilter = signal<string>('todas');
@@ -88,11 +87,8 @@ export class ReflexionesView {
     };
   });
 
-  get avatarUrl(): string {
-    const p = this.persona();
-    return p?.id
-      ? `https://robohash.org/${p.id}?size=200x200`
-      : 'https://robohash.org/yo?size=200x200';
+  reload() {
+    this.reflexionesResource?.reload();
   }
 
   setFilter(filtro: string) {

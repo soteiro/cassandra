@@ -126,11 +126,24 @@
           [class.text-text-main]="!crmLink.isActive"
           [class]="crmLink.isActive ? 'hover:bg-primary-hover' : 'hover:bg-surface-border/60'"
           ariaCurrentWhenActive="page"
-          [routerLinkActiveOptions]="{ exact: true }"
           class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-transparent transition-all text-sm font-medium group cursor-pointer"
         >
           <svg lucideUser class="w-4 h-4 group-hover:scale-105 transition-transform" />
-          <span>Crm</span>
+          <span>CRM</span>
+        </a>
+        <a
+          (click)="sidebar.close()"
+          routerLink="/bitacora"
+          routerLinkActive="bg-primary font-semibold border-primary/30 shadow-xs"
+          #bitacoraLink="routerLinkActive"
+          [class.text-on-primary]="bitacoraLink.isActive"
+          [class.text-text-main]="!bitacoraLink.isActive"
+          [class]="bitacoraLink.isActive ? 'hover:bg-primary-hover' : 'hover:bg-surface-border/60'"
+          ariaCurrentWhenActive="page"
+          class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-transparent transition-all text-sm font-medium group cursor-pointer"
+        >
+          <svg lucideFeather class="w-4 h-4 group-hover:scale-105 transition-transform" />
+          <span>Bitácora</span>
         </a>
         <a
           (click)="sidebar.close()"

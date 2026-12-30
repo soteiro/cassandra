@@ -237,4 +237,13 @@ describe('PersonaDetails', () => {
   it('renders the persona name', () => {
     expect(fixture.nativeElement.textContent).toContain('Ana');
   });
+
+  it('redirects to /bitacora when the loaded persona is the own profile (es_yo)', async () => {
+    personaRes.value.set({ ...persona, id: 1, nombre: 'Yo', es_yo: true });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(router.navigate).toHaveBeenCalledWith(['/bitacora'], { replaceUrl: true });
+    expect(fixture.nativeElement.textContent).not.toContain('Editar Perfil');
+  });
 });

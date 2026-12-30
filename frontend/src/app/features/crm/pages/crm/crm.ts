@@ -2,21 +2,12 @@ import { LoadingDirective } from '../../../../shared/directives/loading.directiv
 import { Component, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { PersonaService } from '../../data/persona.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaRequest, PersonaResponse } from '../../data/persona.model';
 import { PersonaCard } from '../../components/persona-card/persona-card';
 import { PersonaModal } from '../../components/persona-modal/persona-modal';
-import {
-  LucideUsers,
-  LucideUserPlus,
-  LucidePlus,
-  LucideSearch,
-  LucideFeather,
-  LucideBrain,
-  LucideArrowRight,
-} from '@lucide/angular';
+import { LucideUsers, LucideUserPlus, LucidePlus, LucideSearch } from '@lucide/angular';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
 import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-button';
 
@@ -26,7 +17,6 @@ import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-butt
     LoadingDirective,
     CommonModule,
     FormsModule,
-    RouterLink,
     PersonaCard,
     PersonaModal,
     LucideUsers,
@@ -34,9 +24,6 @@ import { RefreshButton } from '../../../../shared/ui/refresh-button/refresh-butt
     LucidePlus,
     RefreshButton,
     LucideSearch,
-    LucideFeather,
-    LucideBrain,
-    LucideArrowRight,
   ],
   templateUrl: './crm.html',
   styleUrl: './crm.css',
@@ -83,11 +70,6 @@ export class Crm {
     });
   }
 
-  getMyProfile(personas: PersonaResponse[]): PersonaResponse | undefined {
-    if (!personas) return undefined;
-    return personas.find((p) => !p.eliminado && p.es_yo);
-  }
-
   getFilteredContacts(personas: PersonaResponse[]): PersonaResponse[] {
     if (!personas) return [];
 
@@ -110,10 +92,9 @@ export class Crm {
 
   getStats(personas: PersonaResponse[]) {
     if (!personas || personas.length === 0) {
-      return { total: 0, contactos: 0 };
+      return { contactos: 0 };
     }
-    const active = personas.filter((p) => !p.eliminado);
-    const contactos = active.filter((p) => !p.es_yo);
-    return { total: active.length, contactos: contactos.length };
+    const contactos = personas.filter((p) => !p.eliminado && !p.es_yo);
+    return { contactos: contactos.length };
   }
 }

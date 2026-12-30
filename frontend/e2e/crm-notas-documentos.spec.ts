@@ -67,6 +67,45 @@ test.describe('CRM', () => {
   });
 });
 
+test.describe('Bitácora Personal', () => {
+  test('accede desde su ruta independiente, crea, filtra, edita y elimina una entrada', async ({
+    page,
+  }, testInfo) => {
+    const texto = uniqueName('Reflexión e2e', testInfo);
+    const editado = `${texto} actualizada`;
+
+    await page.goto('/crm');
+    await expect(page.getByText('Abrir Bitácora')).toHaveCount(0);
+
+    await page.goto('/bitacora');
+    await expect(page.getByRole('heading', { level: 1, name: 'Bitácora Personal' })).toBeVisible();
+
+    await page.getByLabel('Nueva entrada en tu bitácora').fill(texto);
+    await page.getByRole('button', { name: 'Guardar Entrada' }).click();
+    await expect(page.getByText('Entrada guardada en tu bitácora')).toBeVisible();
+    await expect(page.getByText(texto)).toBeVisible();
+
+    await page.getByRole('button', { name: 'Memorias', exact: true }).click();
+    await expect(page.getByText(texto)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Reflexiones', exact: true }).click();
+    await expect(page.getByText(texto)).toBeVisible();
+
+    const card = page.locator('article').filter({ hasText: texto });
+    await card.getByRole('button', { name: 'Editar entrada' }).click();
+    const modal = page.getByRole('dialog');
+    await modal.getByLabel('Contenido').fill(editado);
+    await modal.getByRole('button', { name: 'Guardar Cambios' }).click();
+    await expect(page.getByText('Entrada actualizada correctamente')).toBeVisible();
+    await expect(page.getByText(editado)).toBeVisible();
+
+    const updatedCard = page.locator('article').filter({ hasText: editado });
+    await updatedCard.getByRole('button', { name: 'Eliminar entrada' }).click();
+    await page.getByRole('button', { name: 'Eliminar Entrada' }).click();
+    await expect(page.getByText('Entrada eliminada')).toBeVisible();
+    await expect(page.getByText(editado)).toHaveCount(0);
+  });
+});
+
 test.describe('notas de proyecto', () => {
   test('crea una nota vinculada a una tarea, la edita y la elimina', async ({
     page,

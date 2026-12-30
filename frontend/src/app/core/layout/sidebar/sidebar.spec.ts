@@ -98,6 +98,18 @@ describe('Sidebar', () => {
       expect(component.sidebar.isOpen()).toBe(false);
     });
 
+    it('renders independent CRM and Bitácora links and closes the mobile menu on click', () => {
+      const el = fixture.nativeElement as HTMLElement;
+      const crmLink = el.querySelector<HTMLAnchorElement>('a[href="/crm"]');
+      const bitacoraLink = el.querySelector<HTMLAnchorElement>('a[href="/bitacora"]');
+      expect(crmLink?.textContent).toContain('CRM');
+      expect(bitacoraLink?.textContent).toContain('Bitácora');
+
+      component.sidebar.open();
+      bitacoraLink!.dispatchEvent(new MouseEvent('click', { ctrlKey: true }));
+      expect(component.sidebar.isOpen()).toBe(false);
+    });
+
     it('should navigate to /login after a successful logout', () => {
       (component as unknown as { chau: () => void }).chau();
       expect(authService.logout).toHaveBeenCalled();

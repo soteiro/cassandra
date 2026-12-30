@@ -1,5 +1,5 @@
 import { LoadingDirective } from '../../../../shared/directives/loading.directive';
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -7,12 +7,11 @@ import { FormsModule } from '@angular/forms';
 import { PersonaService } from '../../data/persona.service';
 import { InteraccionService } from '../../data/interaccion.service';
 import { ToastService } from '../../../../shared/services/toast.service';
-import { PersonaResponse, PersonaUpdateRequest } from '../../data/persona.model';
+import { PersonaUpdateRequest } from '../../data/persona.model';
 import { InteraccionResponse } from '../../data/interaccion.model';
 import { PersonaModal } from '../../components/persona-modal/persona-modal';
 import { ConfirmModal } from '../../../../shared/ui/confirm-modal/confirm-modal';
 import { InteraccionModal } from '../../components/interaccion-modal/interaccion-modal';
-import { ReflexionesView } from '../../components/reflexiones-view/reflexiones-view';
 import {
   LucideArrowLeft,
   LucidePencil,
@@ -37,7 +36,6 @@ import { getErrorMessage } from '../../../../shared/utils/http-error.util';
     PersonaModal,
     ConfirmModal,
     InteraccionModal,
-    ReflexionesView,
     LucideArrowLeft,
     LucidePencil,
     LucideTrash2,
@@ -68,6 +66,14 @@ export class PersonaDetails {
   protected readonly interaccionesResource = this.interaccionService.getInteraccionesByPersonaId(
     this.id,
   );
+
+  // Compatibilidad con enlaces antiguos al perfil propio (`es_yo`): redirige a /bitacora.
+  private readonly _redirectOwnProfileEffect = effect(() => {
+    const p = this.personaResource?.error() ? undefined : this.personaResource?.value();
+    if (p?.es_yo) {
+      void this.router.navigate(['/bitacora'], { replaceUrl: true });
+    }
+  });
 
   // Edit Persona Modal signals
   showEditModal = signal(false);
