@@ -175,3 +175,57 @@ func TestParseTrustedProxies(t *testing.T) {
 		t.Error("se esperaba error con un valor inválido")
 	}
 }
+
+func TestParseHostAndListenAddr(t *testing.T) {
+	cases := []struct {
+		name     string
+		hostEnv  string
+		port     string
+		wantHost string
+		wantAddr string
+	}{
+		{"vacío usa 127.0.0.1 por defecto", "", "8080", DefaultHost, "127.0.0.1:8080"},
+		{"solo espacios usa 127.0.0.1 por defecto", "   ", "8081", DefaultHost, "127.0.0.1:8081"},
+		{"loopback explícito", " 127.0.0.1 ", "8080", "127.0.0.1", "127.0.0.1:8080"},
+		{"todas las interfaces IPv4", "0.0.0.0", "8080", "0.0.0.0", "0.0.0.0:8080"},
+		{"IPv6 loopback sin corchetes", "::1", "8080", "::1", "[::1]:8080"},
+		{"IPv6 loopback con corchetes", "[::1]", "8080", "::1", "[::1]:8080"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			gotHost := parseHost(c.hostEnv)
+			if gotHost != c.wantHost {
+				t.Errorf("parseHost(%q) = %q, se esperaba %q", c.hostEnv, gotHost, c.wantHost)
+			}
+			cfg := &Config{Host: gotHost, Port: c.port}
+			if gotAddr := cfg.ListenAddr(); gotAddr != c.wantAddr {
+				t.Errorf("ListenAddr() = %q, se esperaba %q", gotAddr, c.wantAddr)
+			}
+		})
+	}
+}
+
+func TestLoadHostDefaultAndOverride(t *testing.T) {
+	t.Setenv("JWT_SECRET", strings.Repeat("s", 48))
+	t.Setenv("CRM_ENCRYPTION_KEYS", "k1:"+testCRMKey(0x10))
+	t.Setenv("CRM_ENCRYPTION_ACTIVE_KEY_ID", "k1")
+	t.Setenv("HOST", "")
+	t.Setenv("PORT", "8081")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Host != DefaultHost || cfg.ListenAddr() != "127.0.0.1:8081" {
+		t.Errorf("default inesperado: host=%q addr=%q", cfg.Host, cfg.ListenAddr())
+	}
+
+	t.Setenv("HOST", "0.0.0.0")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load con HOST=0.0.0.0: %v", err)
+	}
+	if cfg.Host != "0.0.0.0" || cfg.ListenAddr() != "0.0.0.0:8081" {
+		t.Errorf("override inesperado: host=%q addr=%q", cfg.Host, cfg.ListenAddr())
+	}
+}

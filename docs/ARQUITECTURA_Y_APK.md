@@ -37,7 +37,7 @@ Se generan mediante `pnpm ng generate environments` dentro de `frontend/`:
    ```typescript
    export const environment = {
      production: false,
-     apiUrl: '/api', // Utiliza el proxy.conf.json hacia http://localhost:8080
+     apiUrl: '/api', // Utiliza el proxy.conf.json hacia http://127.0.0.1:8080
    };
    ```
 
@@ -53,7 +53,7 @@ Se generan mediante `pnpm ng generate environments` dentro de `frontend/`:
    ```typescript
    export const environment = {
      production: true,
-     apiUrl: 'https://api.tu-servidor.com/api', // O IP local 'http://192.168.1.X:8080/api' para pruebas
+     apiUrl: 'https://api.tu-servidor.com/api', // O IP local 'http://192.168.1.X:8080/api' para pruebas (con HOST=0.0.0.0 en el backend)
    };
    ```
 

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"log"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -18,6 +19,7 @@ import (
 
 type Config struct {
 	DatabaseUrl string
+	Host        string
 	Port        string
 	JwtSecret   string
 	// Peticiones máximas por IP y minuto. Se sube en los tests e2e.
@@ -37,6 +39,9 @@ type TickTick struct {
 	RedirectURI   string
 	EncryptionKey []byte
 }
+
+// DefaultHost restringe la escucha al loopback; usar HOST=0.0.0.0 para exponer en LAN.
+const DefaultHost = "127.0.0.1"
 
 // DefaultTrustedProxies: nginx en el mismo servidor.
 var DefaultTrustedProxies = []string{"127.0.0.0/8", "::1/128"}
@@ -75,6 +80,7 @@ func Load() (*Config, error) {
 
 	return &Config{
 		DatabaseUrl:     getEnv("DATABASE_URL_LOCAL", "postgres://localhost:5432/db"),
+		Host:            parseHost(os.Getenv("HOST")),
 		Port:            getEnv("PORT", "8080"),
 		JwtSecret:       jwtSecret,
 		RateLimitPerMin: getEnvInt("RATE_LIMIT_PER_MIN", 100),
@@ -83,6 +89,19 @@ func Load() (*Config, error) {
 		TickTick:        ticktick,
 		CRMCipher:       crmCipher,
 	}, nil
+}
+
+// ListenAddr devuelve la dirección host:puerto lista para http.ListenAndServe.
+func (c *Config) ListenAddr() string {
+	return net.JoinHostPort(c.Host, c.Port)
+}
+
+func parseHost(value string) string {
+	host := strings.Trim(strings.TrimSpace(value), "[]")
+	if host == "" {
+		return DefaultHost
+	}
+	return host
 }
 
 func loadCRMCipher(jwtSecret string, ticktick *TickTick) (*crmcrypto.Cipher, error) {
