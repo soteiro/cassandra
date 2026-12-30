@@ -10,11 +10,13 @@ import { PersonaService } from '../../data/persona.service';
 import { InteraccionService } from '../../data/interaccion.service';
 import { OportunidadService } from '../../data/oportunidad.service';
 import { ProjectService } from '../../../proyectos/data/project.service';
+import { TaskService } from '../../../tareas/data/task.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaResponse } from '../../data/persona.model';
 import { InteraccionResponse } from '../../data/interaccion.model';
 import { OportunidadResponse } from '../../data/oportunidad.model';
 import { ProjectResponse } from '../../../proyectos/data/project.model';
+import { Task } from '../../../tareas/data/task.model';
 
 function fakeResource<T>(value: T) {
   return {
@@ -56,6 +58,8 @@ describe('PersonaDetails', () => {
   let params: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let personaRes: ReturnType<typeof fakeResource<PersonaResponse | undefined>>;
   let interRes: ReturnType<typeof fakeResource<InteraccionResponse[] | undefined>>;
+  let personaProyectosRes: ReturnType<typeof fakeResource<ProjectResponse[] | undefined>>;
+  let personaTareasRes: ReturnType<typeof fakeResource<Task[] | undefined>>;
   let personaService: {
     getPersonaById: ReturnType<typeof vi.fn>;
     updatePersona: ReturnType<typeof vi.fn>;
@@ -75,6 +79,8 @@ describe('PersonaDetails', () => {
     params = new BehaviorSubject(convertToParamMap({ id: '5' }));
     personaRes = fakeResource<PersonaResponse | undefined>(persona);
     interRes = fakeResource<InteraccionResponse[] | undefined>([interaccion]);
+    personaProyectosRes = fakeResource<ProjectResponse[] | undefined>([]);
+    personaTareasRes = fakeResource<Task[] | undefined>([]);
     personaService = {
       getPersonaById: vi.fn().mockReturnValue(personaRes),
       updatePersona: vi.fn().mockReturnValue(of(persona)),
@@ -114,8 +120,15 @@ describe('PersonaDetails', () => {
           provide: ProjectService,
           useValue: {
             projectsResource: fakeResource<ProjectResponse[] | undefined>([]),
+            getProjectsByPersonaId: vi.fn().mockReturnValue(personaProyectosRes),
             createProject: vi.fn(),
             reload: vi.fn(),
+          },
+        },
+        {
+          provide: TaskService,
+          useValue: {
+            getTasksByPersonaId: vi.fn().mockReturnValue(personaTareasRes),
           },
         },
         { provide: ToastService, useValue: toast },
@@ -288,6 +301,44 @@ describe('PersonaDetails', () => {
 
   it('renders the persona name', () => {
     expect(fixture.nativeElement.textContent).toContain('Ana');
+  });
+
+  it('renders linked projects and blocked tasks banner', async () => {
+    personaProyectosRes.value.set([
+      {
+        id: 11,
+        nombre: 'Web Acme',
+        descripcion: '',
+        comentario: '',
+        fecha_creacion: '2026-01-01T00:00:00Z',
+        estado: 'En Proceso',
+        por_que: 'x',
+        para_que: 'y',
+        criterio_finalizacion: 'z',
+        prioridad: 'Alta',
+      },
+    ]);
+    personaTareasRes.value.set([
+      {
+        id: 40,
+        nombre: 'Pedir credenciales DNS',
+        descripcion: '',
+        comentario: '',
+        estado: 'Bloqueado',
+        prioridad: 'alta',
+        eliminado: false,
+        user_id: 1,
+        proyect_id: 11,
+        proyecto_nombre: 'Web Acme',
+        fecha_creacion: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('Web Acme');
+    expect(fixture.nativeElement.textContent).toContain('Pedir credenciales DNS');
+    expect(fixture.nativeElement.textContent).toContain('1 tarea bloqueada esperando respuesta');
   });
 
   it('redirects to /bitacora when the loaded persona is the own profile (es_yo)', async () => {

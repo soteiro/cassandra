@@ -34,6 +34,18 @@ export class TaskService {
     });
   }
 
+  public getTasksByPersonaId(personaId: () => string | number | null) {
+    if (!this.authService.isLoggedIn()) {
+      return undefined;
+    }
+
+    return httpResource<Task[]>(() => {
+      const id = personaId();
+      if (!id) return undefined;
+      return `${this.apiUrl}/personas/${id}/tareas`;
+    });
+  }
+
   public getAllTasks(estado?: () => string | null) {
     if (!this.authService.isLoggedIn()) {
       return undefined;

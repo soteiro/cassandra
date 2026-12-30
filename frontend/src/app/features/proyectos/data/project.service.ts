@@ -48,6 +48,18 @@ export class ProjectService {
     });
   }
 
+  public getProjectsByPersonaId(personaId: () => string | number | null) {
+    if (!this.authService.isLoggedIn()) {
+      return undefined;
+    }
+
+    return httpResource<ProjectResponse[]>(() => {
+      const id = personaId();
+      if (!id) return undefined;
+      return `${this.apiUrl}/personas/${id}/proyectos`;
+    });
+  }
+
   createProject(req: ProjectRequest): Observable<ProjectResponse> {
     return this.http.post<ProjectResponse>(`${this.apiUrl}/proyects`, req);
   }

@@ -18,7 +18,8 @@ http:
         "criterio_finalizacion": "Despliegue exitoso del MVP con autenticación y gestión de tareas por proyecto",
         "prioridad": "Alta",
         "premortem": "El alcance podría crecer sin una entrega clara.",
-        "fecha_limite": null
+        "fecha_limite": null,
+        "persona_id": null
       }
   auth: inherit
 

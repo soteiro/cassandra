@@ -9,6 +9,8 @@ import { PersonaService } from '../../data/persona.service';
 import { InteraccionService } from '../../data/interaccion.service';
 import { OportunidadService } from '../../data/oportunidad.service';
 import { ProjectService } from '../../../proyectos/data/project.service';
+import { TaskService } from '../../../tareas/data/task.service';
+import { Task } from '../../../tareas/data/task.model';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaUpdateRequest } from '../../data/persona.model';
 import {
@@ -65,6 +67,7 @@ import {
   LucideBriefcase,
   LucideCheckCircle2,
   LucideFolder,
+  LucideListTodo,
 } from '@lucide/angular';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
 
@@ -99,6 +102,7 @@ import { getErrorMessage } from '../../../../shared/utils/http-error.util';
     LucideBriefcase,
     LucideCheckCircle2,
     LucideFolder,
+    LucideListTodo,
   ],
   templateUrl: './persona-details.html',
   styleUrl: './persona-details.css',
@@ -110,6 +114,7 @@ export class PersonaDetails {
   private readonly interaccionService = inject(InteraccionService);
   private readonly oportunidadService = inject(OportunidadService);
   private readonly projectService = inject(ProjectService);
+  private readonly taskService = inject(TaskService);
   private readonly toast = inject(ToastService);
 
   private readonly paramMap = toSignal(this.route.paramMap);
@@ -124,7 +129,27 @@ export class PersonaDetails {
   protected readonly oportunidadesResource = this.oportunidadService.getOportunidadesByPersonaId(
     this.id,
   );
+  protected readonly personaProyectosResource = this.projectService.getProjectsByPersonaId(this.id);
+  protected readonly personaTareasResource = this.taskService.getTasksByPersonaId(this.id);
   protected readonly projectsResource = this.projectService.projectsResource;
+
+  protected readonly tareasPendientes = computed(() => {
+    const items = this.personaTareasResource?.error()
+      ? []
+      : (this.personaTareasResource?.value() ?? []);
+    return items.filter((t) => t.estado !== 'Terminado' && t.estado !== 'Completado');
+  });
+
+  protected readonly tareasBloqueadas = computed(() =>
+    this.tareasPendientes().filter((t) => (t.estado || '').toLowerCase() === 'bloqueado'),
+  );
+
+  protected readonly tareasCompletadasCount = computed(() => {
+    const items = this.personaTareasResource?.error()
+      ? []
+      : (this.personaTareasResource?.value() ?? []);
+    return items.filter((t) => t.estado === 'Terminado' || t.estado === 'Completado').length;
+  });
 
   // Compatibilidad con enlaces antiguos al perfil propio (`es_yo`): redirige a /bitacora.
   private readonly _redirectOwnProfileEffect = effect(() => {
@@ -201,6 +226,14 @@ export class PersonaDetails {
 
   formatMonto(monto?: number | null) {
     return formatCLP(monto);
+  }
+
+  getDiasEsperando(task: Task): number {
+    const ref = task.fecha_actualizacion || task.fecha_creacion;
+    if (!ref) return 0;
+    const parsed = new Date(ref);
+    if (Number.isNaN(parsed.getTime())) return 0;
+    return Math.max(0, Math.floor((Date.now() - parsed.getTime()) / (1000 * 60 * 60 * 24)));
   }
 
   openCreateOportunidad() {
@@ -285,10 +318,12 @@ export class PersonaDetails {
               criterio_finalizacion: 'Entregado y cobrado',
               prioridad: 'Media',
               estado: 'Pendiente',
+              persona_id: op.persona_id,
             })
             .pipe(
               switchMap((createdProject) => {
                 this.projectService.reload();
+                this.personaProyectosResource?.reload();
                 return this.oportunidadService.updateOportunidad(
                   op.id,
                   buildUpdate(createdProject.id),

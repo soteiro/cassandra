@@ -15,6 +15,7 @@ type Tareas struct {
 	UserID         int        `json:"user_id"`
 	ProjectID      int        `json:"proyect_id"`
 	TareaPadreID   *int       `json:"tarea_padre_id,omitempty"`
+	PersonaID      *int       `json:"persona_id,omitempty"`
 	FechaInicio    *time.Time `json:"fecha_inicio"`
 	FechaLimite    *time.Time `json:"fecha_limite"`
 	EstimacionMin  *int       `json:"estimacion_min"`
@@ -31,6 +32,7 @@ type TareaRequest struct {
 	UserID       int     `json:"user_id"`
 	ProjectID    int     `json:"proyect_id"`
 	TareaPadreID *int    `json:"tarea_padre_id,omitempty"`
+	PersonaID    *int    `json:"persona_id,omitempty"`
 	// Fechas del calendario: el cliente manda la medianoche UTC del día.
 	FechaInicio *time.Time `json:"fecha_inicio,omitempty"`
 	FechaLimite *time.Time `json:"fecha_limite,omitempty"`
@@ -55,6 +57,8 @@ type TareaResponse struct {
 	ProjectID          int             `json:"proyect_id"`
 	ProyectoNombre     *string         `json:"proyecto_nombre,omitempty"`
 	TareaPadreID       *int            `json:"tarea_padre_id,omitempty"`
+	PersonaID          *int            `json:"persona_id,omitempty"`
+	PersonaNombre      *string         `json:"persona_nombre,omitempty"`
 	FechaInicio        *time.Time      `json:"fecha_inicio"`
 	FechaLimite        *time.Time      `json:"fecha_limite"`
 	EstimacionMin      *int            `json:"estimacion_min"`
@@ -63,15 +67,17 @@ type TareaResponse struct {
 }
 
 type TareaUpdateRequest struct {
-	Nombre       *string    `json:"nombre"`
-	Descripcion  *string    `json:"descripcion"`
-	Comentario   *string    `json:"comentario"`
-	Estado       *string    `json:"estado"`
-	Prioridad    *string    `json:"prioridad,omitempty"`
-	Eliminado    *bool      `json:"eliminado"`
-	TareaPadreID *int       `json:"tarea_padre_id,omitempty"`
-	FechaInicio  *time.Time `json:"fecha_inicio,omitempty"`
-	FechaLimite  *time.Time `json:"fecha_limite,omitempty"`
+	Nombre         *string    `json:"nombre"`
+	Descripcion    *string    `json:"descripcion"`
+	Comentario     *string    `json:"comentario"`
+	Estado         *string    `json:"estado"`
+	Prioridad      *string    `json:"prioridad,omitempty"`
+	Eliminado      *bool      `json:"eliminado"`
+	TareaPadreID   *int       `json:"tarea_padre_id,omitempty"`
+	PersonaID      *int       `json:"persona_id,omitempty"`
+	ClearPersonaID *bool      `json:"clear_persona_id,omitempty"`
+	FechaInicio    *time.Time `json:"fecha_inicio,omitempty"`
+	FechaLimite    *time.Time `json:"fecha_limite,omitempty"`
 	// true quita la fecha (con COALESCE no se puede mandar null).
 	ClearFechaInicio *bool `json:"clear_fecha_inicio,omitempty"`
 	ClearFechaLimite *bool `json:"clear_fecha_limite,omitempty"`
@@ -91,6 +97,8 @@ type TareaUpdateResponse struct {
 	FechaTerminado *time.Time `json:"fecha_terminado,omitempty"`
 	Eliminado      bool       `json:"eliminado"`
 	TareaPadreID   *int       `json:"tarea_padre_id,omitempty"`
+	PersonaID      *int       `json:"persona_id,omitempty"`
+	PersonaNombre  *string    `json:"persona_nombre,omitempty"`
 	FechaInicio    *time.Time `json:"fecha_inicio"`
 	FechaLimite    *time.Time `json:"fecha_limite"`
 	EstimacionMin  *int       `json:"estimacion_min"`

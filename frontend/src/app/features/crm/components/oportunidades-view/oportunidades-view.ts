@@ -205,6 +205,7 @@ export class OportunidadesView {
               criterio_finalizacion: 'Entregado y cobrado',
               prioridad: 'Media',
               estado: 'Pendiente',
+              persona_id: op.persona_id,
             })
             .pipe(
               switchMap((createdProject) => {

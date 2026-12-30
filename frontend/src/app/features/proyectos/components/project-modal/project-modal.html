@@ -138,6 +138,33 @@
           </div>
         }
 
+        <!-- CLIENTE / CONTACTO CRM (OPCIONAL, OCULTO EN DEMO) -->
+        @if (!isDemo) {
+          <div>
+            <label for="proyectoPersonaId" class="block text-text-main font-medium mb-1">
+              Cliente / Contacto CRM
+              <span class="text-text-muted font-normal">(Opcional)</span>
+            </label>
+            <select
+              id="proyectoPersonaId"
+              [ngModel]="persona_id()"
+              (ngModelChange)="persona_id.set($event ? +$event : null)"
+              name="persona_id"
+              class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2.5 outline-none transition-colors cursor-pointer"
+            >
+              <option [ngValue]="null" class="bg-background text-text-main">
+                Sin cliente vinculado (proyecto interno / personal)
+              </option>
+              @for (contacto of contactos(); track contacto.id) {
+                <option [ngValue]="contacto.id" class="bg-background text-text-main">
+                  {{ contacto.nombre
+                  }}{{ contacto.organizacion ? ' · ' + contacto.organizacion : '' }}
+                </option>
+              }
+            </select>
+          </div>
+        }
+
         <!-- CRITERIO DE FINALIZACIÓN -->
         <div>
           <label class="block text-text-main font-medium mb-1">

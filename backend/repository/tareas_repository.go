@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"cassandra/internal/crmcrypto"
 	"cassandra/models"
 	"context"
 	"fmt"
@@ -12,8 +13,8 @@ import (
 )
 
 const (
-	tareaSelectColumns        = `id, nombre, descripcion, comentario, fecha_creacion, fecha_terminado, fecha_actualizacion, estado, prioridad, user_id, proyecto_id, tarea_padre_id, fecha_inicio, fecha_limite, estimacion_min, tiempo_real_min`
-	tareaSelectColumnsAliased = `t.id, t.nombre, t.descripcion, t.comentario, t.fecha_creacion, t.fecha_terminado, t.fecha_actualizacion, t.estado, t.prioridad, t.user_id, t.proyecto_id, t.tarea_padre_id, t.fecha_inicio, t.fecha_limite, t.estimacion_min, t.tiempo_real_min`
+	tareaSelectColumns        = `id, nombre, descripcion, comentario, fecha_creacion, fecha_terminado, fecha_actualizacion, estado, prioridad, user_id, proyecto_id, tarea_padre_id, persona_id, fecha_inicio, fecha_limite, estimacion_min, tiempo_real_min`
+	tareaSelectColumnsAliased = `t.id, t.nombre, t.descripcion, t.comentario, t.fecha_creacion, t.fecha_terminado, t.fecha_actualizacion, t.estado, t.prioridad, t.user_id, t.proyecto_id, t.tarea_padre_id, t.persona_id, t.fecha_inicio, t.fecha_limite, t.estimacion_min, t.tiempo_real_min`
 )
 
 const (
@@ -27,7 +28,8 @@ type rowScanner interface {
 }
 
 type TareasRepository struct {
-	db *pgxpool.Pool
+	db     *pgxpool.Pool
+	cipher *crmcrypto.Cipher
 }
 
 // NewTareasRepository crea el repositorio de tareas.
@@ -35,9 +37,16 @@ func NewTareasRepository(db *pgxpool.Pool) *TareasRepository {
 	return &TareasRepository{db: db}
 }
 
+// WithCRMCipher configura el cifrador del CRM para descifrar persona_nombre en respuestas
+// autenticadas de la API (nunca se usa en endpoints de integración MCP).
+func (r *TareasRepository) WithCRMCipher(cipher *crmcrypto.Cipher) *TareasRepository {
+	r.cipher = cipher
+	return r
+}
+
 func scanTarea(row rowScanner, extras ...any) (models.TareaResponse, error) {
 	var t models.TareaResponse
-	dest := make([]any, 0, 16+len(extras))
+	dest := make([]any, 0, 17+len(extras))
 	dest = append(dest,
 		&t.ID,
 		&t.Nombre,
@@ -51,6 +60,7 @@ func scanTarea(row rowScanner, extras ...any) (models.TareaResponse, error) {
 		&t.UserID,
 		&t.ProjectID,
 		&t.TareaPadreID,
+		&t.PersonaID,
 		&t.FechaInicio,
 		&t.FechaLimite,
 		&t.EstimacionMin,
@@ -68,9 +78,24 @@ func boolFlag(v *bool) bool {
 	return v != nil && *v
 }
 
-// Create inserta una nueva tarea.
+// Create inserta una nueva tarea y resuelve persona_nombre cuando aplica.
 func (r *TareasRepository) Create(ctx context.Context, req *models.TareaRequest) (*models.TareaResponse, error) {
-	return insertTarea(ctx, r.db, req)
+	tarea, err := insertTarea(ctx, r.db, req)
+	if err != nil {
+		return nil, err
+	}
+	if tarea.PersonaID != nil && r.cipher != nil {
+		var encNombre *string
+		if err := r.db.QueryRow(ctx,
+			`SELECT nombre FROM persona WHERE id = $1 AND user_id = $2 AND eliminado = false`,
+			*tarea.PersonaID, req.UserID,
+		).Scan(&encNombre); err == nil {
+			if tarea.PersonaNombre, err = decryptPersonaNombreOpt(r.cipher, req.UserID, encNombre); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return tarea, nil
 }
 
 // El mismo INSERT sirve a la API y a la transacción idempotente de integración.
@@ -88,8 +113,6 @@ func insertTarea(ctx context.Context, db interface {
 		prioridad = *req.Prioridad
 	}
 
-	// Sin estado explícito se usa "Abierto" (el DEFAULT de la columna): pasar nil
-	// insertaría NULL y la tarea quedaría sin estado.
 	estado := "Abierto"
 	if req.Estado != nil && *req.Estado != "" {
 		estado = *req.Estado
@@ -105,13 +128,14 @@ func insertTarea(ctx context.Context, db interface {
 			prioridad,
 			proyecto_id,
 			tarea_padre_id,
+			persona_id,
 			fecha_terminado,
 			fecha_inicio,
 			fecha_limite,
 			estimacion_min,
 			tiempo_real_min
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		RETURNING ` + tareaSelectColumns
 
 	tarea, err := scanTarea(db.QueryRow(
@@ -125,6 +149,7 @@ func insertTarea(ctx context.Context, db interface {
 		prioridad,
 		req.ProjectID,
 		req.TareaPadreID,
+		req.PersonaID,
 		fechaTerminado,
 		req.FechaInicio,
 		req.FechaLimite,
@@ -142,9 +167,11 @@ func insertTarea(ctx context.Context, db interface {
 func (r *TareasRepository) GetAll(ctx context.Context, userID int, estadoFilter string) ([]models.TareaResponse, error) {
 	query := `
 		SELECT ` + tareaSelectColumnsAliased + `,
-			COALESCE(p.nombre, '') AS proyecto_nombre
+			COALESCE(p.nombre, '') AS proyecto_nombre,
+			pe.nombre AS persona_nombre
 		FROM tareas_proyectos t
 		LEFT JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
+		LEFT JOIN persona pe ON pe.id = t.persona_id AND pe.user_id = t.user_id AND pe.eliminado = false
 		WHERE t.user_id = $1
 		  AND t.eliminado = false
 		  AND ($2 = '' OR t.estado ILIKE $2)
@@ -160,13 +187,16 @@ func (r *TareasRepository) GetAll(ctx context.Context, userID int, estadoFilter 
 
 	var tareas []models.TareaResponse
 	for rows.Next() {
-		var proyectoNombre *string
-		tarea, err := scanTarea(rows, &proyectoNombre)
+		var proyectoNombre, encPersonaNombre *string
+		tarea, err := scanTarea(rows, &proyectoNombre, &encPersonaNombre)
 		if err != nil {
 			log.Printf("[REPO:Tareas.GetAll] Error al escanear fila: %v | user_id=%d", err, userID)
 			return nil, err
 		}
 		tarea.ProyectoNombre = proyectoNombre
+		if tarea.PersonaNombre, err = decryptPersonaNombreOpt(r.cipher, userID, encPersonaNombre); err != nil {
+			return nil, err
+		}
 		tareas = append(tareas, tarea)
 	}
 
@@ -178,15 +208,61 @@ func (r *TareasRepository) GetAll(ctx context.Context, userID int, estadoFilter 
 	return tareas, nil
 }
 
+// GetByPersonaID obtiene todas las tareas activas vinculadas a un contacto del CRM.
+func (r *TareasRepository) GetByPersonaID(ctx context.Context, personaID int, userID int) ([]models.TareaResponse, error) {
+	query := `
+		SELECT ` + tareaSelectColumnsAliased + `,
+			COALESCE(p.nombre, '') AS proyecto_nombre,
+			pe.nombre AS persona_nombre
+		FROM tareas_proyectos t
+		LEFT JOIN proyectos p ON p.id = t.proyecto_id AND p.user_id = t.user_id
+		LEFT JOIN persona pe ON pe.id = t.persona_id AND pe.user_id = t.user_id AND pe.eliminado = false
+		WHERE t.user_id = $1
+		  AND t.persona_id = $2
+		  AND t.eliminado = false
+		ORDER BY
+			CASE WHEN t.estado IN ('Terminado', 'Completado') THEN 1 ELSE 0 END ASC,
+			CASE WHEN t.estado = 'Bloqueado' THEN 0 ELSE 1 END ASC,
+			t.id DESC
+	`
+
+	rows, err := r.db.Query(ctx, query, userID, personaID)
+	if err != nil {
+		log.Printf("[REPO:Tareas.GetByPersonaID] Error en SQL SELECT: %v | persona_id=%d user_id=%d", err, personaID, userID)
+		return nil, err
+	}
+	defer rows.Close()
+
+	tareas := make([]models.TareaResponse, 0)
+	for rows.Next() {
+		var proyectoNombre, encPersonaNombre *string
+		tarea, err := scanTarea(rows, &proyectoNombre, &encPersonaNombre)
+		if err != nil {
+			return nil, err
+		}
+		tarea.ProyectoNombre = proyectoNombre
+		if tarea.PersonaNombre, err = decryptPersonaNombreOpt(r.cipher, userID, encPersonaNombre); err != nil {
+			return nil, err
+		}
+		tareas = append(tareas, tarea)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	return tareas, nil
+}
+
 // GetByProyectoID obtiene las tareas de un proyecto pertenecientes a un usuario agrupadas jerárquicamente con sus subtareas.
 func (r *TareasRepository) GetByProyectoID(ctx context.Context, proyectoID int, userID int) ([]models.TareaResponse, error) {
 	query := `
-		SELECT ` + tareaSelectColumns + `
-		FROM tareas_proyectos
-		WHERE proyecto_id = $1
-		  AND user_id = $2
-		  AND eliminado = false
-		ORDER BY id DESC
+		SELECT ` + tareaSelectColumnsAliased + `,
+			pe.nombre AS persona_nombre
+		FROM tareas_proyectos t
+		LEFT JOIN persona pe ON pe.id = t.persona_id AND pe.user_id = t.user_id AND pe.eliminado = false
+		WHERE t.proyecto_id = $1
+		  AND t.user_id = $2
+		  AND t.eliminado = false
+		ORDER BY t.id DESC
 	`
 
 	rows, err := r.db.Query(ctx, query, proyectoID, userID)
@@ -198,9 +274,13 @@ func (r *TareasRepository) GetByProyectoID(ctx context.Context, proyectoID int, 
 
 	var todas []models.TareaResponse
 	for rows.Next() {
-		tarea, err := scanTarea(rows)
+		var encPersonaNombre *string
+		tarea, err := scanTarea(rows, &encPersonaNombre)
 		if err != nil {
 			log.Printf("[REPO:Tareas.GetByProyectoID] Error al escanear fila: %v | proyecto_id=%d user_id=%d", err, proyectoID, userID)
+			return nil, err
+		}
+		if tarea.PersonaNombre, err = decryptPersonaNombreOpt(r.cipher, userID, encPersonaNombre); err != nil {
 			return nil, err
 		}
 		todas = append(todas, tarea)
@@ -245,16 +325,22 @@ func buildTareaHierarchy(todas []models.TareaResponse) []models.TareaResponse {
 // GetByID obtiene una tarea específica validando que le pertenezca al usuario con sus subtareas.
 func (r *TareasRepository) GetByID(ctx context.Context, id int, userID int) (*models.TareaResponse, error) {
 	query := `
-		SELECT ` + tareaSelectColumns + `
-		FROM tareas_proyectos
-		WHERE id = $1
-		  AND user_id = $2
-		  AND eliminado = false
+		SELECT ` + tareaSelectColumnsAliased + `,
+			pe.nombre AS persona_nombre
+		FROM tareas_proyectos t
+		LEFT JOIN persona pe ON pe.id = t.persona_id AND pe.user_id = t.user_id AND pe.eliminado = false
+		WHERE t.id = $1
+		  AND t.user_id = $2
+		  AND t.eliminado = false
 	`
 
-	tarea, err := scanTarea(r.db.QueryRow(ctx, query, id, userID))
+	var encPersonaNombre *string
+	tarea, err := scanTarea(r.db.QueryRow(ctx, query, id, userID), &encPersonaNombre)
 	if err != nil {
 		log.Printf("[REPO:Tareas.GetByID] Error en SQL SELECT: %v | id=%d user_id=%d", err, id, userID)
+		return nil, err
+	}
+	if tarea.PersonaNombre, err = decryptPersonaNombreOpt(r.cipher, userID, encPersonaNombre); err != nil {
 		return nil, err
 	}
 
@@ -269,12 +355,14 @@ func (r *TareasRepository) GetByID(ctx context.Context, id int, userID int) (*mo
 
 func (r *TareasRepository) getSubtareas(ctx context.Context, tareaID, userID int) ([]models.TareaResponse, error) {
 	subQuery := `
-		SELECT ` + tareaSelectColumns + `
-		FROM tareas_proyectos
-		WHERE tarea_padre_id = $1
-		  AND user_id = $2
-		  AND eliminado = false
-		ORDER BY id ASC
+		SELECT ` + tareaSelectColumnsAliased + `,
+			pe.nombre AS persona_nombre
+		FROM tareas_proyectos t
+		LEFT JOIN persona pe ON pe.id = t.persona_id AND pe.user_id = t.user_id AND pe.eliminado = false
+		WHERE t.tarea_padre_id = $1
+		  AND t.user_id = $2
+		  AND t.eliminado = false
+		ORDER BY t.id ASC
 	`
 
 	rows, err := r.db.Query(ctx, subQuery, tareaID, userID)
@@ -287,12 +375,15 @@ func (r *TareasRepository) getSubtareas(ctx context.Context, tareaID, userID int
 	var subtareas []models.TareaResponse
 	var skippedScanErr bool
 	for rows.Next() {
-		sub, err := scanTarea(rows)
+		var encPersonaNombre *string
+		sub, err := scanTarea(rows, &encPersonaNombre)
 		if err != nil {
-			// Se omite la subtarea pero queda registrado, en vez de perderla en silencio.
 			log.Printf("[REPO:Tareas.GetByID] Error al leer subtarea: %v | tarea_id=%d", err, tareaID)
 			skippedScanErr = true
 			continue
+		}
+		if sub.PersonaNombre, err = decryptPersonaNombreOpt(r.cipher, userID, encPersonaNombre); err != nil {
+			return nil, err
 		}
 		subtareas = append(subtareas, sub)
 	}
@@ -309,7 +400,6 @@ func (r *TareasRepository) getSubtareas(ctx context.Context, tareaID, userID int
 
 // Update actualiza una tarea usando COALESCE y asegurando la pertenencia del usuario.
 func (r *TareasRepository) Update(ctx context.Context, id int, userID int, req *models.TareaUpdateRequest) (*models.TareaUpdateResponse, error) {
-	// La tarea y, si se completa, sus subtareas cambian juntas o no cambia nada.
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("error al iniciar transacción: %w", err)
@@ -318,6 +408,17 @@ func (r *TareasRepository) Update(ctx context.Context, id int, userID int, req *
 	tarea, err := updateTarea(ctx, tx, id, userID, req)
 	if err != nil {
 		return nil, err
+	}
+	if tarea.PersonaID != nil && r.cipher != nil {
+		var encNombre *string
+		if err := tx.QueryRow(ctx,
+			`SELECT nombre FROM persona WHERE id = $1 AND user_id = $2 AND eliminado = false`,
+			*tarea.PersonaID, userID,
+		).Scan(&encNombre); err == nil {
+			if tarea.PersonaNombre, err = decryptPersonaNombreOpt(r.cipher, userID, encNombre); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
@@ -346,6 +447,7 @@ func updateTarea(ctx context.Context, tx pgx.Tx, id int, userID int, req *models
 			prioridad = COALESCE(@prioridad, prioridad),
 			eliminado = COALESCE(@eliminado, eliminado),
 			tarea_padre_id = COALESCE(@tarea_padre_id, tarea_padre_id),
+			persona_id = CASE WHEN @clear_persona_id THEN NULL ELSE COALESCE(@persona_id, persona_id) END,
 			fecha_inicio = CASE WHEN @clear_fecha_inicio THEN NULL ELSE COALESCE(@fecha_inicio, fecha_inicio) END,
 			fecha_limite = CASE WHEN @clear_fecha_limite THEN NULL ELSE COALESCE(@fecha_limite, fecha_limite) END,
 			estimacion_min = CASE WHEN @clear_estimacion THEN NULL ELSE COALESCE(@estimacion_min, estimacion_min) END,
@@ -356,7 +458,7 @@ func updateTarea(ctx context.Context, tx pgx.Tx, id int, userID int, req *models
 				ELSE fecha_terminado
 			END
 		WHERE id = @id AND user_id = @user_id AND eliminado = false
-		RETURNING id, nombre, descripcion, comentario, estado, prioridad, fecha_terminado, eliminado, tarea_padre_id, fecha_inicio, fecha_limite, estimacion_min, tiempo_real_min
+		RETURNING id, nombre, descripcion, comentario, estado, prioridad, fecha_terminado, eliminado, tarea_padre_id, persona_id, fecha_inicio, fecha_limite, estimacion_min, tiempo_real_min
 	`
 
 	args := pgx.NamedArgs{
@@ -367,6 +469,8 @@ func updateTarea(ctx context.Context, tx pgx.Tx, id int, userID int, req *models
 		"prioridad":            req.Prioridad,
 		"eliminado":            req.Eliminado,
 		"tarea_padre_id":       req.TareaPadreID,
+		"clear_persona_id":     boolFlag(req.ClearPersonaID),
+		"persona_id":           req.PersonaID,
 		"modo_fecha_terminado": modoFechaTerminado,
 		"id":                   id,
 		"user_id":              userID,
@@ -390,6 +494,7 @@ func updateTarea(ctx context.Context, tx pgx.Tx, id int, userID int, req *models
 		&tarea.FechaTerminado,
 		&tarea.Eliminado,
 		&tarea.TareaPadreID,
+		&tarea.PersonaID,
 		&tarea.FechaInicio,
 		&tarea.FechaLimite,
 		&tarea.EstimacionMin,
@@ -400,8 +505,6 @@ func updateTarea(ctx context.Context, tx pgx.Tx, id int, userID int, req *models
 		return nil, err
 	}
 
-	// Completar una tarea completa sus subtareas pendientes. Reabrirla no las reabre:
-	// lo que ya estaba hecho sigue hecho.
 	if modoFechaTerminado == fechaTerminadoCompletar {
 		_, err = tx.Exec(ctx, `
 			UPDATE tareas_proyectos

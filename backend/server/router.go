@@ -46,10 +46,10 @@ func NewRouter(opts Options) http.Handler {
 	// Verifica que los ids referenciados en una petición (proyecto padre, persona, banco...)
 	// sean del usuario autenticado.
 	owner := repository.NewOwnership(db)
-	projectRepo := repository.NewProjectRepository(db)
+	projectRepo := repository.NewProjectRepository(db).WithCRMCipher(cfg.CRMCipher)
 	projectHandler := handlers.NewProjectHandler(projectRepo, owner)
 	integrationProjectsHandler := handlers.NewIntegrationProjectsHandler(projectRepo)
-	tareasHandler := handlers.NewTareasHandler(repository.NewTareasRepository(db), owner)
+	tareasHandler := handlers.NewTareasHandler(repository.NewTareasRepository(db).WithCRMCipher(cfg.CRMCipher), owner)
 	logsHandler := handlers.NewLogsHandler(repository.NewLogsRepository(db), owner)
 	notasProyectoHandler := handlers.NewNotasProyectoHandler(repository.NewNotasProyectoRepository(db), owner)
 	personaHandler := handlers.NewPersonaHandler(repository.NewPersonaRepository(db, cfg.CRMCipher))
@@ -229,6 +229,8 @@ func NewRouter(opts Options) http.Handler {
 		r.Get("/api/personas/{id}", personaHandler.GetByID)
 		r.Put("/api/personas/{id}", personaHandler.Update)
 		r.Delete("/api/personas/{id}", personaHandler.Delete)
+		r.Get("/api/personas/{persona_id}/proyectos", projectHandler.GetByPersonaID)
+		r.Get("/api/personas/{persona_id}/tareas", tareasHandler.GetTareasByPersona)
 
 		// Rutas de Interacciones de Personas
 		r.Post("/api/personas/{persona_id}/interacciones", interaccionesHandler.Create)

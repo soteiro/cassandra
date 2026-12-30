@@ -68,6 +68,12 @@ describe('ProjectService', () => {
       http.expectOne('/api/proyects/3/subproyectos').flush([]);
     });
 
+    it('getProjectsByPersonaId should request projects linked to the persona', () => {
+      TestBed.runInInjectionContext(() => service.getProjectsByPersonaId(() => 9));
+      TestBed.tick();
+      http.expectOne('/api/personas/9/proyectos').flush([]);
+    });
+
     it('should not request anything without id', () => {
       TestBed.runInInjectionContext(() => service.getProjectById(() => null));
       TestBed.tick();

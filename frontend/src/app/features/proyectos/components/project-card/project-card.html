@@ -57,6 +57,12 @@
             >
           </p>
         }
+        @if (!isDemo && project().persona_nombre) {
+          <p class="text-[11px] font-medium text-insight-text mt-1 inline-flex items-center gap-1">
+            <svg lucideUser class="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span class="truncate">{{ project().persona_nombre }}</span>
+          </p>
+        }
         @if (project().para_que || project().descripcion) {
           <p class="text-xs text-text-muted mt-1 line-clamp-2 leading-relaxed">
             {{ project().para_que || project().descripcion }}

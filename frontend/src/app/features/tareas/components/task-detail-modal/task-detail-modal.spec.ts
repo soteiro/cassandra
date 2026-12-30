@@ -8,6 +8,8 @@ import { Task } from '../../data/task.model';
 import { NotaProyecto } from '../../../notas/data/nota.model';
 import { TaskService } from '../../data/task.service';
 import { NotaService } from '../../../notas/data/nota.service';
+import { PersonaService } from '../../../crm/data/persona.service';
+import { PersonaResponse } from '../../../crm/data/persona.model';
 import { ToastService } from '../../../../shared/services/toast.service';
 
 const makeTask = (overrides: Partial<Task> = {}): Task => ({
@@ -85,6 +87,23 @@ describe('TaskDetailModal', () => {
         provideRouter([]),
         { provide: TaskService, useValue: taskService },
         { provide: NotaService, useValue: notaService },
+        {
+          provide: PersonaService,
+          useValue: {
+            fetchPersonas: vi.fn().mockReturnValue(
+              of<PersonaResponse[]>([
+                {
+                  id: 7,
+                  user_id: 1,
+                  nombre: 'Carlos Accesos',
+                  fecha_creacion: '2026-01-01T00:00:00Z',
+                  eliminado: false,
+                  es_yo: false,
+                },
+              ]),
+            ),
+          },
+        },
         { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();
@@ -277,6 +296,28 @@ describe('TaskDetailModal', () => {
       expect(updatedSpy).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(300);
       expect(closeSpy).toHaveBeenCalled();
+    });
+
+    it('sends persona_id when linking a CRM contact and clear_persona_id when clearing', () => {
+      const task = makeTask();
+      open(task);
+      component.personaId.set(7);
+      component.saveTask();
+      expect(taskService.updateTask).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ persona_id: 7 }),
+      );
+      expect(task.persona_id).toBe(7);
+      expect(task.persona_nombre).toBe('Carlos Accesos');
+
+      taskService.updateTask.mockClear();
+      open(makeTask({ persona_id: 7, persona_nombre: 'Carlos Accesos' }));
+      component.personaId.set(null);
+      component.saveTask();
+      expect(taskService.updateTask).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ clear_persona_id: true }),
+      );
     });
 
     it('should show an error and keep the modal open on failure', () => {
