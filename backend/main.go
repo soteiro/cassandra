@@ -62,6 +62,9 @@ func main() {
 	}
 	r := server.NewRouter(server.Options{Config: cfg, DB: dbPool, Frontend: distFS, Version: version})
 
-	fmt.Printf("Cassandra %s running on port %s\n", version, cfg.Port)
-	http.ListenAndServe(":"+cfg.Port, r)
+	addr := cfg.ListenAddr()
+	fmt.Printf("Cassandra %s running on %s\n", version, addr)
+	if err := http.ListenAndServe(addr, r); err != nil {
+		log.Fatalf("error al iniciar el servidor HTTP en %s: %v", addr, err)
+	}
 }

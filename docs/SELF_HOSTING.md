@@ -59,6 +59,7 @@ Con este contenido (genera los secretos con `openssl rand -base64 48` y `openssl
 DATABASE_URL_LOCAL=postgres://cassandra:cambia-esta-contraseña@localhost:5432/cassandra?sslmode=disable
 JWT_SECRET=pega-aquí-el-resultado-de-openssl-rand-48
 CRM_ENCRYPTION_KEYS=k1:pega-aquí-el-resultado-de-openssl-rand-32
+HOST=127.0.0.1
 PORT=8080
 ```
 
@@ -69,6 +70,7 @@ PORT=8080
 | `CRM_ENCRYPTION_KEYS` | **Sí** | Llave(s) AES-256 para cifrar el CRM (`<key_id>:<base64-32B>`, separadas por comas). Independiente de `JWT_SECRET` y custodiada fuera de la BD; ver [cifrado del CRM](CRM_ENCRYPTION.md). |
 | `CRM_ENCRYPTION_ACTIVE_KEY_ID` | Si hay >1 llave | Identificador de la llave activa para escrituras nuevas al rotar llaves del CRM. |
 | `TICKTICK_CLIENT_ID`, `TICKTICK_CLIENT_SECRET`, `TICKTICK_REDIRECT_URI`, `INTEGRATIONS_ENCRYPTION_KEY` | No | Habilitan la conexión TickTick por usuario. Las cuatro son necesarias al activarla; consulta [configuración de TickTick](TICKTICK.md). |
+| `HOST` | No (`127.0.0.1`) | Interfaz de escucha HTTP. Por defecto solo loopback local detrás del proxy; usa `0.0.0.0` solo si necesitas exponerlo en tu red local. |
 | `PORT` | No (8080) | Puerto HTTP local; el proxy inverso apunta aquí. |
 | `RATE_LIMIT_PER_MIN` | No (100) | Peticiones por minuto y por IP. |
 | `ALLOWED_ORIGINS` | No | Orígenes CORS extra, separados por comas. La web y la app Android no los necesitan; solo si sirves otro frontend desde otro dominio. |
@@ -105,7 +107,7 @@ WantedBy=multi-user.target
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now cassandra
-curl -s localhost:8080/api/version   # {"version":"v0.3.0"}
+curl -s http://127.0.0.1:8080/api/version   # {"version":"v0.3.0"}
 ```
 
 ## 6. Proxy inverso (nginx)
@@ -202,7 +204,7 @@ La app no trae ningún servidor de fábrica; puedes cambiarlo desde el login o e
 ```bash
 sudo install -m 0755 -o cassandra -g cassandra cassandra-app-linux-amd64 /opt/cassandra/cassandra-app
 sudo systemctl restart cassandra
-curl -s localhost:8080/api/version
+curl -s http://127.0.0.1:8080/api/version
 ```
 
 Las migraciones se aplican solas al arrancar y **no se revierten** al volver a una versión
