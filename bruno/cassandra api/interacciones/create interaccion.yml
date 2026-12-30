@@ -11,7 +11,9 @@ http:
     data: |-
       {
         "persona_id": {{persona_id}},
-        "interaccion": "Llamada telefónica para coordinar fecha de entrega"
+        "interaccion": "Llamada telefónica para coordinar fecha de entrega",
+        "tipo": "call",
+        "fecha_interaccion": "2026-12-28T18:00:00Z"
       }
   auth: inherit
 

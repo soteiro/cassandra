@@ -13,6 +13,15 @@ http:
         "nombre": "Juan Pérez Actualizado",
         "alias": "JP",
         "entorno": "Líder Técnico",
+        "organizacion": "Acme SpA",
+        "cargo": "VP Engineering",
+        "email": "jp@acme.cl",
+        "telefono": "+56 9 1234 5678",
+        "enlace": "https://linkedin.com/in/juan-perez",
+        "tipo_relacion": "cliente",
+        "origen": "Referido",
+        "proximo_seguimiento_fecha": "2027-01-20",
+        "proximo_seguimiento_nota": "Confirmar fecha de inicio",
         "informacion": "Actualización de datos y perfil profesional"
       }
   auth: inherit

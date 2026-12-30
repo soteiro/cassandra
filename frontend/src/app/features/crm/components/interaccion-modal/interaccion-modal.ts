@@ -1,8 +1,18 @@
-import { Component, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { InteraccionResponse } from '../../data/interaccion.model';
+import {
+  InteraccionResponse,
+  InteraccionTipo,
+  InteraccionUpdateRequest,
+} from '../../data/interaccion.model';
 import { InteraccionService } from '../../data/interaccion.service';
+import {
+  fromDateTimeLocalValue,
+  getInteraccionTipoMeta,
+  INTERACCION_TIPO_OPTIONS,
+  toDateTimeLocalValue,
+} from '../../utils/crm.util';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { ConfirmModal } from '../../../../shared/ui/confirm-modal/confirm-modal';
 import { BackButtonService } from '../../../../core/platform/back-button.service';
@@ -61,10 +71,14 @@ export class InteraccionModal {
 
   // Cached item for smooth exit slide animation
   displayedItem = signal<InteraccionResponse | null>(null);
+  protected readonly tipoOptions = INTERACCION_TIPO_OPTIONS;
+  protected readonly tipoMeta = computed(() => getInteraccionTipoMeta(this.displayedItem()?.tipo));
 
   // Edit mode signals
   isEditing = signal(false);
   editingText = signal('');
+  editingTipo = signal<InteraccionTipo>('otro');
+  editingFecha = signal('');
   isSubmitting = signal(false);
 
   // Delete signals
@@ -80,6 +94,8 @@ export class InteraccionModal {
       if (item) {
         this.displayedItem.set(item);
         this.editingText.set(item.interaccion);
+        this.editingTipo.set(item.tipo ?? 'otro');
+        this.editingFecha.set(toDateTimeLocalValue(item.fecha_interaccion ?? item.fecha_creacion));
       }
       if (!this.isOpen()) {
         this.isEditing.set(false);
@@ -94,6 +110,12 @@ export class InteraccionModal {
   }
 
   startEdit() {
+    const item = this.displayedItem();
+    if (item) {
+      this.editingText.set(item.interaccion);
+      this.editingTipo.set(item.tipo ?? 'otro');
+      this.editingFecha.set(toDateTimeLocalValue(item.fecha_interaccion ?? item.fecha_creacion));
+    }
     this.isEditing.set(true);
   }
 
@@ -102,6 +124,8 @@ export class InteraccionModal {
     const item = this.displayedItem();
     if (item) {
       this.editingText.set(item.interaccion);
+      this.editingTipo.set(item.tipo ?? 'otro');
+      this.editingFecha.set(toDateTimeLocalValue(item.fecha_interaccion ?? item.fecha_creacion));
     }
   }
 
@@ -115,9 +139,19 @@ export class InteraccionModal {
     const current = this.displayedItem();
     if (!current) return;
 
+    const payload: InteraccionUpdateRequest = {
+      interaccion: text,
+      tipo: this.editingTipo(),
+    };
+    const isoFecha = fromDateTimeLocalValue(this.editingFecha());
+    if (isoFecha) {
+      payload.fecha_interaccion = isoFecha;
+    }
+
     this.isSubmitting.set(true);
-    this.interaccionService.updateInteraccion(current.id, { interaccion: text }).subscribe({
-      next: () => {
+    this.interaccionService.updateInteraccion(current.id, payload).subscribe({
+      next: (updatedItem) => {
+        this.displayedItem.set(updatedItem);
         this.toast.success('Interacción actualizada');
         this.isSubmitting.set(false);
         this.isEditing.set(false);

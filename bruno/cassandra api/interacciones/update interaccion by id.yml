@@ -10,7 +10,9 @@ http:
     type: json
     data: |-
       {
-        "interaccion": "Reunión de seguimiento reprogramada para el viernes a las 15:00 hs"
+        "interaccion": "Reunión de seguimiento reprogramada para el viernes a las 15:00 hs",
+        "tipo": "whatsapp",
+        "fecha_interaccion": "2026-12-29T11:30:00Z"
       }
   auth: inherit
 

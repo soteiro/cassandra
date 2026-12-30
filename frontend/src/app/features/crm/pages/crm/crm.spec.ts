@@ -34,15 +34,39 @@ describe('Crm', () => {
     };
     reload: ReturnType<typeof vi.fn>;
     createPersona: ReturnType<typeof vi.fn>;
+    updatePersona: ReturnType<typeof vi.fn>;
   };
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
   const personas: PersonaResponse[] = [
     persona({ id: 1, nombre: 'Yo Mismo', es_yo: true }),
-    persona({ id: 2, nombre: 'Ana Pérez', alias: 'anita', fecha_creacion: '2026-01-01T00:00:00Z' }),
-    persona({ id: 3, nombre: 'Bruno', alias: 'bru', fecha_creacion: '2026-03-01T00:00:00Z' }),
+    persona({
+      id: 2,
+      nombre: 'Ana Pérez',
+      alias: 'anita',
+      organizacion: 'Acme SpA',
+      tipo_relacion: 'cliente',
+      dias_sin_contacto: 18,
+      fecha_creacion: '2026-01-01T00:00:00Z',
+    }),
+    persona({
+      id: 3,
+      nombre: 'Bruno',
+      alias: 'bru',
+      cargo: 'CTO',
+      tipo_relacion: 'prospecto',
+      proximo_seguimiento_fecha: '2026-12-20',
+      proximo_seguimiento_nota: 'Mandar cotización',
+      fecha_creacion: '2026-03-01T00:00:00Z',
+    }),
     persona({ id: 4, nombre: 'Borrado', eliminado: true }),
-    persona({ id: 5, nombre: 'Carla', fecha_creacion: '2026-02-01T00:00:00Z' }),
+    persona({
+      id: 5,
+      nombre: 'Carla',
+      tipo_relacion: 'aliado',
+      origen: 'LinkedIn',
+      fecha_creacion: '2026-02-01T00:00:00Z',
+    }),
   ];
 
   beforeEach(async () => {
@@ -55,6 +79,7 @@ describe('Crm', () => {
       },
       reload: vi.fn(),
       createPersona: vi.fn().mockReturnValue(of(persona({ id: 9 }))),
+      updatePersona: vi.fn().mockReturnValue(of(persona({ id: 3 }))),
     };
     toast = { success: vi.fn(), error: vi.fn() };
 
@@ -84,18 +109,75 @@ describe('Crm', () => {
     expect(text).not.toContain('Yo Mismo');
   });
 
-  it('getFilteredContacts excludes self/deleted and sorts by fecha_creacion DESC', () => {
+  it('getFilteredContacts excludes self/deleted and sorts by seguimiento or recientes', () => {
     expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([3, 5, 2]);
+    component.setSort('recientes');
+    expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([3, 5, 2]);
+    component.setSort('nombre');
+    expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([2, 3, 5]);
     expect(component.getFilteredContacts(undefined as unknown as PersonaResponse[])).toEqual([]);
   });
 
-  it('getFilteredContacts filters by nombre or alias, case-insensitive and trimmed', () => {
+  it('toggles pulso filters and opens/completes quick view follow-up', () => {
+    const hoy = new Date(2026, 11, 29, 12, 0, 0);
+    component.togglePulsoFilter('seguimiento');
+    expect(component.getFilteredContacts(personas, hoy).map((p) => p.id)).toEqual([3]);
+    component.togglePulsoFilter('enfriandose');
+    expect(component.getFilteredContacts(personas, hoy).map((p) => p.id)).toEqual([2]);
+    component.resetFilters();
+    expect(component.getFilteredContacts(personas, hoy).length).toBe(3);
+
+    component.openQuickView(personas[2]);
+    expect(component.quickViewPersona()?.id).toBe(3);
+    component.completeQuickFollowUp(personas[2]);
+    expect(personaService.updatePersona).toHaveBeenCalledWith(3, {
+      clear_proximo_seguimiento_fecha: true,
+      proximo_seguimiento_nota: '',
+    });
+    component.closeQuickView();
+    expect(component.quickViewPersona()).toBeNull();
+  });
+
+  it('getFilteredContacts filters by nombre, alias, organizacion, cargo or origen', () => {
     component.searchQuery.set('  ANA ');
     expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([2]);
-    component.searchQuery.set('bru');
+    component.searchQuery.set('acme');
+    expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([2]);
+    component.searchQuery.set('cto');
     expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([3]);
+    component.searchQuery.set('linkedin');
+    expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([5]);
     component.searchQuery.set('zzz');
     expect(component.getFilteredContacts(personas)).toEqual([]);
+  });
+
+  it('filters contacts by tipo_relacion and computes counts', () => {
+    expect(component.getTipoCount(personas, 'cliente')).toBe(1);
+    expect(component.getTipoCount(personas, 'prospecto')).toBe(1);
+    expect(component.getTipoCount(personas, 'aliado')).toBe(1);
+
+    component.setTipoFilter('cliente');
+    expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([2]);
+    component.setTipoFilter('todos');
+    expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([3, 5, 2]);
+  });
+
+  it('getPulsoSeguimiento detects vencidos, hoy and enfriandose', () => {
+    const hoy = new Date(2026, 11, 29, 12, 0, 0);
+    const conHoy = [
+      ...personas,
+      persona({
+        id: 6,
+        nombre: 'Diego',
+        tipo_relacion: 'prospecto',
+        proximo_seguimiento_fecha: '2026-12-29',
+      }),
+    ];
+    const pulso = component.getPulsoSeguimiento(conHoy, hoy);
+    expect(pulso.vencidos.map((i) => i.persona.id)).toEqual([3]);
+    expect(pulso.hoy.map((i) => i.persona.id)).toEqual([6]);
+    expect(pulso.enfriandose.map((i) => i.persona.id)).toEqual([2]);
+    expect(pulso.totalAlertas).toBe(3);
   });
 
   it('getStats counts active contacts excluding es_yo', () => {

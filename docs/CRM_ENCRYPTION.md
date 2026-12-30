@@ -11,12 +11,12 @@ Guía técnica y operativa del cifrado autenticado para los datos personales del
 ### Datos cifrados
 | Tabla | Columnas cifradas | Notas |
 |---|---|---|
-| `persona` | `nombre`, `alias`, `entorno`, `informacion` | Incluye el perfil propio (`es_yo = true`) y registros eliminados lógicamente (`eliminado = true`). `alias`, `entorno` e `informacion` conservan `""`/`NULL` cuando están vacíos. |
+| `persona` | `nombre`, `alias`, `entorno`, `informacion`, `organizacion`, `cargo`, `email`, `telefono`, `enlace`, `proximo_seguimiento_nota` | Incluye el perfil propio (`es_yo = true`) y registros eliminados lógicamente (`eliminado = true`). Los campos opcionales conservan `""`/`NULL` cuando están vacíos. |
 | `interacciones` | `interaccion` | Incluye registros eliminados lógicamente. |
 | `reflexiones` | `reflexion` | Incluye registros eliminados lógicamente. |
-| `eventos` | *(sanitizado)* | El trigger `eventos_persona` marca `nombre,alias,entorno,informacion` como privados (`{"modificado": true}` en updates; omitidos en inserts). La migración `000039` sanitiza los eventos históricos de `persona`. |
+| `eventos` | *(sanitizado)* | El trigger `eventos_persona` marca todas las columnas protegidas de `persona` (`nombre`, `alias`, `entorno`, `informacion`, `organizacion`, `cargo`, `email`, `telefono`, `enlace`, `proximo_seguimiento_nota`) como privadas (`{"modificado": true}` en updates; omitidos en inserts). Las migraciones `000039` y `000042` mantienen el trigger y sanean eventos históricos. |
 
-IDs, relaciones (`user_id`, `persona_id`), fechas (`fecha_creacion`, `fecha_actualizacion`), banderas (`es_yo`, `eliminado`) y `reflexiones.tipo` permanecen consultables para consultas, conteos de actividad y controles de propiedad.
+IDs, relaciones (`user_id`, `persona_id`), fechas (`fecha_creacion`, `fecha_actualizacion`, `fecha_interaccion`, `proximo_seguimiento_fecha`), banderas (`es_yo`, `eliminado`), `persona.tipo_relacion`, `persona.origen`, `interacciones.tipo` y `reflexiones.tipo` permanecen consultables para consultas, filtros, conteos de actividad y controles de propiedad.
 
 ### Fuera de alcance
 - Tabla `users` (credenciales `bcrypt`, sesiones, email, nombre y alias de cuenta).

@@ -110,7 +110,6 @@ describe('PersonaDetails', () => {
     expect(component).toBeTruthy();
     expect(c.id()).toBe('5');
     expect(c.personaIdNumber()).toBe(5);
-    expect(component.avatarUrl).toBe('https://robohash.org/5?size=200x200');
   });
 
   it('passes an id getter bound to the route to the resources', () => {
@@ -122,9 +121,14 @@ describe('PersonaDetails', () => {
     expect(interIdFn()).toBe('8');
   });
 
-  it('avatarUrl falls back when there is no id', () => {
-    params.next(convertToParamMap({}));
-    expect(component.avatarUrl).toBe('https://robohash.org/1?size=200x200');
+  it('filters interactions by channel tipo', () => {
+    const items: InteraccionResponse[] = [
+      { ...interaccion, id: 1, tipo: 'call' },
+      { ...interaccion, id: 2, tipo: 'whatsapp' },
+    ];
+    expect(component.getFilteredInteracciones(items).map((i) => i.id)).toEqual([1, 2]);
+    component.interaccionFilter.set('whatsapp');
+    expect(component.getFilteredInteracciones(items).map((i) => i.id)).toEqual([2]);
   });
 
   it('getEntornoBadgeClass maps entornos to colours', () => {
@@ -203,12 +207,36 @@ describe('PersonaDetails', () => {
   it('createInteraccion success clears the form and reloads', () => {
     component.showAddInteraccion.set(true);
     component.nuevaInteraccionTexto.set('  charla  ');
+    component.nuevaInteraccionTipo.set('reunion');
     component.createInteraccion();
-    expect(interaccionService.createInteraccion).toHaveBeenCalledWith(5, { interaccion: 'charla' });
+    expect(interaccionService.createInteraccion).toHaveBeenCalledWith(5, {
+      interaccion: 'charla',
+      tipo: 'reunion',
+    });
     expect(component.nuevaInteraccionTexto()).toBe('');
+    expect(component.nuevaInteraccionTipo()).toBe('otro');
     expect(component.showAddInteraccion()).toBe(false);
     expect(component.isSubmittingInteraccion()).toBe(false);
     expect(interRes.reload).toHaveBeenCalled();
+    expect(personaRes.reload).toHaveBeenCalled();
+    expect(personaService.reload).toHaveBeenCalled();
+  });
+
+  it('saveSeguimiento and clearSeguimiento update follow-up inline', () => {
+    component.openSeguimientoForm();
+    component.seguimientoFechaInput.set('2027-01-10');
+    component.seguimientoNotaInput.set('  Mandar presupuesto  ');
+    component.saveSeguimiento();
+    expect(personaService.updatePersona).toHaveBeenCalledWith(5, {
+      proximo_seguimiento_fecha: '2027-01-10',
+      proximo_seguimiento_nota: 'Mandar presupuesto',
+    });
+
+    component.clearSeguimiento();
+    expect(personaService.updatePersona).toHaveBeenCalledWith(5, {
+      clear_proximo_seguimiento_fecha: true,
+      proximo_seguimiento_nota: '',
+    });
   });
 
   it('createInteraccion error keeps the text', () => {

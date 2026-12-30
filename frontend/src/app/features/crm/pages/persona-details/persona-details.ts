@@ -1,5 +1,5 @@
 import { LoadingDirective } from '../../../../shared/directives/loading.directive';
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -8,10 +8,25 @@ import { PersonaService } from '../../data/persona.service';
 import { InteraccionService } from '../../data/interaccion.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaUpdateRequest } from '../../data/persona.model';
-import { InteraccionResponse } from '../../data/interaccion.model';
+import {
+  InteraccionRequest,
+  InteraccionResponse,
+  InteraccionTipo,
+} from '../../data/interaccion.model';
 import { PersonaModal } from '../../components/persona-modal/persona-modal';
 import { ConfirmModal } from '../../../../shared/ui/confirm-modal/confirm-modal';
 import { InteraccionModal } from '../../components/interaccion-modal/interaccion-modal';
+import {
+  formatDiasSinContacto,
+  fromDateTimeLocalValue,
+  getInitials,
+  getInteraccionTipoMeta,
+  getSeguimientoInfo,
+  getTipoRelacionMeta,
+  INTERACCION_TIPO_OPTIONS,
+  safeExternalUrl,
+  toDateTimeLocalValue,
+} from '../../utils/crm.util';
 import {
   LucideArrowLeft,
   LucidePencil,
@@ -23,6 +38,12 @@ import {
   LucidePlus,
   LucideArrowRight,
   LucideClock,
+  LucideBuilding2,
+  LucideMail,
+  LucidePhone,
+  LucideExternalLink,
+  LucideCheck,
+  LucideCopy,
 } from '@lucide/angular';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
 
@@ -46,6 +67,12 @@ import { getErrorMessage } from '../../../../shared/utils/http-error.util';
     LucidePlus,
     LucideArrowRight,
     LucideClock,
+    LucideBuilding2,
+    LucideMail,
+    LucidePhone,
+    LucideExternalLink,
+    LucideCheck,
+    LucideCopy,
   ],
   templateUrl: './persona-details.html',
   styleUrl: './persona-details.css',
@@ -75,6 +102,29 @@ export class PersonaDetails {
     }
   });
 
+  protected readonly interaccionTipoOptions = INTERACCION_TIPO_OPTIONS;
+
+  // Derived commercial metadata
+  protected readonly initials = computed(() => getInitials(this.personaResource?.value()?.nombre));
+  protected readonly tipoRelacionMeta = computed(() =>
+    getTipoRelacionMeta(this.personaResource?.value()?.tipo_relacion),
+  );
+  protected readonly seguimientoInfo = computed(() =>
+    getSeguimientoInfo(this.personaResource?.value()?.proximo_seguimiento_fecha),
+  );
+  protected readonly ultimoContactoLabel = computed(() =>
+    formatDiasSinContacto(this.personaResource?.value()?.dias_sin_contacto),
+  );
+  protected readonly safeEnlace = computed(() =>
+    safeExternalUrl(this.personaResource?.value()?.enlace),
+  );
+
+  // Quick follow-up inline editor
+  showSeguimientoForm = signal(false);
+  seguimientoFechaInput = signal('');
+  seguimientoNotaInput = signal('');
+  isSavingSeguimiento = signal(false);
+
   // Edit Persona Modal signals
   showEditModal = signal(false);
   isSubmittingEdit = signal(false);
@@ -83,20 +133,35 @@ export class PersonaDetails {
   showDeleteModal = signal(false);
   isDeleting = signal(false);
 
-  // Add Interaction signals
+  // Interactions filter & add signals
+  interaccionFilter = signal<'todas' | InteraccionTipo>('todas');
   showAddInteraccion = signal(false);
   nuevaInteraccionTexto = signal('');
+  nuevaInteraccionTipo = signal<InteraccionTipo>('otro');
+  nuevaInteraccionFecha = signal('');
   isSubmittingInteraccion = signal(false);
 
   // Right-hand Side Drawer Detail Modal signals
   selectedInteraccion = signal<InteraccionResponse | null>(null);
   showDetailDrawer = signal(false);
 
-  get avatarUrl(): string {
-    const idVal = this.id();
-    return idVal
-      ? `https://robohash.org/${idVal}?size=200x200`
-      : 'https://robohash.org/1?size=200x200';
+  getInteraccionMeta(tipo?: InteraccionTipo) {
+    return getInteraccionTipoMeta(tipo);
+  }
+
+  getFilteredInteracciones(items: InteraccionResponse[]): InteraccionResponse[] {
+    if (!items) return [];
+    const filter = this.interaccionFilter();
+    if (filter === 'todas') return items;
+    return items.filter((item) => (item.tipo ?? 'otro') === filter);
+  }
+
+  copyValue(label: string, value?: string | null) {
+    const clean = value?.trim();
+    if (!clean || !navigator?.clipboard) return;
+    navigator.clipboard.writeText(clean).then(() => {
+      this.toast.success(`${label} copiado`);
+    });
   }
 
   getEntornoBadgeClass(entorno?: string): string {
@@ -147,6 +212,74 @@ export class PersonaDetails {
     return 'bg-primary/15 text-primary-text border-primary/30';
   }
 
+  // --- INLINE SEGUIMIENTO ---
+  openSeguimientoForm() {
+    const p = this.personaResource?.value();
+    this.seguimientoFechaInput.set(p?.proximo_seguimiento_fecha || '');
+    this.seguimientoNotaInput.set(p?.proximo_seguimiento_nota || '');
+    this.showSeguimientoForm.set(true);
+  }
+
+  closeSeguimientoForm() {
+    this.showSeguimientoForm.set(false);
+  }
+
+  saveSeguimiento() {
+    const pId = this.personaIdNumber();
+    if (!pId) return;
+
+    const fecha = this.seguimientoFechaInput().trim();
+    const nota = this.seguimientoNotaInput().trim();
+    const payload: PersonaUpdateRequest = {
+      proximo_seguimiento_nota: nota,
+    };
+    if (fecha) {
+      payload.proximo_seguimiento_fecha = fecha;
+    } else {
+      payload.clear_proximo_seguimiento_fecha = true;
+    }
+
+    this.isSavingSeguimiento.set(true);
+    this.personaService.updatePersona(pId, payload).subscribe({
+      next: () => {
+        this.toast.success('Seguimiento actualizado');
+        this.isSavingSeguimiento.set(false);
+        this.showSeguimientoForm.set(false);
+        this.personaResource?.reload();
+        this.personaService.reload();
+      },
+      error: (err) => {
+        this.isSavingSeguimiento.set(false);
+        this.toast.error(getErrorMessage(err, 'Error al actualizar el seguimiento'));
+      },
+    });
+  }
+
+  clearSeguimiento() {
+    const pId = this.personaIdNumber();
+    if (!pId) return;
+
+    this.isSavingSeguimiento.set(true);
+    this.personaService
+      .updatePersona(pId, {
+        clear_proximo_seguimiento_fecha: true,
+        proximo_seguimiento_nota: '',
+      })
+      .subscribe({
+        next: () => {
+          this.toast.success('Seguimiento completado');
+          this.isSavingSeguimiento.set(false);
+          this.showSeguimientoForm.set(false);
+          this.personaResource?.reload();
+          this.personaService.reload();
+        },
+        error: (err) => {
+          this.isSavingSeguimiento.set(false);
+          this.toast.error(getErrorMessage(err, 'Error al limpiar el seguimiento'));
+        },
+      });
+  }
+
   // --- EDIT PERSONA ---
   openEditModal() {
     this.showEditModal.set(true);
@@ -156,26 +289,23 @@ export class PersonaDetails {
     this.showEditModal.set(false);
   }
 
-  saveEditPersona(payload: any) {
+  saveEditPersona(payload: PersonaUpdateRequest) {
     this.isSubmittingEdit.set(true);
 
-    this.personaService
-      .updatePersona(this.personaIdNumber(), payload as PersonaUpdateRequest)
-      .subscribe({
-        next: () => {
-          this.toast.success('Perfil actualizado correctamente');
-          this.isSubmittingEdit.set(false);
-          this.closeEditModal();
-          this.personaResource?.reload();
-          // La lista global de personas es un recurso compartido: hay que refrescarla.
-          this.personaService.reload();
-        },
-        error: (err) => {
-          this.isSubmittingEdit.set(false);
-          const errorMsg = getErrorMessage(err, 'Error al actualizar el perfil');
-          this.toast.error(errorMsg);
-        },
-      });
+    this.personaService.updatePersona(this.personaIdNumber(), payload).subscribe({
+      next: () => {
+        this.toast.success('Perfil actualizado correctamente');
+        this.isSubmittingEdit.set(false);
+        this.closeEditModal();
+        this.personaResource?.reload();
+        this.personaService.reload();
+      },
+      error: (err) => {
+        this.isSubmittingEdit.set(false);
+        const errorMsg = getErrorMessage(err, 'Error al actualizar el perfil');
+        this.toast.error(errorMsg);
+      },
+    });
   }
 
   // --- DELETE PERSONA ---
@@ -207,19 +337,40 @@ export class PersonaDetails {
   }
 
   // --- ADD INTERACCIÓN ---
+  toggleAddInteraccion() {
+    const next = !this.showAddInteraccion();
+    if (next) {
+      this.nuevaInteraccionFecha.set(toDateTimeLocalValue());
+    }
+    this.showAddInteraccion.set(next);
+  }
+
   createInteraccion() {
     const text = this.nuevaInteraccionTexto().trim();
     const pId = this.personaIdNumber();
     if (!text || !pId) return;
 
+    const payload: InteraccionRequest = {
+      interaccion: text,
+      tipo: this.nuevaInteraccionTipo(),
+    };
+    const isoFecha = fromDateTimeLocalValue(this.nuevaInteraccionFecha());
+    if (isoFecha) {
+      payload.fecha_interaccion = isoFecha;
+    }
+
     this.isSubmittingInteraccion.set(true);
-    this.interaccionService.createInteraccion(pId, { interaccion: text }).subscribe({
+    this.interaccionService.createInteraccion(pId, payload).subscribe({
       next: () => {
         this.toast.success('Interacción registrada');
         this.nuevaInteraccionTexto.set('');
+        this.nuevaInteraccionTipo.set('otro');
+        this.nuevaInteraccionFecha.set('');
         this.isSubmittingInteraccion.set(false);
         this.showAddInteraccion.set(false);
         this.interaccionesResource?.reload();
+        this.personaResource?.reload();
+        this.personaService.reload();
       },
       error: (err) => {
         this.isSubmittingInteraccion.set(false);
@@ -242,5 +393,7 @@ export class PersonaDetails {
 
   onInteraccionChanged() {
     this.interaccionesResource?.reload();
+    this.personaResource?.reload();
+    this.personaService.reload();
   }
 }

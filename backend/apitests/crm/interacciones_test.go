@@ -151,3 +151,56 @@ func TestInteraccionesListadoPersonaSinDatos(t *testing.T) {
 		t.Errorf("persona inexistente: código %d; cuerpo: %s", res.Status, res.Body)
 	}
 }
+
+func TestInteraccionesTipoYFechaReal(t *testing.T) {
+	api, ana, _ := setup(t)
+	carla := createPersona(t, api, ana, "Carla")
+	nested := apitest.Path("/api/personas/%d/interacciones", carla.ID)
+
+	// Sin tipo ni fecha: defaults tipo="otro" y fecha_interaccion poblada.
+	iDefault := createInteraccion(t, api, ana, carla.ID, "Nota rápida")
+	if iDefault.Tipo != "otro" || iDefault.FechaInteraccion.IsZero() {
+		t.Fatalf("defaults de interacción inesperados: %+v", iDefault)
+	}
+
+	// Crear con fecha anterior y canal explícito; debe ordenarse cronológicamente por fecha_interaccion DESC.
+	var iPasada models.InteraccionResponse
+	api.Do(ana, http.MethodPost, nested, map[string]any{
+		"interaccion":       "Reunión de descubrimiento",
+		"tipo":              "REUNION",
+		"fecha_interaccion": "2026-11-15T14:00:00Z",
+	}).Expect(t, http.StatusCreated).JSON(t, &iPasada)
+	if iPasada.Tipo != "reunion" || iPasada.FechaInteraccion.UTC().Format("2006-01-02T15:04:05Z") != "2026-11-15T14:00:00Z" {
+		t.Fatalf("interacción pasada inesperada: %+v", iPasada)
+	}
+
+	var iFutura models.InteraccionResponse
+	api.Do(ana, http.MethodPost, nested, map[string]any{
+		"interaccion":       "Seguimiento WhatsApp",
+		"tipo":              "whatsapp",
+		"fecha_interaccion": "2026-12-20T10:00:00Z",
+	}).Expect(t, http.StatusCreated).JSON(t, &iFutura)
+
+	list := listInteracciones(t, api, ana, nested)
+	if len(list) != 3 || list[0].ID != iDefault.ID || list[1].ID != iFutura.ID || list[2].ID != iPasada.ID {
+		t.Fatalf("orden por fecha_interaccion DESC inesperado: ids=[%d,%d,%d]", list[0].ID, list[1].ID, list[2].ID)
+	}
+
+	// Editar tipo y fecha real.
+	var upd models.InteraccionResponse
+	api.Do(ana, http.MethodPut, apitest.Path("/api/interacciones/%d", iPasada.ID), map[string]any{
+		"tipo":              "email",
+		"fecha_interaccion": "2026-12-22T09:30:00Z",
+	}).Expect(t, http.StatusOK).JSON(t, &upd)
+	if upd.Tipo != "email" || upd.FechaInteraccion.UTC().Format("2006-01-02T15:04:05Z") != "2026-12-22T09:30:00Z" {
+		t.Fatalf("PUT tipo/fecha_interaccion inesperado: %+v", upd)
+	}
+
+	// Tipo inválido devuelve 400.
+	api.Do(ana, http.MethodPost, nested, map[string]any{
+		"interaccion": "X", "tipo": "paloma_mensajera",
+	}).Expect(t, http.StatusBadRequest)
+	api.Do(ana, http.MethodPut, apitest.Path("/api/interacciones/%d", iPasada.ID), map[string]any{
+		"tipo": "fax",
+	}).Expect(t, http.StatusBadRequest)
+}
