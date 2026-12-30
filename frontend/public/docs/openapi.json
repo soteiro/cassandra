@@ -215,6 +215,52 @@
         ]
       }
     },
+    "{base_url}/api/analiticas/comercial?periodo=6m&anio={anio}&mes={mes}&solo_cobrados=false": {
+      "get": {
+        "tags": [
+          "Analiticas"
+        ],
+        "summary": "Obtener Analiticas Comerciales",
+        "operationId": "get__base_url__api_analiticas_comercial_periodo_6m_anio__anio__mes__mes__solo_cobrados_false",
+        "parameters": [
+          {
+            "name": "base_url",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Parámetro base_url"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "No autorizado / Token inválido"
+          },
+          "500": {
+            "description": "Error interno del servidor"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "{base_url}/api/analiticas/rentabilidad?periodo=mes&anio={anio}&mes={mes}&solo_cobrados=false": {
       "get": {
         "tags": [

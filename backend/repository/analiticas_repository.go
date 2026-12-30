@@ -10,20 +10,28 @@ import (
 	"time"
 
 	"cassandra/internal/calendario"
+	"cassandra/internal/crmcrypto"
 	"cassandra/models"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // AnaliticasRepository agrega métricas de tareas, proyectos, memoria del agente
-// (project_logs), capacidad a 14 días y finanzas para un rango de fechas.
+// (project_logs), capacidad a 14 días, finanzas y operación comercial.
 type AnaliticasRepository struct {
-	db  *pgxpool.Pool
-	cal *CalendarioRepository
+	db     *pgxpool.Pool
+	cal    *CalendarioRepository
+	cipher *crmcrypto.Cipher
 }
 
 func NewAnaliticasRepository(db *pgxpool.Pool, cal *CalendarioRepository) *AnaliticasRepository {
 	return &AnaliticasRepository{db: db, cal: cal}
+}
+
+// WithCRMCipher habilita el descifrado de campos del CRM en analíticas comerciales autenticadas.
+func (r *AnaliticasRepository) WithCRMCipher(cipher *crmcrypto.Cipher) *AnaliticasRepository {
+	r.cipher = cipher
+	return r
 }
 
 type bucketRango struct {

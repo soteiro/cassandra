@@ -180,21 +180,6 @@
       <svg lucideSettings class="w-4 h-4" aria-hidden="true" />
       <span>Configuración</span>
     </a>
-    <a
-      (click)="sidebar.close()"
-      routerLink="/docs"
-      routerLinkActive="bg-primary font-semibold border-primary/30 shadow-xs"
-      #docsLink="routerLinkActive"
-      [class.text-on-primary]="docsLink.isActive"
-      [class.text-text-main]="!docsLink.isActive"
-      [class]="docsLink.isActive ? 'hover:bg-primary-hover' : 'hover:bg-surface-border/60'"
-      ariaCurrentWhenActive="page"
-      [routerLinkActiveOptions]="{ exact: true }"
-      class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl border border-transparent transition-all text-sm font-medium group cursor-pointer"
-    >
-      <svg lucideBookOpen class="w-4 h-4 group-hover:scale-105 transition-transform" />
-      <span>API Docs</span>
-    </a>
     <!-- ACTUALIZACIONES (solo app Android) -->
     @if (updates.isNative) {
       <button

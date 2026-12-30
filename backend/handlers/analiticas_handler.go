@@ -105,21 +105,22 @@ func (h *AnaliticasHandler) Resumen(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-// Rentabilidad atiende GET /api/analiticas/rentabilidad?periodo=mes|3m|6m|anio|historico[&anio=YYYY&mes=M][&solo_cobrados=true|false][&ahora=YYYY-MM-DDTHH:MM].
-func (h *AnaliticasHandler) Rentabilidad(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.GetUserIDFromContext(r.Context())
-	if !ok {
-		http.Error(w, "Usuario no autenticado", http.StatusUnauthorized)
-		return
-	}
+type periodoAnaliticasParams struct {
+	periodo      string
+	anio         int
+	mes          int
+	soloCobrados bool
+	ahora        time.Time
+}
 
+func parsePeriodoAnaliticas(w http.ResponseWriter, r *http.Request) (periodoAnaliticasParams, bool) {
 	q := r.URL.Query()
 	ahora := time.Now()
 	if a := q.Get("ahora"); a != "" {
 		parsed, err := time.ParseInLocation("2006-01-02T15:04", a, ahora.Location())
 		if err != nil {
 			http.Error(w, "ahora inválido (YYYY-MM-DDTHH:MM)", http.StatusBadRequest)
-			return
+			return periodoAnaliticasParams{}, false
 		}
 		ahora = parsed
 	}
@@ -132,7 +133,7 @@ func (h *AnaliticasHandler) Rentabilidad(w http.ResponseWriter, r *http.Request)
 	case "mes", "3m", "6m", "anio", "historico":
 	default:
 		http.Error(w, "periodo inválido (mes, 3m, 6m, anio, historico)", http.StatusBadRequest)
-		return
+		return periodoAnaliticasParams{}, false
 	}
 
 	anio, mes := ahora.Year(), int(ahora.Month())
@@ -142,20 +143,20 @@ func (h *AnaliticasHandler) Rentabilidad(w http.ResponseWriter, r *http.Request)
 			a, err := atoi32(aStr)
 			if err != nil || a < 2000 || a > 2100 {
 				http.Error(w, "anio inválido", http.StatusBadRequest)
-				return
+				return periodoAnaliticasParams{}, false
 			}
 			anio = a
 			mes = 12
 		} else {
 			if aStr == "" || mStr == "" {
 				http.Error(w, "anio y mes son obligatorios juntos", http.StatusBadRequest)
-				return
+				return periodoAnaliticasParams{}, false
 			}
 			a, err1 := atoi32(aStr)
 			m, err2 := atoi32(mStr)
 			if err1 != nil || err2 != nil || a < 2000 || a > 2100 || m < 1 || m > 12 {
 				http.Error(w, "anio o mes inválido", http.StatusBadRequest)
-				return
+				return periodoAnaliticasParams{}, false
 			}
 			anio, mes = a, m
 		}
@@ -169,12 +170,55 @@ func (h *AnaliticasHandler) Rentabilidad(w http.ResponseWriter, r *http.Request)
 		soloCobrados = true
 	default:
 		http.Error(w, "solo_cobrados inválido (true o false)", http.StatusBadRequest)
+		return periodoAnaliticasParams{}, false
+	}
+
+	return periodoAnaliticasParams{
+		periodo:      periodo,
+		anio:         anio,
+		mes:          mes,
+		soloCobrados: soloCobrados,
+		ahora:        ahora,
+	}, true
+}
+
+// Rentabilidad atiende GET /api/analiticas/rentabilidad?periodo=mes|3m|6m|anio|historico[&anio=YYYY&mes=M][&solo_cobrados=true|false][&ahora=YYYY-MM-DDTHH:MM].
+func (h *AnaliticasHandler) Rentabilidad(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "Usuario no autenticado", http.StatusUnauthorized)
 		return
 	}
 
-	res, err := h.repo.Rentabilidad(r.Context(), userID, periodo, anio, mes, soloCobrados, ahora)
+	p, ok := parsePeriodoAnaliticas(w, r)
+	if !ok {
+		return
+	}
+
+	res, err := h.repo.Rentabilidad(r.Context(), userID, p.periodo, p.anio, p.mes, p.soloCobrados, p.ahora)
 	if err != nil {
 		dbError(w, "Error al calcular la rentabilidad por proyecto", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// Comercial atiende GET /api/analiticas/comercial?periodo=mes|3m|6m|anio|historico[&anio=YYYY&mes=M][&solo_cobrados=true|false][&ahora=YYYY-MM-DDTHH:MM].
+func (h *AnaliticasHandler) Comercial(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.GetUserIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "Usuario no autenticado", http.StatusUnauthorized)
+		return
+	}
+
+	p, ok := parsePeriodoAnaliticas(w, r)
+	if !ok {
+		return
+	}
+
+	res, err := h.repo.Comercial(r.Context(), userID, p.periodo, p.anio, p.mes, p.soloCobrados, p.ahora)
+	if err != nil {
+		dbError(w, "Error al calcular las analíticas comerciales", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, res)

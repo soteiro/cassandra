@@ -43,6 +43,19 @@
           >
             Finanzas
           </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="dominioActivo() === 'comercial'"
+            (click)="seleccionarDominio('comercial')"
+            class="min-h-9 cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-text"
+            [class.bg-primary]="dominioActivo() === 'comercial'"
+            [class.text-on-primary]="dominioActivo() === 'comercial'"
+            [class.text-text-muted]="dominioActivo() !== 'comercial'"
+            [class.hover:text-text-main]="dominioActivo() !== 'comercial'"
+          >
+            Comercial
+          </button>
         </div>
       }
     </div>
@@ -606,6 +619,20 @@
           (reintentar)="cargarRentabilidad()"
         />
       </div>
+    }
+
+    @if (mostrarComercial()) {
+      <app-comercial-panel
+        [datos]="comercial()"
+        [cargando]="cargandoComercial()"
+        [error]="errorComercial()"
+        [periodo]="comercialPeriodo()"
+        [soloCobrados]="comercialSoloCobrados()"
+        (periodoChange)="cambiarPeriodoComercial($event)"
+        (navegar)="navegarComercial($event)"
+        (soloCobradosChange)="cambiarSoloCobradosComercial($event)"
+        (reintentar)="cargarComercial()"
+      />
     }
   }
 </div>

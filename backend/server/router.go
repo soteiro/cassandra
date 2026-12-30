@@ -69,7 +69,7 @@ func NewRouter(opts Options) http.Handler {
 	revisionHandler := handlers.NewRevisionHandler(repository.NewRevisionRepository(db, calendarioRepo))
 	calendarioHandler := handlers.NewCalendarioHandler(calendarioRepo, owner)
 	planificacionHandler := handlers.NewPlanificacionHandler(calendarioRepo)
-	analiticasHandler := handlers.NewAnaliticasHandler(repository.NewAnaliticasRepository(db, calendarioRepo))
+	analiticasHandler := handlers.NewAnaliticasHandler(repository.NewAnaliticasRepository(db, calendarioRepo).WithCRMCipher(cfg.CRMCipher))
 	ticktickHandler := handlers.NewTickTickHandler(repository.NewTickTickRepository(db), cfg.TickTick, opts.TickTickClient)
 
 	r := chi.NewRouter()
@@ -178,6 +178,7 @@ func NewRouter(opts Options) http.Handler {
 		// Analíticas (tareas, proyectos, memoria del agente, capacidad y finanzas)
 		r.Get("/api/analiticas", analiticasHandler.Resumen)
 		r.Get("/api/analiticas/rentabilidad", analiticasHandler.Rentabilidad)
+		r.Get("/api/analiticas/comercial", analiticasHandler.Comercial)
 
 		// Calendario: deadlines, turnos y actividades
 		r.Get("/api/calendario", calendarioHandler.Rango)

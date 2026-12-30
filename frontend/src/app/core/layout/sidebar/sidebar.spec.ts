@@ -94,6 +94,7 @@ describe('Sidebar', () => {
         'a[href="/configuracion"]',
       );
       expect(link?.textContent).toContain('Configuración');
+      expect((fixture.nativeElement as HTMLElement).querySelector('a[href="/docs"]')).toBeNull();
       link!.dispatchEvent(new MouseEvent('click', { ctrlKey: true }));
       expect(component.sidebar.isOpen()).toBe(false);
     });

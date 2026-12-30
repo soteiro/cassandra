@@ -14,4 +14,8 @@ export const configuracionRoutes: Routes = [
     loadComponent: () =>
       import('../ticktick/pages/ticktick-page/ticktick-page').then((m) => m.TickTickPage),
   },
+  {
+    path: 'docs',
+    loadChildren: () => import('../docs/docs.routes').then((m) => m.docsRoutes),
+  },
 ];
