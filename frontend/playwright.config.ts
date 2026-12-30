@@ -37,9 +37,10 @@ export default defineConfig({
       // Backend real contra la base de datos e2e (recreada por e2e/scripts/reset-db.mjs).
       command: 'go run .',
       cwd: '../backend',
-      url: `http://localhost:${BACKEND_PORT}/api/health`,
+      url: `http://127.0.0.1:${BACKEND_PORT}/api/health`,
       env: {
         DATABASE_URL_LOCAL: e2eDatabaseUrl(),
+        HOST: '127.0.0.1',
         PORT: String(BACKEND_PORT),
         // Solo para e2e; el backend exige al menos 32 caracteres.
         JWT_SECRET: 'e2e-jwt-secret-solo-para-tests-0123456789',
