@@ -1,8 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
-import { CommandBar, parseQuickNoteCommand } from './command-bar';
+import { CommandBar, parseQuickNoteCommand, parseQuickTaskCommand } from './command-bar';
 import { CommandBarService } from './command-bar.service';
 import {
   ProjectMatch,
@@ -33,7 +33,10 @@ describe('CommandBar', () => {
   let router: Router;
   let projectSearch: { search: ReturnType<typeof vi.fn> };
   let notaService: { createNota: ReturnType<typeof vi.fn> };
-  let taskService: { fetchTasksByProyectoId: ReturnType<typeof vi.fn> };
+  let taskService: {
+    fetchTasksByProyectoId: ReturnType<typeof vi.fn>;
+    createTask: ReturnType<typeof vi.fn>;
+  };
   let toastService: {
     success: ReturnType<typeof vi.fn>;
     error: ReturnType<typeof vi.fn>;
@@ -71,6 +74,7 @@ describe('CommandBar', () => {
           { id: 40, nombre: 'Cerrada', estado: 'Terminado' } as Task,
         ]),
       ),
+      createTask: vi.fn(() => of({ id: 101, nombre: 'Nueva tarea' } as Task)),
     };
     toastService = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
 
@@ -367,6 +371,226 @@ describe('CommandBar', () => {
       expect(notaService.createNota).not.toHaveBeenCalled();
       expect(internals().query()).toBe('nota Alpha: ');
       expect(commandBar.state.isOpen()).toBe(true);
+    });
+
+    it('shows both nota and tarea hints in placeholder and footer tip', async () => {
+      await openBar();
+      expect(input()!.placeholder).toContain('nota');
+      expect(input()!.placeholder).toContain('tarea');
+      expect(el().textContent).toContain('nota proyecto');
+      expect(el().textContent).toContain('tarea proyecto');
+    });
+  });
+
+  describe('quick task capture', () => {
+    it('parseQuickTaskCommand parses prefixes, optional parent task id/query and task name', () => {
+      expect(parseQuickTaskCommand('alpha')).toBeNull();
+      expect(parseQuickTaskCommand('nota Alpha: esto es nota')).toBeNull();
+      expect(parseQuickTaskCommand('tarea cassandra: Revisar logs')).toEqual({
+        projectQuery: 'cassandra',
+        tareaPadreId: null,
+        tareaQuery: '',
+        nombre: 'Revisar logs',
+      });
+      expect(parseQuickTaskCommand('tarea en cassandra, tarea #12: Crear test')).toEqual({
+        projectQuery: 'cassandra',
+        tareaPadreId: 12,
+        tareaQuery: '12',
+        nombre: 'Crear test',
+      });
+      expect(parseQuickTaskCommand('t: Alpha #7: Subtarea urgente')).toEqual({
+        projectQuery: 'Alpha',
+        tareaPadreId: 7,
+        tareaQuery: '7',
+        nombre: 'Subtarea urgente',
+      });
+      expect(parseQuickTaskCommand('t: en Alpha: Bug: login roto')).toEqual({
+        projectQuery: 'Alpha',
+        tareaPadreId: null,
+        tareaQuery: '',
+        nombre: 'Bug: login roto',
+      });
+      expect(parseQuickTaskCommand('tarea Alpha #ind')).toEqual({
+        projectQuery: 'Alpha',
+        tareaPadreId: null,
+        tareaQuery: 'ind',
+        nombre: '',
+      });
+      expect(parseQuickTaskCommand('tarea Alpha #0: no valida')).toEqual({
+        projectQuery: 'Alpha',
+        tareaPadreId: null,
+        tareaQuery: '0',
+        nombre: 'no valida',
+      });
+    });
+
+    it('loads only open root tasks as parent candidates and toggles parent on click', async () => {
+      taskService.fetchTasksByProyectoId.mockReturnValueOnce(
+        of([
+          {
+            id: 12,
+            nombre: 'Arreglar índice',
+            estado: 'En Curso',
+            subtareas: [
+              { id: 13, nombre: 'Subtarea existente', estado: 'Abierto', tarea_padre_id: 12 },
+            ],
+          } as Task,
+          { id: 30, nombre: 'Documentar API', estado: 'Abierto' } as Task,
+          { id: 40, nombre: 'Cerrada', estado: 'Terminado' } as Task,
+        ]),
+      );
+
+      await openBar();
+      internals().query.set('tarea Alpha');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(taskService.fetchTasksByProyectoId).toHaveBeenCalledWith(1);
+      expect(el().textContent).toContain('Tarea rápida');
+      expect(el().textContent).toContain('#12');
+      expect(el().textContent).toContain('Arreglar índice');
+      expect(el().textContent).not.toContain('Subtarea existente');
+      expect(el().textContent).not.toContain('Cerrada');
+
+      const taskBtn = buttons().find((b) => b.textContent?.includes('#12'))!;
+      taskBtn.click();
+      fixture.detectChanges();
+      expect(internals().query()).toBe('tarea Alpha #12: ');
+      expect(el().textContent).toContain('Subtarea rápida');
+
+      const selectedBtn = buttons().find((b) => b.textContent?.includes('#12'))!;
+      selectedBtn.click();
+      fixture.detectChanges();
+      expect(internals().query()).toBe('tarea Alpha: ');
+    });
+
+    it('creates a principal task on Enter without navigating and shows success toast', async () => {
+      await openBar();
+      internals().query.set('t: Alpha: Agregar tests unitarios');
+      fixture.detectChanges();
+
+      keydownOnInput('Enter');
+      expect(taskService.createTask).toHaveBeenCalledWith({
+        nombre: 'Agregar tests unitarios',
+        descripcion: '',
+        comentario: '',
+        estado: 'Abierto',
+        prioridad: 'normal',
+        proyect_id: 1,
+      });
+      expect(notaService.createNota).not.toHaveBeenCalled();
+      expect(toastService.success).toHaveBeenCalledWith('Tarea creada en Alpha');
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(commandBar.state.isOpen()).toBe(false);
+    });
+
+    it('creates a subtask when parent task id is provided', async () => {
+      await openBar();
+      internals().query.set('tarea Beta #42: Validar índices');
+      fixture.detectChanges();
+      keydownOnInput('ArrowDown');
+
+      keydownOnInput('Enter');
+      expect(taskService.createTask).toHaveBeenCalledWith({
+        nombre: 'Validar índices',
+        descripcion: '',
+        comentario: '',
+        estado: 'Abierto',
+        prioridad: 'normal',
+        proyect_id: 2,
+        tarea_padre_id: 42,
+      });
+      expect(toastService.success).toHaveBeenCalledWith('Subtarea creada en Beta (#42)');
+      expect(commandBar.state.isOpen()).toBe(false);
+    });
+
+    it('creates a task when clicking a project match in quick task mode', async () => {
+      await openBar();
+      internals().query.set('tarea Beta: Revisar contrato');
+      fixture.detectChanges();
+
+      const betaBtn = buttons().find((b) => b.textContent?.includes('Padre / Beta'))!;
+      betaBtn.click();
+      expect(taskService.createTask).toHaveBeenCalledWith({
+        nombre: 'Revisar contrato',
+        descripcion: '',
+        comentario: '',
+        estado: 'Abierto',
+        prioridad: 'normal',
+        proyect_id: 2,
+      });
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('autocompletes project name with Enter or Tab when task name is not typed', async () => {
+      await openBar();
+      internals().query.set('tarea Alp');
+      fixture.detectChanges();
+
+      const tabEvent = keydownOnInput('Tab');
+      expect(tabEvent.defaultPrevented).toBe(true);
+      expect(taskService.createTask).not.toHaveBeenCalled();
+      expect(internals().query()).toBe('tarea Alpha: ');
+      expect(commandBar.state.isOpen()).toBe(true);
+
+      internals().query.set('t: Alp');
+      fixture.detectChanges();
+      keydownOnInput('Enter');
+      expect(taskService.createTask).not.toHaveBeenCalled();
+      expect(internals().query()).toBe('tarea Alpha: ');
+    });
+
+    it('autocompletes matching parent task id on Tab and Enter when #text is typed', async () => {
+      await openBar();
+      internals().query.set('tarea Alpha #ind');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const tabEvent = keydownOnInput('Tab');
+      expect(tabEvent.defaultPrevented).toBe(true);
+      expect(internals().query()).toBe('tarea Alpha #12: ');
+
+      internals().query.set('tarea Alpha #doc: Agregar ejemplos');
+      fixture.detectChanges();
+      keydownOnInput('Enter');
+      expect(taskService.createTask).not.toHaveBeenCalled();
+      expect(internals().query()).toBe('tarea Alpha #30: Agregar ejemplos');
+    });
+
+    it('creates a principal task when #text matches no parent task and name is provided', async () => {
+      await openBar();
+      internals().query.set('tarea Alpha #inexistente: Tarea principal');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(el().textContent).toContain('Sin tareas padre coincidentes');
+      keydownOnInput('Enter');
+      expect(taskService.createTask).toHaveBeenCalledWith({
+        nombre: 'Tarea principal',
+        descripcion: '',
+        comentario: '',
+        estado: 'Abierto',
+        prioridad: 'normal',
+        proyect_id: 1,
+      });
+    });
+
+    it('shows error toast, keeps bar open and re-enables buttons when createTask fails', async () => {
+      taskService.createTask.mockReturnValueOnce(throwError(() => new Error('boom')));
+      await openBar();
+      internals().query.set('tarea Alpha: Fallará');
+      fixture.detectChanges();
+
+      keydownOnInput('Enter');
+      fixture.detectChanges();
+
+      expect(toastService.error).toHaveBeenCalledWith('No se pudo crear la tarea rápida');
+      expect(commandBar.state.isOpen()).toBe(true);
+      const alphaBtn = buttons().find((b) => b.textContent?.includes('Alpha'))!;
+      expect(alphaBtn.disabled).toBe(false);
     });
   });
 });
