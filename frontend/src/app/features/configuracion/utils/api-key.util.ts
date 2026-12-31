@@ -56,6 +56,35 @@ export function permissionNames(key: APIKey): string {
     .join(', ');
 }
 
+function normalizeSearchText(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function filterAPIKeys(
+  keys: readonly APIKey[],
+  query: string,
+  projects: readonly { id: number; nombre: string }[],
+): APIKey[] {
+  const normalized = normalizeSearchText(query);
+  if (!normalized) return [...keys];
+
+  return keys.filter((key) => {
+    const haystack = [
+      key.nombre,
+      key.prefijo,
+      projectNames(key, projects),
+      key.todos_proyectos ? 'global' : '',
+      permissionNames(key),
+      ...key.scopes,
+    ];
+    return haystack.some((field) => normalizeSearchText(field).includes(normalized));
+  });
+}
+
 export function scopesToFormLevels(scopes: readonly APIKeyScope[]): APIKeyFormLevels {
   const has = (scope: APIKeyScope) => scopes.includes(scope);
   return {
