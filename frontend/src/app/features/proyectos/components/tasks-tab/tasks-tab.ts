@@ -1,4 +1,4 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -18,7 +18,9 @@ import {
   LucideCheckCheck,
   LucideCornerDownRight,
   LucideMessageCircleMore,
+  LucideSearch,
   LucideUser,
+  LucideX,
 } from '@lucide/angular';
 import { TaskStatusSelect } from '../../../tareas/components/task-status-select/task-status-select';
 import { TaskPrioritySelect } from '../../../tareas/components/task-priority-select/task-priority-select';
@@ -43,7 +45,9 @@ import { getTaskPriorityBorderClass } from '../../../tareas/utils/task-styles.ut
     LucideCheckCheck,
     LucideCornerDownRight,
     LucideMessageCircleMore,
+    LucideSearch,
     LucideUser,
+    LucideX,
   ],
   templateUrl: './tasks-tab.html',
 })
@@ -70,6 +74,25 @@ export class TasksTab {
   taskFilter = signal<'all' | 'pending' | 'completed' | 'en_curso' | 'bloqueado' | 'abierto'>(
     'pending',
   );
+  searchQuery = signal('');
+
+  private readonly parsedSearch = computed(() => this.parseSearchQuery(this.searchQuery()));
+  hasActiveSearch = computed(() => this.parsedSearch().raw.length > 0);
+  filteredTasks = computed(() => this.getFilteredTasks(this.tareas()));
+  autoExpandedTaskIds = computed<Set<number>>(() => {
+    const query = this.parsedSearch();
+    const expanded = new Set<number>();
+    if (!query.raw) return expanded;
+
+    for (const task of this.tareas()) {
+      const parentMatches = this.matchesTask(task, query);
+      const hasMatchingSubtask = (task.subtareas || []).some((sub) => this.matchesTask(sub, query));
+      if (!parentMatches && hasMatchingSubtask) {
+        expanded.add(task.id);
+      }
+    }
+    return expanded;
+  });
 
   taskToDelete = signal<{ id: number; nombre: string; isSubtask: boolean } | null>(null);
   isDeletingTask = signal(false);
@@ -85,7 +108,11 @@ export class TasksTab {
   }
 
   isExpanded(taskId: number): boolean {
-    return this.expandedTasks().has(taskId);
+    return this.expandedTasks().has(taskId) || this.autoExpandedTaskIds().has(taskId);
+  }
+
+  clearSearch() {
+    this.searchQuery.set('');
   }
 
   expandTask(taskId: number) {
@@ -288,8 +315,47 @@ export class TasksTab {
     }
   }
 
+  private normalizeText(value: string): string {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  private parseSearchQuery(rawInput: string): {
+    raw: string;
+    exactId: number | null;
+    text: string;
+  } {
+    const raw = rawInput.trim();
+    if (!raw) {
+      return { raw: '', exactId: null, text: '' };
+    }
+    const exactIdMatch = /^#(\d+)$/.exec(raw);
+    if (exactIdMatch) {
+      return { raw, exactId: Number(exactIdMatch[1]), text: '' };
+    }
+    return { raw, exactId: null, text: this.normalizeText(raw) };
+  }
+
+  private matchesTask(
+    task: Task,
+    query: { raw: string; exactId: number | null; text: string },
+  ): boolean {
+    if (!query.raw) return true;
+    if (query.exactId !== null) {
+      return task.id === query.exactId;
+    }
+    if (String(task.id).includes(query.text)) {
+      return true;
+    }
+    return this.normalizeText(task.nombre || '').includes(query.text);
+  }
+
   getFilteredTasks(tareas: Task[]): Task[] {
     const filter = this.taskFilter();
+    const query = this.parsedSearch();
     let filtered = tareas || [];
 
     if (filter === 'pending') {
@@ -304,6 +370,14 @@ export class TasksTab {
       filtered = filtered.filter((t) => (t.estado || 'Abierto').toLowerCase() === 'abierto');
     }
 
+    if (query.raw) {
+      filtered = filtered.filter(
+        (t) =>
+          this.matchesTask(t, query) ||
+          (t.subtareas || []).some((sub) => this.matchesTask(sub, query)),
+      );
+    }
+
     return [...filtered].sort((a, b) => {
       const weightA = this.getTaskStatusWeight(a.estado);
       const weightB = this.getTaskStatusWeight(b.estado);
@@ -312,6 +386,16 @@ export class TasksTab {
       }
       return a.id - b.id;
     });
+  }
+
+  getDisplayedSubtasks(task: Task): Task[] {
+    const subs = task.subtareas;
+    if (!subs || subs.length === 0) return [];
+    const query = this.parsedSearch();
+    if (!query.raw || this.matchesTask(task, query)) {
+      return this.getSortedSubtasks(subs);
+    }
+    return this.getSortedSubtasks(subs.filter((sub) => this.matchesTask(sub, query)));
   }
 
   getSortedSubtasks(subtareas?: Task[]): Task[] {
