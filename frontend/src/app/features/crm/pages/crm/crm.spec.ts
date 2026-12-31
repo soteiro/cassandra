@@ -302,11 +302,13 @@ describe('Crm', () => {
     expect(fixture.nativeElement.querySelectorAll('app-persona-card').length).toBe(3);
   });
 
-  it('opens EmpresasModal from header button and reloads personas on change', () => {
+  it('opens EmpresasModal from icon-only header button and reloads personas on change', () => {
     const btn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
       '[data-open-empresas-modal]',
     );
     expect(btn).toBeTruthy();
+    expect(btn!.textContent?.trim()).toBe('');
+    expect(btn!.getAttribute('aria-label')).toBe('Gestionar empresas');
     btn!.click();
     expect(component.showEmpresasModal()).toBe(true);
 

@@ -379,6 +379,7 @@ describe('PersonaModal', () => {
     const editSelectedBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
       '[data-edit-selected-empresa]',
     );
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Empresa conocida');
     expect(editSelectedBtn).toBeTruthy();
     editSelectedBtn!.click();
     fixture.detectChanges();

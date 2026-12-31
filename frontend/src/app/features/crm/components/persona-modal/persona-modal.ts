@@ -32,7 +32,6 @@ import {
   LucideX,
   LucideTag,
   LucideBuilding2,
-  LucideCheck,
   LucidePlus,
 } from '@lucide/angular';
 
@@ -55,7 +54,6 @@ function normalizeEmpresaNombre(value: string): string {
     LucideX,
     LucideTag,
     LucideBuilding2,
-    LucideCheck,
     LucidePlus,
   ],
   templateUrl: './persona-modal.html',

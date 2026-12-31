@@ -79,11 +79,12 @@
       <button
         type="button"
         data-open-empresas-modal
+        aria-label="Gestionar empresas"
+        title="Gestionar empresas"
         (click)="openEmpresasModal()"
-        class="bg-surface hover:bg-background text-text-main border border-surface-border font-semibold rounded-xl px-3.5 py-2 text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+        class="grid size-11 md:size-8 shrink-0 place-items-center bg-surface hover:bg-background text-text-muted hover:text-primary-text border border-surface-border rounded-lg shadow-xs transition-colors cursor-pointer"
       >
-        <svg lucideBuilding2 class="w-3.5 h-3.5 text-primary-text" aria-hidden="true" />
-        <span>Empresas</span>
+        <svg lucideBuilding2 class="size-4" aria-hidden="true" />
       </button>
 
       @if (activeTab() === 'contactos') {
