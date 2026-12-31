@@ -1,0 +1,21 @@
+info:
+  name: update empresa by id
+  type: http
+  seq: 3
+
+http:
+  method: PUT
+  url: "{{base_url}}/api/empresas/{{empresa_id}}"
+  body:
+    type: json
+    data: |-
+      {
+        "nombre": "Acme Chile SpA"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
