@@ -53,6 +53,7 @@ func NewRouter(opts Options) http.Handler {
 	logsHandler := handlers.NewLogsHandler(repository.NewLogsRepository(db), owner)
 	notasProyectoHandler := handlers.NewNotasProyectoHandler(repository.NewNotasProyectoRepository(db), owner)
 	personaHandler := handlers.NewPersonaHandler(repository.NewPersonaRepository(db, cfg.CRMCipher))
+	empresaHandler := handlers.NewEmpresaHandler(repository.NewEmpresaRepository(db, cfg.CRMCipher))
 	interaccionesHandler := handlers.NewInteraccionesHandler(repository.NewInteraccionesRepository(db, cfg.CRMCipher), owner)
 	oportunidadesHandler := handlers.NewOportunidadesHandler(repository.NewOportunidadesRepository(db, cfg.CRMCipher), owner)
 	reflexionesHandler := handlers.NewReflexionesHandler(repository.NewReflexionesRepository(db, cfg.CRMCipher))
@@ -232,6 +233,12 @@ func NewRouter(opts Options) http.Handler {
 		r.Delete("/api/personas/{id}", personaHandler.Delete)
 		r.Get("/api/personas/{persona_id}/proyectos", projectHandler.GetByPersonaID)
 		r.Get("/api/personas/{persona_id}/tareas", tareasHandler.GetTareasByPersona)
+
+		// Rutas de Empresas del CRM (no expuestas en /api/integrations/*)
+		r.Get("/api/empresas", empresaHandler.GetAll)
+		r.Post("/api/empresas", empresaHandler.Create)
+		r.Put("/api/empresas/{id}", empresaHandler.Update)
+		r.Delete("/api/empresas/{id}", empresaHandler.Delete)
 
 		// Rutas de Interacciones de Personas
 		r.Post("/api/personas/{persona_id}/interacciones", interaccionesHandler.Create)

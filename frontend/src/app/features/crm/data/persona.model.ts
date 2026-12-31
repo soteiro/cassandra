@@ -9,6 +9,7 @@ export interface Persona {
   entorno?: string;
   informacion?: string;
   organizacion?: string;
+  empresa_id?: number | null;
   cargo?: string;
   email?: string;
   telefono?: string;
@@ -28,6 +29,7 @@ export interface PersonaRequest {
   entorno?: string;
   informacion?: string;
   organizacion?: string;
+  empresa_id?: number | null;
   cargo?: string;
   email?: string;
   telefono?: string;
@@ -48,6 +50,7 @@ export interface PersonaResponse {
   entorno?: string;
   informacion?: string;
   organizacion?: string;
+  empresa_id?: number | null;
   cargo?: string;
   email?: string;
   telefono?: string;
@@ -70,6 +73,8 @@ export interface PersonaUpdateRequest {
   entorno?: string;
   informacion?: string;
   organizacion?: string;
+  empresa_id?: number | null;
+  clear_empresa_id?: boolean;
   cargo?: string;
   email?: string;
   telefono?: string;

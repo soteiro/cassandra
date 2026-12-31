@@ -12,12 +12,13 @@ Guía técnica y operativa del cifrado autenticado para los datos personales del
 | Tabla | Columnas cifradas | Notas |
 |---|---|---|
 | `persona` | `nombre`, `alias`, `entorno`, `informacion`, `organizacion`, `cargo`, `email`, `telefono`, `enlace`, `proximo_seguimiento_nota` | Incluye el perfil propio (`es_yo = true`) y registros eliminados lógicamente (`eliminado = true`). Los campos opcionales conservan `""`/`NULL` cuando están vacíos. |
+| `empresas` | `nombre` | Incluye registros eliminados lógicamente (`eliminado = true`). El backend descifra por usuario para deduplicar (mayúsculas, acentos y espacios) y vincular `persona.empresa_id`. |
 | `oportunidades` | `titulo`, `proximo_seguimiento_nota`, `aprendizaje_cierre`, `notas` | Incluye registros eliminados lógicamente (`eliminado = true`). |
 | `interacciones` | `interaccion` | Incluye registros eliminados lógicamente. |
 | `reflexiones` | `reflexion` | Incluye registros eliminados lógicamente. |
-| `eventos` | *(sanitizado)* | Los triggers `eventos_persona` y `eventos_oportunidades` marcan todas las columnas protegidas como privadas (`{"modificado": true}` en updates; omitidos en inserts). |
+| `eventos` | *(sanitizado)* | Los triggers `eventos_persona`, `eventos_empresas` y `eventos_oportunidades` marcan todas las columnas protegidas como privadas (`{"modificado": true}` en updates; omitidos en inserts). |
 
-IDs, relaciones (`user_id`, `persona_id`, `proyecto_id`), fechas (`fecha_creacion`, `fecha_actualizacion`, `fecha_interaccion`, `proximo_seguimiento_fecha`, `fecha_inicio`, `fecha_propuesta`, `fecha_cierre`, `fecha_etapa`), montos (`monto_estimado`), banderas (`es_yo`, `eliminado`), `persona.tipo_relacion`, `persona.origen`, `oportunidades.etapa`, `oportunidades.origen`, `oportunidades.motivo_cierre`, `interacciones.tipo` y `reflexiones.tipo` permanecen consultables para consultas, filtros, conteos de actividad, analíticas y controles de propiedad.
+IDs, relaciones (`user_id`, `persona_id`, `empresa_id`, `proyecto_id`), fechas (`fecha_creacion`, `fecha_actualizacion`, `fecha_interaccion`, `proximo_seguimiento_fecha`, `fecha_inicio`, `fecha_propuesta`, `fecha_cierre`, `fecha_etapa`), montos (`monto_estimado`), banderas (`es_yo`, `eliminado`), `persona.tipo_relacion`, `persona.origen`, `oportunidades.etapa`, `oportunidades.origen`, `oportunidades.motivo_cierre`, `interacciones.tipo` y `reflexiones.tipo` permanecen consultables para consultas, filtros, conteos de actividad, analíticas y controles de propiedad.
 
 ### Fuera de alcance
 - Tabla `users` (credenciales `bcrypt`, sesiones, email, nombre y alias de cuenta).

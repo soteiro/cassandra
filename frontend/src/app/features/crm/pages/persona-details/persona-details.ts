@@ -6,6 +6,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { switchMap } from 'rxjs';
 import { PersonaService } from '../../data/persona.service';
+import { EmpresaService } from '../../data/empresa.service';
 import { InteraccionService } from '../../data/interaccion.service';
 import { OportunidadService } from '../../data/oportunidad.service';
 import { ProjectService } from '../../../proyectos/data/project.service';
@@ -111,6 +112,7 @@ export class PersonaDetails {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly personaService = inject(PersonaService);
+  private readonly empresaService = inject(EmpresaService);
   private readonly interaccionService = inject(InteraccionService);
   private readonly oportunidadService = inject(OportunidadService);
   private readonly projectService = inject(ProjectService);
@@ -501,6 +503,7 @@ export class PersonaDetails {
         this.closeEditModal();
         this.personaResource?.reload();
         this.personaService.reload();
+        this.empresaService.reload();
       },
       error: (err) => {
         this.isSubmittingEdit.set(false);

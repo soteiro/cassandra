@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PersonaService } from '../../data/persona.service';
+import { EmpresaService } from '../../data/empresa.service';
 import { OportunidadService } from '../../data/oportunidad.service';
 import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaRequest, PersonaResponse, PersonaTipoRelacion } from '../../data/persona.model';
@@ -92,6 +93,7 @@ export interface PulsoSeguimiento {
 })
 export class Crm {
   protected readonly personaService = inject(PersonaService);
+  private readonly empresaService = inject(EmpresaService);
   protected readonly oportunidadService = inject(OportunidadService);
   protected readonly toastService = inject(ToastService);
   private readonly backButtonService = inject(BackButtonService);
@@ -126,6 +128,7 @@ export class Crm {
 
   reload() {
     this.personaService.reload();
+    this.empresaService.reload();
     this.oportunidadService.reload();
   }
 

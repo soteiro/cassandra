@@ -93,9 +93,78 @@ func seedPlaintextCRM(t *testing.T, db *pgxpool.Pool) (userID int, fixedTime tim
 		t.Fatal(err)
 	}
 
+	// Empresas (activa y eliminada lógicamente).
+	if _, err := db.Exec(ctx, `
+		INSERT INTO empresas (user_id, nombre, fecha_creacion, fecha_actualizacion, eliminado)
+		VALUES
+			($1, 'Acme Legacy SpA', $2, $2, false),
+			($1, 'Empresa Borrada Confidencial', $2, $2, true)`,
+		userID, fixedTime); err != nil {
+		t.Fatal(err)
+	}
+
 	_ = pYo
 	_ = pVacia
 	return userID, fixedTime
+}
+
+func TestMigrateEmpresasRegresivoYRotacion(t *testing.T) {
+	db := testdb.New(t, "crmmigrate")
+	ctx := context.Background()
+	userID, _ := seedPlaintextCRM(t, db)
+	k1 := keyB64(0x41)
+	k2 := keyB64(0x42)
+	c1 := cipherWith(t, "k1:"+k1, "k1")
+	c12 := cipherWith(t, "k1:"+k1+",k2:"+k2, "k2")
+	c2Only := cipherWith(t, "k2:"+k2, "k2")
+
+	// --check detecta empresas en claro antes de migrar.
+	repCheck, err := Run(ctx, db, c1, Options{Check: true})
+	if !errors.Is(err, ErrPlaintextRemaining) {
+		t.Fatalf("--check antes de migrar: err=%v, se esperaba ErrPlaintextRemaining", err)
+	}
+	if repCheck.Empresas.FieldsPlaintext != 2 {
+		t.Fatalf("repCheck.Empresas.FieldsPlaintext = %d, se esperaba 2", repCheck.Empresas.FieldsPlaintext)
+	}
+
+	// --dry-run no modifica empresas.
+	repDry, err := Run(ctx, db, c1, Options{DryRun: true, BatchSize: 1})
+	if err != nil {
+		t.Fatalf("--dry-run: %v", err)
+	}
+	if repDry.Empresas.RowsUpdated != 2 {
+		t.Fatalf("repDry.Empresas.RowsUpdated = %d, se esperaba 2", repDry.Empresas.RowsUpdated)
+	}
+
+	// Migrar e idempotencia.
+	rep, err := Run(ctx, db, c1, Options{BatchSize: 1})
+	if err != nil {
+		t.Fatalf("Run migrate: %v", err)
+	}
+	if rep.Empresas.RowsUpdated != 2 {
+		t.Fatalf("rep.Empresas.RowsUpdated = %d, se esperaba 2", rep.Empresas.RowsUpdated)
+	}
+	if _, err := Run(ctx, db, c1, Options{Check: true}); err != nil {
+		t.Fatalf("--check tras migrar: %v", err)
+	}
+	rep2, err := Run(ctx, db, c1, Options{BatchSize: 1})
+	if err != nil || rep2.Empresas.RowsUpdated != 0 {
+		t.Fatalf("segunda ejecución empresas = %+v, err=%v", rep2.Empresas, err)
+	}
+
+	// Rotar k1 -> k2 y leer con solo k2.
+	repRot, err := Run(ctx, db, c12, Options{Rotate: true, BatchSize: 1})
+	if err != nil || repRot.Empresas.FieldsRotated != 2 {
+		t.Fatalf("rotación empresas = %+v, err=%v", repRot.Empresas, err)
+	}
+	if _, err := Run(ctx, db, c2Only, Options{Check: true}); err != nil {
+		t.Fatalf("--check con solo k2 tras rotar: %v", err)
+	}
+	eRepo := repository.NewEmpresaRepository(db, c2Only)
+	emps, err := eRepo.GetAll(ctx, userID)
+	if err != nil || len(emps) != 1 || emps[0].Nombre != "Acme Legacy SpA" {
+		t.Fatalf("empresas recuperadas tras rotar = %+v, err=%v", emps, err)
+	}
 }
 
 func TestMigrateRegresivaIdempotenteYPreservaTodo(t *testing.T) {

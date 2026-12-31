@@ -1,8 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 
 import { PersonaModal } from './persona-modal';
 import { PersonaResponse } from '../../data/persona.model';
+import { EmpresaResponse } from '../../data/empresa.model';
+import { EmpresaService } from '../../data/empresa.service';
 
 const data: PersonaResponse = {
   id: 7,
@@ -15,16 +18,56 @@ const data: PersonaResponse = {
   eliminado: false,
 };
 
+const knownEmpresas: EmpresaResponse[] = [
+  {
+    id: 10,
+    user_id: 1,
+    nombre: 'Café del Sur',
+    total_contactos: 3,
+    fecha_creacion: '2026-01-01T00:00:00Z',
+    fecha_actualizacion: '2026-01-01T00:00:00Z',
+    eliminado: false,
+  },
+  {
+    id: 11,
+    user_id: 1,
+    nombre: 'Norte Tech',
+    total_contactos: 1,
+    fecha_creacion: '2026-01-01T00:00:00Z',
+    fecha_actualizacion: '2026-01-01T00:00:00Z',
+    eliminado: false,
+  },
+];
+
 describe('PersonaModal', () => {
   let component: PersonaModal;
   let fixture: ComponentFixture<PersonaModal>;
   let saved: unknown[];
   let closed: number;
+  let empresaServiceMock: {
+    empresasResource: {
+      value: ReturnType<typeof signal<EmpresaResponse[] | undefined>>;
+      isLoading: ReturnType<typeof signal<boolean>>;
+      error: ReturnType<typeof signal<unknown>>;
+      reload: ReturnType<typeof vi.fn>;
+    };
+    reload: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(async () => {
+    empresaServiceMock = {
+      empresasResource: {
+        value: signal<EmpresaResponse[] | undefined>(knownEmpresas),
+        isLoading: signal(false),
+        error: signal<unknown>(undefined),
+        reload: vi.fn(),
+      },
+      reload: vi.fn(),
+    };
+
     await TestBed.configureTestingModule({
       imports: [PersonaModal],
-      providers: [provideRouter([])],
+      providers: [provideRouter([]), { provide: EmpresaService, useValue: empresaServiceMock }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(PersonaModal);
@@ -159,5 +202,104 @@ describe('PersonaModal', () => {
   it('onClose emits close', () => {
     component.onClose();
     expect(closed).toBe(1);
+  });
+
+  it('reloads known empresas when opened', async () => {
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+    expect(empresaServiceMock.reload).toHaveBeenCalled();
+  });
+
+  it('filters known empresas ignoring case, accents and extra spaces', async () => {
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+
+    component.organizacion.set('  cafe  del ');
+    expect(component.filteredEmpresas().map((e) => e.id)).toEqual([10]);
+
+    component.organizacion.set('NO EXISTE');
+    expect(component.filteredEmpresas()).toEqual([]);
+  });
+
+  it('selects an existing empresa and emits empresa_id and canonical nombre', async () => {
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+
+    component.nombre.set('Sofía');
+    component.onOrganizacionInput('cafe');
+    fixture.detectChanges();
+
+    const option = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-empresa-option="10"]',
+    );
+    expect(option).toBeTruthy();
+    option!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(component.organizacion()).toBe('Café del Sur');
+    expect(component.empresaMatchStatus()).toBe('existing');
+
+    component.onSubmit();
+    expect(saved[0]).toMatchObject({
+      nombre: 'Sofía',
+      empresa_id: 10,
+      organizacion: 'Café del Sur',
+    });
+  });
+
+  it('matches existing empresa when typed with different casing/accents and indicates status', async () => {
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+
+    component.nombre.set('Mateo');
+    component.onOrganizacionInput('  CAFE   DEL   SUR ');
+    fixture.detectChanges();
+
+    expect(component.empresaMatchStatus()).toBe('existing');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Café del Sur');
+
+    component.onSubmit();
+    expect(saved[0]).toMatchObject({
+      nombre: 'Mateo',
+      empresa_id: 10,
+      organizacion: 'Café del Sur',
+    });
+  });
+
+  it('indicates creating a new empresa when no match exists and omits empresa_id', async () => {
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+
+    component.nombre.set('Elena');
+    component.onOrganizacionInput('  Nueva   Firma  ');
+    fixture.detectChanges();
+
+    expect(component.empresaMatchStatus()).toBe('new');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('nueva empresa');
+
+    component.onSubmit();
+    expect(saved[0]).toMatchObject({
+      nombre: 'Elena',
+      organizacion: 'Nueva Firma',
+    });
+    expect(saved[0]).not.toHaveProperty('empresa_id');
+  });
+
+  it('sends clear_empresa_id when clearing an existing empresa in edit mode', async () => {
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('initialData', {
+      ...data,
+      empresa_id: 10,
+      organizacion: 'Café del Sur',
+    });
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+
+    component.clearOrganizacion();
+    component.onSubmit();
+    expect(saved[0]).toMatchObject({
+      organizacion: '',
+      clear_empresa_id: true,
+    });
   });
 });

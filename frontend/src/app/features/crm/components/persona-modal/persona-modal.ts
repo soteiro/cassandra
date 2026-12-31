@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -7,6 +7,8 @@ import {
   PersonaTipoRelacion,
   PersonaUpdateRequest,
 } from '../../data/persona.model';
+import { EmpresaResponse } from '../../data/empresa.model';
+import { EmpresaService } from '../../data/empresa.service';
 import {
   getInitials,
   getTipoRelacionMeta,
@@ -14,15 +16,43 @@ import {
   TIPO_RELACION_OPTIONS,
 } from '../../utils/crm.util';
 import { BackButtonService } from '../../../../core/platform/back-button.service';
-import { LucideUserPlus, LucidePencil, LucideX, LucideTag } from '@lucide/angular';
+import {
+  LucideUserPlus,
+  LucidePencil,
+  LucideX,
+  LucideTag,
+  LucideBuilding2,
+  LucideCheck,
+  LucidePlus,
+} from '@lucide/angular';
+
+function normalizeEmpresaNombre(value: string): string {
+  return value
+    .trim()
+    .replace(/\s+/g, ' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
 
 @Component({
   selector: 'app-persona-modal',
-  imports: [CommonModule, FormsModule, LucideUserPlus, LucidePencil, LucideX, LucideTag],
+  imports: [
+    CommonModule,
+    FormsModule,
+    LucideUserPlus,
+    LucidePencil,
+    LucideX,
+    LucideTag,
+    LucideBuilding2,
+    LucideCheck,
+    LucidePlus,
+  ],
   templateUrl: './persona-modal.html',
 })
 export class PersonaModal {
   private readonly backButtonService = inject(BackButtonService);
+  private readonly empresaService = inject(EmpresaService);
 
   isOpen = input<boolean>(false);
   mode = input<'create' | 'edit'>('create');
@@ -44,6 +74,8 @@ export class PersonaModal {
   entorno = signal('');
   informacion = signal('');
   organizacion = signal('');
+  selectedEmpresaId = signal<number | null>(null);
+  showEmpresaDropdown = signal(false);
   cargo = signal('');
   email = signal('');
   telefono = signal('');
@@ -57,6 +89,43 @@ export class PersonaModal {
 
   protected readonly tipoRelacionOptions = TIPO_RELACION_OPTIONS;
   protected readonly origenSuggestions = ORIGEN_SUGGESTIONS;
+
+  readonly empresasList = computed<EmpresaResponse[]>(() => {
+    const res = this.empresaService.empresasResource;
+    if (res.error()) return [];
+    return res.value() ?? [];
+  });
+
+  readonly cleanOrganizacion = computed(() => this.organizacion().trim().replace(/\s+/g, ' '));
+
+  readonly filteredEmpresas = computed<EmpresaResponse[]>(() => {
+    const query = normalizeEmpresaNombre(this.organizacion());
+    const all = this.empresasList();
+    if (!query) return all;
+    return all.filter((emp) => normalizeEmpresaNombre(emp.nombre).includes(query));
+  });
+
+  readonly matchedEmpresa = computed<EmpresaResponse | null>(() => {
+    const selectedId = this.selectedEmpresaId();
+    const all = this.empresasList();
+    if (selectedId) {
+      const byId = all.find((emp) => emp.id === selectedId);
+      if (
+        byId &&
+        normalizeEmpresaNombre(byId.nombre) === normalizeEmpresaNombre(this.organizacion())
+      ) {
+        return byId;
+      }
+    }
+    const query = normalizeEmpresaNombre(this.organizacion());
+    if (!query) return null;
+    return all.find((emp) => normalizeEmpresaNombre(emp.nombre) === query) ?? null;
+  });
+
+  readonly empresaMatchStatus = computed<'empty' | 'existing' | 'new'>(() => {
+    if (!this.cleanOrganizacion()) return 'empty';
+    return this.matchedEmpresa() ? 'existing' : 'new';
+  });
 
   // Suggested environments
   entornoSuggestions = [
@@ -73,6 +142,8 @@ export class PersonaModal {
     effect(() => {
       if (this.isOpen()) {
         this.errorMessage.set('');
+        this.showEmpresaDropdown.set(false);
+        this.empresaService.reload();
         const data = this.initialData();
         const m = this.mode();
 
@@ -82,6 +153,7 @@ export class PersonaModal {
           this.entorno.set(data.entorno || '');
           this.informacion.set(data.informacion || '');
           this.organizacion.set(data.organizacion || '');
+          this.selectedEmpresaId.set(data.empresa_id ?? null);
           this.cargo.set(data.cargo || '');
           this.email.set(data.email || '');
           this.telefono.set(data.telefono || '');
@@ -97,6 +169,7 @@ export class PersonaModal {
           this.entorno.set('');
           this.informacion.set('');
           this.organizacion.set('');
+          this.selectedEmpresaId.set(null);
           this.cargo.set('');
           this.email.set('');
           this.telefono.set('');
@@ -116,6 +189,36 @@ export class PersonaModal {
 
   get previewTipoMeta() {
     return getTipoRelacionMeta(this.tipoRelacion());
+  }
+
+  onOrganizacionFocus() {
+    this.showEmpresaDropdown.set(true);
+  }
+
+  onOrganizacionBlur() {
+    this.showEmpresaDropdown.set(false);
+  }
+
+  onOrganizacionInput(value: string) {
+    this.organizacion.set(value);
+    const norm = normalizeEmpresaNombre(value);
+    const match = norm
+      ? this.empresasList().find((emp) => normalizeEmpresaNombre(emp.nombre) === norm)
+      : undefined;
+    this.selectedEmpresaId.set(match ? match.id : null);
+    this.showEmpresaDropdown.set(true);
+  }
+
+  selectEmpresa(emp: EmpresaResponse) {
+    this.organizacion.set(emp.nombre);
+    this.selectedEmpresaId.set(emp.id);
+    this.showEmpresaDropdown.set(false);
+  }
+
+  clearOrganizacion() {
+    this.organizacion.set('');
+    this.selectedEmpresaId.set(null);
+    this.showEmpresaDropdown.set(false);
   }
 
   selectEntorno(value: string) {
@@ -141,13 +244,16 @@ export class PersonaModal {
     const hadSegFecha = Boolean(
       this.mode() === 'edit' && this.initialData()?.proximo_seguimiento_fecha,
     );
+    const cleanOrg = this.cleanOrganizacion();
+    const matched = this.matchedEmpresa();
+    const hadEmpresa = Boolean(this.mode() === 'edit' && this.initialData()?.empresa_id);
 
     const payload: PersonaRequest & PersonaUpdateRequest = {
       nombre: nom,
       alias: this.alias().trim(),
       entorno: this.entorno().trim(),
       informacion: this.informacion().trim(),
-      organizacion: this.organizacion().trim(),
+      organizacion: matched ? matched.nombre : cleanOrg,
       cargo: this.cargo().trim(),
       email: this.email().trim(),
       telefono: this.telefono().trim(),
@@ -156,6 +262,12 @@ export class PersonaModal {
       origen: this.origen().trim(),
       proximo_seguimiento_nota: this.proximoSeguimientoNota().trim(),
     };
+
+    if (matched) {
+      payload.empresa_id = matched.id;
+    } else if (!cleanOrg && hadEmpresa) {
+      payload.clear_empresa_id = true;
+    }
 
     if (segFecha) {
       payload.proximo_seguimiento_fecha = segFecha;
@@ -167,6 +279,7 @@ export class PersonaModal {
   }
 
   onClose() {
+    this.showEmpresaDropdown.set(false);
     this.close.emit();
   }
 }
