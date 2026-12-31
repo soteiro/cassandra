@@ -209,7 +209,7 @@ func TestAnaliticasDatosYAislamiento(t *testing.T) {
 	}
 
 	// Cruce de mes en 7d (ej. 27 Nov - 3 Dic): Finanzas solo suma un mes (Dic), nunca Nov + Dic.
-	mesAnt := now.AddDate(0, -1, 0)
+	mesAnt := time.Date(anio, time.Month(mes), 1, 0, 0, 0, 0, now.Location()).AddDate(0, -1, 0)
 	ok(t, api.Do(ana, http.MethodPost, "/api/finanzas/plantilla", map[string]any{
 		"tipo": "ingreso", "estado": "completado", "anio": mesAnt.Year(), "mes": int(mesAnt.Month()),
 		"nombre": "Sueldo mes anterior", "monto": 1000000,
