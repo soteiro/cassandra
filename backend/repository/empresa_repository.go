@@ -14,8 +14,15 @@ import (
 	"cassandra/models"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+type dbQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
 
 const (
 	// MaxEmpresaNombreLen define el límite de caracteres Unicode para el nombre de una empresa.
@@ -105,12 +112,140 @@ func (r *EmpresaRepository) decryptEmpresa(e *models.EmpresaResponse) error {
 	return nil
 }
 
+// SyncLegacyOrganizaciones realiza un backfill automático e idempotente de personas activas
+// que tienen organizacion cifrada pero empresa_id = NULL, deduplicando por nombre normalizado.
+func (r *EmpresaRepository) SyncLegacyOrganizaciones(ctx context.Context, userID int) error {
+	if r.cipher == nil {
+		return crmcrypto.ErrCipherNotConfigured
+	}
+
+	rows, err := r.db.Query(ctx, `
+		SELECT id, organizacion
+		FROM persona
+		WHERE user_id = $1
+		  AND eliminado = false
+		  AND empresa_id IS NULL
+		  AND COALESCE(organizacion, '') <> ''
+		ORDER BY id ASC
+	`, userID)
+	if err != nil {
+		log.Printf("[REPO:Empresa.SyncLegacyOrganizaciones] Error consultando personas legacy: %v | user_id=%d", err, userID)
+		return fmt.Errorf("error al consultar organizaciones legacy: %w", err)
+	}
+
+	type legacyRow struct {
+		personaID int
+		nombre    string
+		norm      string
+	}
+	var legacy []legacyRow
+	for rows.Next() {
+		var pid int
+		var rawOrg string
+		if err := rows.Scan(&pid, &rawOrg); err != nil {
+			rows.Close()
+			return fmt.Errorf("error al escanear organización legacy: %w", err)
+		}
+		plain, err := r.cipher.DecryptOptional(crmcrypto.FieldContext("persona", "organizacion", userID), rawOrg)
+		if err != nil {
+			rows.Close()
+			log.Printf("[REPO:Empresa.SyncLegacyOrganizaciones] Error descifrando organizacion: %v | persona_id=%d user_id=%d", err, pid, userID)
+			return fmt.Errorf("descifrando organizacion legacy: %w", err)
+		}
+		clean, err := validarNombreEmpresa(plain)
+		if err != nil {
+			if errors.Is(err, ErrEmpresaNombreVacio) {
+				continue
+			}
+			rows.Close()
+			return err
+		}
+		legacy = append(legacy, legacyRow{
+			personaID: pid,
+			nombre:    clean,
+			norm:      NormalizeEmpresaNombre(clean),
+		})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(legacy) == 0 {
+		return nil
+	}
+
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("error iniciando transacción de backfill de empresas: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `SELECT set_config('cassandra.omitir_eventos', '1', true)`); err != nil {
+		return fmt.Errorf("error configurando omisión de eventos en backfill: %w", err)
+	}
+
+	existing, err := r.listActiveEmpresas(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+	byNorm := make(map[string]*models.EmpresaResponse, len(existing))
+	for _, emp := range existing {
+		norm := NormalizeEmpresaNombre(emp.Nombre)
+		if _, ok := byNorm[norm]; !ok {
+			byNorm[norm] = emp
+		}
+	}
+
+	encOrgByEmpID := make(map[int]string, len(byNorm))
+	for _, item := range legacy {
+		emp, ok := byNorm[item.norm]
+		if !ok {
+			emp, err = r.insertEmpresaWith(ctx, tx, userID, item.nombre)
+			if err != nil {
+				return err
+			}
+			byNorm[item.norm] = emp
+		}
+		encOrg, ok := encOrgByEmpID[emp.ID]
+		if !ok {
+			encOrg, err = r.cipher.Encrypt(crmcrypto.FieldContext("persona", "organizacion", userID), emp.Nombre)
+			if err != nil {
+				return fmt.Errorf("cifrando organizacion canónica en backfill: %w", err)
+			}
+			encOrgByEmpID[emp.ID] = encOrg
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE persona
+			SET empresa_id = $1,
+			    organizacion = $2
+			WHERE id = $3
+			  AND user_id = $4
+			  AND eliminado = false
+			  AND empresa_id IS NULL
+		`, emp.ID, encOrg, item.personaID, userID); err != nil {
+			log.Printf("[REPO:Empresa.SyncLegacyOrganizaciones] Error actualizando persona legacy: %v | persona_id=%d user_id=%d", err, item.personaID, userID)
+			return fmt.Errorf("error vinculando persona legacy a empresa: %w", err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("error confirmando backfill de empresas: %w", err)
+	}
+	return nil
+}
+
 // GetAll devuelve las empresas activas del usuario ordenadas alfabéticamente (case-insensitive) con su conteo de contactos.
 func (r *EmpresaRepository) GetAll(ctx context.Context, userID int) ([]*models.EmpresaResponse, error) {
 	if r.cipher == nil {
 		return nil, crmcrypto.ErrCipherNotConfigured
 	}
+	if err := r.SyncLegacyOrganizaciones(ctx, userID); err != nil {
+		return nil, err
+	}
+	return r.listActiveEmpresas(ctx, r.db, userID)
+}
 
+func (r *EmpresaRepository) listActiveEmpresas(ctx context.Context, q dbQuerier, userID int) ([]*models.EmpresaResponse, error) {
 	query := `
 	SELECT
 		e.id, e.user_id, e.nombre,
@@ -126,7 +261,7 @@ func (r *EmpresaRepository) GetAll(ctx context.Context, userID int) ([]*models.E
 	GROUP BY e.id
 	`
 
-	rows, err := r.db.Query(ctx, query, userID)
+	rows, err := q.Query(ctx, query, userID)
 	if err != nil {
 		log.Printf("[REPO:Empresa.GetAll] Error en SQL SELECT: %v | user_id=%d", err, userID)
 		return nil, fmt.Errorf("error al obtener empresas: %w", err)
@@ -265,6 +400,10 @@ func (r *EmpresaRepository) FindOrCreateByNombre(ctx context.Context, userID int
 }
 
 func (r *EmpresaRepository) insertEmpresa(ctx context.Context, userID int, cleanNombre string) (*models.EmpresaResponse, error) {
+	return r.insertEmpresaWith(ctx, r.db, userID, cleanNombre)
+}
+
+func (r *EmpresaRepository) insertEmpresaWith(ctx context.Context, q dbQuerier, userID int, cleanNombre string) (*models.EmpresaResponse, error) {
 	encNombre, err := r.cipher.Encrypt(crmcrypto.FieldContext("empresas", "nombre", userID), cleanNombre)
 	if err != nil {
 		log.Printf("[REPO:Empresa.Create] Error de cifrado (nombre): %v | user_id=%d", err, userID)
@@ -277,7 +416,7 @@ func (r *EmpresaRepository) insertEmpresa(ctx context.Context, userID int, clean
 	VALUES ($1, $2)
 	RETURNING id, user_id, nombre, fecha_creacion, fecha_actualizacion, eliminado
 	`
-	if err := r.db.QueryRow(ctx, query, userID, encNombre).Scan(
+	if err := q.QueryRow(ctx, query, userID, encNombre).Scan(
 		&e.ID,
 		&e.UserID,
 		&e.Nombre,
@@ -295,7 +434,8 @@ func (r *EmpresaRepository) insertEmpresa(ctx context.Context, userID int, clean
 	return &e, nil
 }
 
-// Update renombra una empresa existente validando ownership y ausencia de duplicados normalizados.
+// Update renombra una empresa existente validando ownership y ausencia de duplicados normalizados,
+// y sincroniza persona.organizacion cifrada en todas las personas del usuario vinculadas a ella.
 func (r *EmpresaRepository) Update(ctx context.Context, id int, userID int, nombre string) (*models.EmpresaResponse, error) {
 	if r.cipher == nil {
 		return nil, crmcrypto.ErrCipherNotConfigured
@@ -330,6 +470,17 @@ func (r *EmpresaRepository) Update(ctx context.Context, id int, userID int, nomb
 		log.Printf("[REPO:Empresa.Update] Error de cifrado (nombre): %v | id=%d user_id=%d", err, id, userID)
 		return nil, err
 	}
+	encPersonaOrg, err := r.cipher.Encrypt(crmcrypto.FieldContext("persona", "organizacion", userID), clean)
+	if err != nil {
+		log.Printf("[REPO:Empresa.Update] Error de cifrado (persona.organizacion): %v | id=%d user_id=%d", err, id, userID)
+		return nil, err
+	}
+
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("error iniciando transacción al actualizar empresa: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	query := `
 	UPDATE empresas
@@ -341,7 +492,7 @@ func (r *EmpresaRepository) Update(ctx context.Context, id int, userID int, nomb
 	RETURNING id, user_id, nombre, fecha_creacion, fecha_actualizacion, eliminado
 	`
 	var updated models.EmpresaResponse
-	if err := r.db.QueryRow(ctx, query, encNombre, id, userID).Scan(
+	if err := tx.QueryRow(ctx, query, encNombre, id, userID).Scan(
 		&updated.ID,
 		&updated.UserID,
 		&updated.Nombre,
@@ -354,6 +505,24 @@ func (r *EmpresaRepository) Update(ctx context.Context, id int, userID int, nomb
 		}
 		return nil, err
 	}
+
+	if _, err := tx.Exec(ctx, `SELECT set_config('cassandra.omitir_eventos', '1', true)`); err != nil {
+		return nil, fmt.Errorf("error configurando omisión de eventos al sincronizar personas: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE persona
+		SET organizacion = $1
+		WHERE user_id = $2
+		  AND empresa_id = $3
+	`, encPersonaOrg, userID, id); err != nil {
+		log.Printf("[REPO:Empresa.Update] Error sincronizando persona.organizacion: %v | id=%d user_id=%d", err, id, userID)
+		return nil, fmt.Errorf("error sincronizando organización en personas: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("error confirmando actualización de empresa: %w", err)
+	}
+
 	if err := r.decryptEmpresa(&updated); err != nil {
 		log.Printf("[REPO:Empresa.Update] Error de descifrado: %v | id=%d user_id=%d", err, updated.ID, userID)
 		return nil, err
@@ -386,9 +555,13 @@ func (r *EmpresaRepository) Delete(ctx context.Context, id int, userID int) erro
 		return fmt.Errorf("%w: no se encontró la empresa con id %d", ErrNoEncontrado, id)
 	}
 
+	if _, err := tx.Exec(ctx, `SELECT set_config('cassandra.omitir_eventos', '1', true)`); err != nil {
+		return fmt.Errorf("error configurando omisión de eventos al eliminar empresa: %w", err)
+	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE persona
-		SET empresa_id = NULL
+		SET empresa_id = NULL,
+		    organizacion = ''
 		WHERE empresa_id = $1
 		  AND user_id = $2
 	`, id, userID); err != nil {

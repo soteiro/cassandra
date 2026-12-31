@@ -301,4 +301,19 @@ describe('Crm', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelectorAll('app-persona-card').length).toBe(3);
   });
+
+  it('opens EmpresasModal from header button and reloads personas on change', () => {
+    const btn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-open-empresas-modal]',
+    );
+    expect(btn).toBeTruthy();
+    btn!.click();
+    expect(component.showEmpresasModal()).toBe(true);
+
+    component.onEmpresasChanged();
+    expect(personaService.reload).toHaveBeenCalled();
+
+    component.closeEmpresasModal();
+    expect(component.showEmpresasModal()).toBe(false);
+  });
 });

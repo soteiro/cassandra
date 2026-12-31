@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
@@ -16,6 +25,7 @@ import {
   TIPO_RELACION_OPTIONS,
 } from '../../utils/crm.util';
 import { BackButtonService } from '../../../../core/platform/back-button.service';
+import { getErrorMessage } from '../../../../shared/utils/http-error.util';
 import {
   LucideUserPlus,
   LucidePencil,
@@ -60,6 +70,7 @@ export class PersonaModal {
   isSubmitting = input<boolean>(false);
 
   save = output<PersonaRequest & PersonaUpdateRequest>();
+  empresaUpdated = output<EmpresaResponse>();
   close = output<void>();
 
   private readonly _backBtnEffect = this.backButtonService.registerEffect(
@@ -76,6 +87,10 @@ export class PersonaModal {
   organizacion = signal('');
   selectedEmpresaId = signal<number | null>(null);
   showEmpresaDropdown = signal(false);
+  editingEmpresa = signal<EmpresaResponse | null>(null);
+  editingEmpresaNombre = signal('');
+  editingEmpresaError = signal('');
+  isSavingEmpresa = signal(false);
   cargo = signal('');
   email = signal('');
   telefono = signal('');
@@ -143,7 +158,12 @@ export class PersonaModal {
       if (this.isOpen()) {
         this.errorMessage.set('');
         this.showEmpresaDropdown.set(false);
-        this.empresaService.reload();
+        this.cancelEditEmpresa();
+        untracked(() => {
+          if (!this.empresaService.empresasResource.isLoading()) {
+            this.empresaService.reload();
+          }
+        });
         const data = this.initialData();
         const m = this.mode();
 
@@ -219,6 +239,61 @@ export class PersonaModal {
     this.organizacion.set('');
     this.selectedEmpresaId.set(null);
     this.showEmpresaDropdown.set(false);
+    this.cancelEditEmpresa();
+  }
+
+  startEditEmpresa(emp: EmpresaResponse) {
+    this.editingEmpresa.set(emp);
+    this.editingEmpresaNombre.set(emp.nombre);
+    this.editingEmpresaError.set('');
+    this.showEmpresaDropdown.set(false);
+  }
+
+  cancelEditEmpresa() {
+    this.editingEmpresa.set(null);
+    this.editingEmpresaNombre.set('');
+    this.editingEmpresaError.set('');
+    this.isSavingEmpresa.set(false);
+  }
+
+  onEditEmpresaKeydown(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.saveEditEmpresa();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancelEditEmpresa();
+    }
+  }
+
+  saveEditEmpresa() {
+    const emp = this.editingEmpresa();
+    if (!emp || this.isSavingEmpresa()) return;
+
+    const clean = this.editingEmpresaNombre().trim().replace(/\s+/g, ' ');
+    if (!clean) {
+      this.editingEmpresaError.set('El nombre de la empresa es obligatorio');
+      return;
+    }
+
+    this.isSavingEmpresa.set(true);
+    this.editingEmpresaError.set('');
+    this.empresaService.updateEmpresa(emp.id, { nombre: clean }).subscribe({
+      next: (updated) => {
+        this.isSavingEmpresa.set(false);
+        this.organizacion.set(updated.nombre);
+        this.selectedEmpresaId.set(updated.id);
+        this.cancelEditEmpresa();
+        this.empresaService.reload();
+        this.empresaUpdated.emit(updated);
+      },
+      error: (err) => {
+        this.isSavingEmpresa.set(false);
+        this.editingEmpresaError.set(getErrorMessage(err, 'Error al actualizar la empresa'));
+      },
+    });
   }
 
   selectEntorno(value: string) {
@@ -280,6 +355,7 @@ export class PersonaModal {
 
   onClose() {
     this.showEmpresaDropdown.set(false);
+    this.cancelEditEmpresa();
     this.close.emit();
   }
 }

@@ -493,6 +493,12 @@ export class PersonaDetails {
     this.showEditModal.set(false);
   }
 
+  onEmpresaUpdated() {
+    this.personaResource?.reload();
+    this.personaService.reload();
+    this.empresaService.reload();
+  }
+
   saveEditPersona(payload: PersonaUpdateRequest) {
     this.isSubmittingEdit.set(true);
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"cassandra/internal/apitest"
+	"cassandra/internal/crmcrypto"
 	"cassandra/models"
 )
 
@@ -265,5 +266,179 @@ func TestEmpresasCifradoEnSQLYEventos(t *testing.T) {
 	}
 	if strings.Contains(evTexto, "SecretaCorp") || strings.Contains(evTexto, "UltraSecreta") {
 		t.Fatalf("eventos de empresas contienen texto en claro: %s", evTexto)
+	}
+}
+
+func TestEmpresasBackfillAutomaticoLegacy(t *testing.T) {
+	api, ana, beto := setup(t)
+	ctx := context.Background()
+
+	insertLegacy := func(userID int, nombre, org string) int {
+		t.Helper()
+		encNombre, err := api.CRMCipher.Encrypt(crmcrypto.FieldContext("persona", "nombre", userID), nombre)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encOrg, err := api.CRMCipher.EncryptOptional(crmcrypto.FieldContext("persona", "organizacion", userID), org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var id int
+		if err := api.DB.QueryRow(ctx, `
+			INSERT INTO persona (user_id, nombre, organizacion, empresa_id)
+			VALUES ($1, $2, $3, NULL)
+			RETURNING id
+		`, userID, encNombre, encOrg).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+
+	pAna1 := insertLegacy(ana.ID, "Persona Uno", "  AulaViva  ")
+	pAna2 := insertLegacy(ana.ID, "Persona Dos", "aulaviva")
+	pAna3 := insertLegacy(ana.ID, "Persona Tres", "Café Norte")
+	pBeto := insertLegacy(beto.ID, "Contacto Beto", "AulaViva")
+
+	// Contar eventos previos para asegurar que el backfill no genera ruido de auditoría.
+	var eventosAntes int
+	if err := api.DB.QueryRow(ctx, `SELECT COUNT(*) FROM eventos`).Scan(&eventosAntes); err != nil {
+		t.Fatal(err)
+	}
+
+	// Al llamar GET /api/empresas de Ana se debe ejecutar el backfill automático.
+	list := listEmpresas(t, api, ana)
+	if len(list) != 2 {
+		t.Fatalf("tras backfill se esperaban 2 empresas para Ana, obtuvo %+v", list)
+	}
+
+	var aulaViva, cafeNorte *models.EmpresaResponse
+	for i := range list {
+		switch list[i].Nombre {
+		case "AulaViva":
+			aulaViva = &list[i]
+		case "Café Norte":
+			cafeNorte = &list[i]
+		}
+	}
+	if aulaViva == nil || aulaViva.TotalContactos != 2 {
+		t.Fatalf("empresa AulaViva inesperada tras backfill: %+v (lista=%+v)", aulaViva, list)
+	}
+	if cafeNorte == nil || cafeNorte.TotalContactos != 1 {
+		t.Fatalf("empresa Café Norte inesperada tras backfill: %+v (lista=%+v)", cafeNorte, list)
+	}
+
+	// Verificar en BD que ambas personas de Ana apuntan al mismo empresa_id y tienen organizacion cifrada canónica.
+	for _, pid := range []int{pAna1, pAna2} {
+		var empID *int
+		var rawOrg string
+		if err := api.DB.QueryRow(ctx, `SELECT empresa_id, organizacion FROM persona WHERE id = $1`, pid).Scan(&empID, &rawOrg); err != nil {
+			t.Fatal(err)
+		}
+		if empID == nil || *empID != aulaViva.ID {
+			t.Fatalf("persona %d: empresa_id = %v, se esperaba %d", pid, empID, aulaViva.ID)
+		}
+		if !strings.HasPrefix(rawOrg, "enc:v1:test-k1:") {
+			t.Fatalf("persona %d: organizacion sin cifrar: %q", pid, rawOrg)
+		}
+		plain, err := api.CRMCipher.Decrypt(crmcrypto.FieldContext("persona", "organizacion", ana.ID), rawOrg)
+		if err != nil {
+			t.Fatalf("descifrando organizacion de persona %d: %v", pid, err)
+		}
+		if plain != "AulaViva" {
+			t.Fatalf("persona %d: organizacion descifrada = %q, se esperaba %q", pid, plain, "AulaViva")
+		}
+	}
+
+	var empID3 *int
+	if err := api.DB.QueryRow(ctx, `SELECT empresa_id FROM persona WHERE id = $1`, pAna3).Scan(&empID3); err != nil {
+		t.Fatal(err)
+	}
+	if empID3 == nil || *empID3 != cafeNorte.ID {
+		t.Fatalf("persona %d: empresa_id = %v, se esperaba %d", pAna3, empID3, cafeNorte.ID)
+	}
+
+	// La persona de Beto no debe ser tocada por el backfill de Ana.
+	var empIDBeto *int
+	if err := api.DB.QueryRow(ctx, `SELECT empresa_id FROM persona WHERE id = $1`, pBeto).Scan(&empIDBeto); err != nil {
+		t.Fatal(err)
+	}
+	if empIDBeto != nil {
+		t.Fatalf("persona de Beto no debía actualizarse por GET /api/empresas de Ana: empresa_id=%v", *empIDBeto)
+	}
+
+	// El backfill no debió emitir eventos (SET LOCAL cassandra.omitir_eventos = '1').
+	var eventosDespues int
+	if err := api.DB.QueryRow(ctx, `SELECT COUNT(*) FROM eventos`).Scan(&eventosDespues); err != nil {
+		t.Fatal(err)
+	}
+	if eventosDespues != eventosAntes {
+		t.Fatalf("backfill generó %d eventos inesperados", eventosDespues-eventosAntes)
+	}
+
+	// Segunda llamada es idempotente.
+	list2 := listEmpresas(t, api, ana)
+	if len(list2) != 2 || list2[0].ID != list[0].ID || list2[1].ID != list[1].ID {
+		t.Fatalf("segunda llamada no fue idempotente: %+v vs %+v", list2, list)
+	}
+}
+
+func TestEmpresasUpdateSincronizaColumnaPersonaOrganizacion(t *testing.T) {
+	api, ana, _ := setup(t)
+	ctx := context.Background()
+
+	var p models.PersonaResponse
+	api.Do(ana, http.MethodPost, "/api/personas", map[string]any{
+		"nombre":       "Renata",
+		"organizacion": "Aulaviba",
+	}).Expect(t, http.StatusCreated).JSON(t, &p)
+	if p.EmpresaID == nil {
+		t.Fatalf("se esperaba empresa_id asignado: %+v", p)
+	}
+
+	var updated models.EmpresaResponse
+	api.Do(ana, http.MethodPut, apitest.Path("/api/empresas/%d", *p.EmpresaID), map[string]any{
+		"nombre": "AulaViva",
+	}).Expect(t, http.StatusOK).JSON(t, &updated)
+	if updated.Nombre != "AulaViva" {
+		t.Fatalf("empresa actualizada = %q, se esperaba %q", updated.Nombre, "AulaViva")
+	}
+
+	// 1. Verificar GET /api/empresas.
+	list := listEmpresas(t, api, ana)
+	if len(list) != 1 || list[0].Nombre != "AulaViva" {
+		t.Fatalf("GET /api/empresas inesperado: %+v", list)
+	}
+
+	// 2. Verificar GET /api/personas.
+	found := false
+	for _, item := range listPersonas(t, api, ana) {
+		if item.ID == p.ID {
+			found = true
+			if item.Organizacion != "AulaViva" {
+				t.Fatalf("GET /api/personas organizacion = %q, se esperaba %q", item.Organizacion, "AulaViva")
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("persona %d no encontrada en GET /api/personas", p.ID)
+	}
+
+	// 3. Verificar directamente la columna persona.organizacion en BD (cifrada con AAD persona:organizacion).
+	var rawOrg string
+	if err := api.DB.QueryRow(ctx, `SELECT organizacion FROM persona WHERE id = $1`, p.ID).Scan(&rawOrg); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(rawOrg, "enc:v1:test-k1:") {
+		t.Fatalf("persona.organizacion sin formato cifrado: %q", rawOrg)
+	}
+	if strings.Contains(rawOrg, "AulaViva") {
+		t.Fatalf("persona.organizacion expone texto en claro: %q", rawOrg)
+	}
+	plainOrg, err := api.CRMCipher.Decrypt(crmcrypto.FieldContext("persona", "organizacion", ana.ID), rawOrg)
+	if err != nil {
+		t.Fatalf("descifrando persona.organizacion: %v", err)
+	}
+	if plainOrg != "AulaViva" {
+		t.Fatalf("persona.organizacion en BD descifrada = %q, se esperaba %q", plainOrg, "AulaViva")
 	}
 }

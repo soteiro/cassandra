@@ -124,7 +124,9 @@
               class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2.5 outline-none transition-colors"
             >
               @for (opt of tipoRelacionOptions; track opt.value) {
-                <option [value]="opt.value">{{ opt.label }}</option>
+                <option [value]="opt.value" class="bg-surface text-text-main">
+                  {{ opt.label }}
+                </option>
               }
             </select>
           </div>
@@ -177,32 +179,48 @@
                 class="absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-surface border border-surface-border rounded-xl shadow-xl p-1 space-y-0.5"
               >
                 @for (emp of filteredEmpresas(); track emp.id) {
-                  <button
-                    type="button"
-                    role="option"
-                    [attr.aria-selected]="matchedEmpresa()?.id === emp.id"
-                    [attr.data-empresa-option]="emp.id"
-                    (mousedown)="$event.preventDefault(); selectEmpresa(emp)"
-                    class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left hover:bg-background transition-colors cursor-pointer"
+                  <div
+                    class="flex items-center gap-1 rounded-lg hover:bg-background transition-colors pr-1"
                     [class]="
                       matchedEmpresa()?.id === emp.id
                         ? 'bg-primary/10 text-primary-text font-semibold'
                         : 'text-text-main'
                     "
                   >
-                    <span class="flex items-center gap-2 min-w-0">
-                      <svg
-                        lucideBuilding2
-                        class="w-3.5 h-3.5 shrink-0 opacity-75"
-                        aria-hidden="true"
-                      />
-                      <span class="truncate">{{ emp.nombre }}</span>
-                    </span>
-                    <span class="text-[10px] text-text-muted shrink-0">
-                      {{ emp.total_contactos }}
-                      {{ emp.total_contactos === 1 ? 'contacto' : 'contactos' }}
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      role="option"
+                      [attr.aria-selected]="matchedEmpresa()?.id === emp.id"
+                      [attr.data-empresa-option]="emp.id"
+                      (mousedown)="$event.preventDefault(); selectEmpresa(emp)"
+                      class="flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-2 text-left cursor-pointer"
+                    >
+                      <span class="flex items-center gap-2 min-w-0">
+                        <svg
+                          lucideBuilding2
+                          class="w-3.5 h-3.5 shrink-0 opacity-75"
+                          aria-hidden="true"
+                        />
+                        <span class="truncate">{{ emp.nombre }}</span>
+                      </span>
+                      <span class="text-[10px] text-text-muted shrink-0">
+                        {{ emp.total_contactos }}
+                        {{ emp.total_contactos === 1 ? 'contacto' : 'contactos' }}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      [attr.data-empresa-edit]="emp.id"
+                      [attr.aria-label]="'Editar nombre de ' + emp.nombre"
+                      title="Corregir nombre de empresa"
+                      (mousedown)="
+                        $event.preventDefault(); $event.stopPropagation(); startEditEmpresa(emp)
+                      "
+                      class="p-1.5 rounded-md text-text-muted hover:text-primary-text hover:bg-surface-border/60 transition-colors cursor-pointer shrink-0"
+                    >
+                      <svg lucidePencil class="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  </div>
                 }
                 @if (empresaMatchStatus() === 'new') {
                   <div
@@ -222,13 +240,70 @@
               </div>
             }
 
-            @if (empresaMatchStatus() === 'existing' && matchedEmpresa(); as matched) {
-              <p class="mt-1 text-[11px] text-positive-text flex items-center gap-1">
-                <svg lucideCheck class="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span>
-                  Empresa conocida: <strong>{{ matched.nombre }}</strong>
-                </span>
-              </p>
+            @if (editingEmpresa(); as empEditing) {
+              <div
+                class="mt-2 p-2.5 bg-background border border-primary/40 rounded-xl space-y-2"
+                (mousedown)="$event.stopPropagation()"
+              >
+                <label
+                  for="persona-empresa-rename-input"
+                  class="block text-[11px] font-medium text-text-main"
+                >
+                  Renombrar <strong>{{ empEditing.nombre }}</strong>
+                </label>
+                <div class="flex items-center gap-1.5">
+                  <input
+                    id="persona-empresa-rename-input"
+                    type="text"
+                    [ngModel]="editingEmpresaNombre()"
+                    (ngModelChange)="editingEmpresaNombre.set($event)"
+                    (keydown)="onEditEmpresaKeydown($event)"
+                    name="editingEmpresaNombre"
+                    placeholder="Nuevo nombre de la empresa"
+                    class="flex-1 min-w-0 bg-surface border border-surface-border focus:border-primary text-text-main rounded-lg px-2.5 py-1.5 text-xs outline-none transition-colors"
+                  />
+                  <button
+                    type="button"
+                    data-save-empresa-rename
+                    [disabled]="isSavingEmpresa()"
+                    (click)="saveEditEmpresa()"
+                    class="px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-on-primary font-semibold text-[11px] cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {{ isSavingEmpresa() ? '...' : 'Guardar' }}
+                  </button>
+                  <button
+                    type="button"
+                    data-cancel-empresa-rename
+                    (click)="cancelEditEmpresa()"
+                    class="px-2 py-1.5 rounded-lg bg-surface hover:bg-surface-border text-text-muted hover:text-text-main border border-surface-border text-[11px] cursor-pointer shrink-0"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+                @if (editingEmpresaError()) {
+                  <p role="alert" class="text-[11px] text-danger">
+                    {{ editingEmpresaError() }}
+                  </p>
+                }
+              </div>
+            } @else if (empresaMatchStatus() === 'existing' && matchedEmpresa(); as matched) {
+              <div class="mt-1 flex items-center justify-between gap-2 text-[11px]">
+                <p class="text-positive-text flex items-center gap-1 min-w-0">
+                  <svg lucideCheck class="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span class="truncate">
+                    Empresa conocida: <strong>{{ matched.nombre }}</strong>
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  data-edit-selected-empresa
+                  (click)="startEditEmpresa(matched)"
+                  class="text-primary-text hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <svg lucidePencil class="w-3 h-3" aria-hidden="true" />
+                  <span>Editar nombre</span>
+                </button>
+              </div>
             } @else if (empresaMatchStatus() === 'new') {
               <p class="mt-1 text-[11px] text-primary-text flex items-center gap-1">
                 <svg lucidePlus class="w-3 h-3 shrink-0" aria-hidden="true" />

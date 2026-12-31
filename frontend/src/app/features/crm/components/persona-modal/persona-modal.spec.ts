@@ -1,11 +1,15 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { of, throwError } from 'rxjs';
 
 import { PersonaModal } from './persona-modal';
 import { PersonaResponse } from '../../data/persona.model';
 import { EmpresaResponse } from '../../data/empresa.model';
 import { EmpresaService } from '../../data/empresa.service';
+import { AuthService } from '../../../../core/auth/auth.service';
 
 const data: PersonaResponse = {
   id: 7,
@@ -52,6 +56,7 @@ describe('PersonaModal', () => {
       reload: ReturnType<typeof vi.fn>;
     };
     reload: ReturnType<typeof vi.fn>;
+    updateEmpresa: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
@@ -63,6 +68,17 @@ describe('PersonaModal', () => {
         reload: vi.fn(),
       },
       reload: vi.fn(),
+      updateEmpresa: vi.fn().mockImplementation((id: number, req: { nombre: string }) =>
+        of({
+          id,
+          user_id: 1,
+          nombre: req.nombre,
+          total_contactos: 3,
+          fecha_creacion: '2026-01-01T00:00:00Z',
+          fecha_actualizacion: '2026-01-02T00:00:00Z',
+          eliminado: false,
+        }),
+      ),
     };
 
     await TestBed.configureTestingModule({
@@ -301,5 +317,210 @@ describe('PersonaModal', () => {
       organizacion: '',
       clear_empresa_id: true,
     });
+  });
+
+  it('allows inline editing a known empresa from the dropdown and emits empresaUpdated', async () => {
+    const updatedEvents: EmpresaResponse[] = [];
+    (
+      component as unknown as {
+        empresaUpdated: { subscribe: (fn: (e: EmpresaResponse) => void) => void };
+      }
+    ).empresaUpdated.subscribe((e) => updatedEvents.push(e));
+
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+
+    component.onOrganizacionFocus();
+    fixture.detectChanges();
+
+    const editBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-empresa-edit="10"]',
+    );
+    expect(editBtn).toBeTruthy();
+    editBtn!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const renameInput = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#persona-empresa-rename-input',
+    );
+    expect(renameInput).toBeTruthy();
+    expect(renameInput!.value).toBe('Café del Sur');
+
+    renameInput!.value = 'Café del Sur SpA';
+    renameInput!.dispatchEvent(new Event('input'));
+    renameInput!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    fixture.detectChanges();
+
+    expect(empresaServiceMock.updateEmpresa).toHaveBeenCalledWith(10, {
+      nombre: 'Café del Sur SpA',
+    });
+    expect(component.organizacion()).toBe('Café del Sur SpA');
+    expect(empresaServiceMock.reload).toHaveBeenCalled();
+    expect(updatedEvents.length).toBe(1);
+    expect(updatedEvents[0].nombre).toBe('Café del Sur SpA');
+    expect(saved).toEqual([]);
+  });
+
+  it('allows inline editing from the matched empresa button and shows error on 409', async () => {
+    empresaServiceMock.updateEmpresa.mockReturnValue(
+      throwError(() => ({ status: 409, error: { error: 'Ya existe una empresa con ese nombre' } })),
+    );
+
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('initialData', {
+      ...data,
+      empresa_id: 10,
+      organizacion: 'Café del Sur',
+    });
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+
+    const editSelectedBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-edit-selected-empresa]',
+    );
+    expect(editSelectedBtn).toBeTruthy();
+    editSelectedBtn!.click();
+    fixture.detectChanges();
+
+    const renameInput = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '#persona-empresa-rename-input',
+    )!;
+    renameInput.value = 'Norte Tech';
+    renameInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const saveBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-save-empresa-rename]',
+    )!;
+    saveBtn.click();
+    fixture.detectChanges();
+
+    expect(component.organizacion()).toBe('Café del Sur');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Ya existe una empresa con ese nombre',
+    );
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('#persona-empresa-rename-input'),
+    ).toBeTruthy();
+
+    renameInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('#persona-empresa-rename-input'),
+    ).toBeNull();
+  });
+});
+
+describe('PersonaModal (integration with real EmpresaService)', () => {
+  let fixture: ComponentFixture<PersonaModal>;
+  let http: HttpTestingController;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [PersonaModal],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+
+    TestBed.inject(AuthService).isLoggedIn.set(true);
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(PersonaModal);
+  });
+
+  afterEach(() => {
+    http.verify();
+  });
+
+  it('opens without NG0602, requests GET /api/empresas, renders all 7 tipo_relacion options and submit text, and shows DB dropdown', async () => {
+    const dbEmpresas: EmpresaResponse[] = [
+      {
+        id: 21,
+        user_id: 1,
+        nombre: 'AulaViva',
+        total_contactos: 2,
+        fecha_creacion: '2026-01-01T00:00:00Z',
+        fecha_actualizacion: '2026-01-01T00:00:00Z',
+        eliminado: false,
+      },
+      {
+        id: 22,
+        user_id: 1,
+        nombre: 'Estudio Sur',
+        total_contactos: 1,
+        fecha_creacion: '2026-01-01T00:00:00Z',
+        fecha_actualizacion: '2026-01-01T00:00:00Z',
+        eliminado: false,
+      },
+    ];
+
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('initialData', {
+      ...data,
+      tipo_relacion: 'prospecto',
+    });
+    fixture.componentRef.setInput('isOpen', true);
+    fixture.detectChanges();
+
+    let reqs = http.match('/api/empresas');
+    expect(reqs.length).toBeGreaterThanOrEqual(1);
+    for (const req of reqs) {
+      expect(req.request.method).toBe('GET');
+      req.flush(dbEmpresas);
+    }
+
+    // Flush any follow-up reload triggered by the open effect before waiting for stability
+    fixture.detectChanges();
+    reqs = http.match('/api/empresas');
+    for (const req of reqs) {
+      expect(req.request.method).toBe('GET');
+      req.flush(dbEmpresas);
+    }
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const root = fixture.nativeElement as HTMLElement;
+    const select = root.querySelector<HTMLSelectElement>('#persona-tipo-relacion');
+    expect(select).toBeTruthy();
+    expect(select!.options.length).toBe(7);
+
+    const options = Array.from(select!.options).map((o) => ({
+      value: o.value,
+      label: o.textContent?.trim(),
+      className: o.className,
+    }));
+    expect(options.every((o) => Boolean(o.label))).toBe(true);
+    expect(
+      options.every(
+        (o) => o.className.includes('bg-surface') && o.className.includes('text-text-main'),
+      ),
+    ).toBe(true);
+    expect(options.some((o) => o.value === 'ex_colega' && o.label === 'Ex-colega')).toBe(true);
+    expect(options.some((o) => o.value === 'personal' && o.label === 'Personal')).toBe(true);
+
+    const submitBtn = root.querySelector<HTMLButtonElement>('button[type="submit"]');
+    expect(submitBtn).toBeTruthy();
+    expect(submitBtn!.textContent?.trim()).toBe('Guardar Cambios');
+
+    // Verify dropdown shows matching DB empresas when typing in #persona-organizacion
+    const orgInput = root.querySelector<HTMLInputElement>('#persona-organizacion');
+    expect(orgInput).toBeTruthy();
+    orgInput!.dispatchEvent(new FocusEvent('focus'));
+    fixture.componentInstance.onOrganizacionInput('aula');
+    fixture.detectChanges();
+
+    const listbox = root.querySelector('#persona-empresa-listbox');
+    expect(listbox).toBeTruthy();
+    expect(listbox!.textContent).toContain('AulaViva');
+    expect(listbox!.textContent).not.toContain('Estudio Sur');
+
+    fixture.componentRef.setInput('mode', 'create');
+    fixture.detectChanges();
+    for (const r of http.match('/api/empresas')) {
+      r.flush(dbEmpresas);
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(submitBtn!.textContent?.trim()).toBe('Registrar Persona');
   });
 });

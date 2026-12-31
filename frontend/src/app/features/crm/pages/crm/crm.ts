@@ -10,6 +10,7 @@ import { ToastService } from '../../../../shared/services/toast.service';
 import { PersonaRequest, PersonaResponse, PersonaTipoRelacion } from '../../data/persona.model';
 import { PersonaCard } from '../../components/persona-card/persona-card';
 import { PersonaModal } from '../../components/persona-modal/persona-modal';
+import { EmpresasModal } from '../../components/empresas-modal/empresas-modal';
 import { OportunidadesView } from '../../components/oportunidades-view/oportunidades-view';
 import { BackButtonService } from '../../../../core/platform/back-button.service';
 import {
@@ -70,6 +71,7 @@ export interface PulsoSeguimiento {
     RouterLink,
     PersonaCard,
     PersonaModal,
+    EmpresasModal,
     OportunidadesView,
     LucideUsers,
     LucideUserPlus,
@@ -115,6 +117,9 @@ export class Crm {
   // Create Modal signals
   showModal = signal(false);
   isSubmitting = signal(false);
+
+  // Empresas catalog modal signal
+  showEmpresasModal = signal(false);
 
   // Quick-view drawer signals
   quickViewPersona = signal<PersonaResponse | null>(null);
@@ -178,6 +183,19 @@ export class Crm {
 
   closeModal() {
     this.showModal.set(false);
+  }
+
+  openEmpresasModal() {
+    this.showEmpresasModal.set(true);
+  }
+
+  closeEmpresasModal() {
+    this.showEmpresasModal.set(false);
+  }
+
+  onEmpresasChanged() {
+    this.personaService.reload();
+    this.empresaService.reload();
   }
 
   openQuickView(persona: PersonaResponse) {

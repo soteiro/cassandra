@@ -1,3 +1,4 @@
+import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { EmpresaService } from './empresa.service';
@@ -19,18 +20,17 @@ describe('EmpresaService', () => {
 
   afterEach(() => http.verify());
 
-  it('empresasResource should load lazily when accessed while logged in', async () => {
-    TestBed.tick();
-    http.expectNone('/api/empresas');
+  it('empresasResource should be safely readable from inside a computed() without throwing NG0602', async () => {
+    const empresas = computed(() => service.empresasResource.value() ?? []);
+    expect(() => empresas()).not.toThrow();
 
-    const res = service.empresasResource;
     TestBed.tick();
     http.expectOne('/api/empresas').flush([{ id: 1, nombre: 'Acme SpA', total_contactos: 2 }]);
     await settle();
-    expect(res.value()).toEqual([{ id: 1, nombre: 'Acme SpA', total_contactos: 2 }]);
+    expect(empresas()).toEqual([{ id: 1, nombre: 'Acme SpA', total_contactos: 2 }]);
   });
 
-  it('reload should request the list again once empresasResource was accessed', async () => {
+  it('reload should request the list again once empresasResource is active', async () => {
     void service.empresasResource;
     TestBed.tick();
     http.expectOne('/api/empresas').flush([{ id: 1, nombre: 'Acme SpA', total_contactos: 1 }]);

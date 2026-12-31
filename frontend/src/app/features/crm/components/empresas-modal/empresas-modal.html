@@ -1,0 +1,256 @@
+@if (isOpen()) {
+  <div
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay/70 backdrop-blur-xs transition-opacity"
+    (click)="onClose()"
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="empresas-modal-title"
+      class="bg-surface border border-surface-border rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+      (click)="$event.stopPropagation()"
+    >
+      <!-- HEADER -->
+      <div class="flex items-start justify-between gap-3 p-5 border-b border-surface-border">
+        <div class="flex items-center gap-3">
+          <div
+            class="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 text-primary-text flex items-center justify-center shrink-0"
+          >
+            <svg lucideBuilding2 class="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h3 id="empresas-modal-title" class="text-lg font-bold text-text-main">
+              Empresas del CRM
+            </h3>
+            <p class="text-xs text-text-muted mt-0.5">
+              Renombra, agrega o depura empresas. Al eliminar una, tus contactos se conservan.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          (click)="onClose()"
+          aria-label="Cerrar gestión de empresas"
+          class="text-text-muted hover:text-text-main p-1 rounded-lg hover:bg-background transition-colors cursor-pointer"
+        >
+          <svg lucideX class="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <!-- CREAR RÁPIDO + BUSCADOR -->
+      <div class="p-4 border-b border-surface-border bg-background/40 space-y-3 text-xs">
+        <form (ngSubmit)="createEmpresa()" class="space-y-1.5">
+          <label for="empresas-create-input" class="block font-medium text-text-main">
+            Agregar empresa rápida
+          </label>
+          <div class="flex items-center gap-2">
+            <input
+              id="empresas-create-input"
+              type="text"
+              [ngModel]="newEmpresaNombre()"
+              (ngModelChange)="newEmpresaNombre.set($event)"
+              name="newEmpresaNombre"
+              placeholder="Ej: AulaViva SpA"
+              class="flex-1 min-w-0 bg-surface border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl px-3 py-2 outline-none transition-colors"
+            />
+            <button
+              type="submit"
+              data-create-empresa-btn
+              [disabled]="isCreating()"
+              class="bg-primary hover:bg-primary-hover text-on-primary font-semibold rounded-xl px-4 py-2 transition-all shadow-sm cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5 shrink-0"
+            >
+              <svg lucidePlus class="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+              <span>{{ isCreating() ? 'Agregando...' : 'Agregar' }}</span>
+            </button>
+          </div>
+          @if (createError()) {
+            <p role="alert" class="text-[11px] text-danger">{{ createError() }}</p>
+          }
+        </form>
+
+        <div class="relative">
+          <label for="empresas-search-input" class="sr-only">Buscar empresas</label>
+          <span
+            class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none"
+          >
+            <svg lucideSearch class="w-3.5 h-3.5" aria-hidden="true" />
+          </span>
+          <input
+            id="empresas-search-input"
+            type="text"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+            placeholder="Buscar empresa..."
+            class="w-full bg-surface border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl pl-9 pr-3 py-2 outline-none transition-colors"
+          />
+        </div>
+      </div>
+
+      <!-- LISTADO -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-2 text-xs">
+        @if (empresasResource.isLoading() && !empresasResource.value()) {
+          <div class="space-y-2 animate-pulse">
+            @for (i of [1, 2, 3]; track i) {
+              <div class="h-12 rounded-xl bg-background border border-surface-border"></div>
+            }
+          </div>
+        } @else if (empresasResource.error()) {
+          <div
+            role="alert"
+            class="p-4 bg-danger/15 border border-danger/30 rounded-xl flex items-center justify-between gap-3"
+          >
+            <p class="text-danger">No se pudieron cargar las empresas.</p>
+            <button
+              type="button"
+              (click)="reload()"
+              class="px-3 py-1.5 rounded-lg bg-danger/20 hover:bg-danger/30 text-danger border border-danger/40 cursor-pointer"
+            >
+              Reintentar
+            </button>
+          </div>
+        } @else if (filteredEmpresas().length === 0) {
+          <div
+            class="p-8 text-center bg-background/40 border border-dashed border-surface-border rounded-xl text-text-muted"
+          >
+            {{
+              searchQuery()
+                ? 'No hay empresas que coincidan con tu búsqueda.'
+                : 'Aún no hay empresas guardadas. Agrega la primera arriba o al crear un contacto.'
+            }}
+          </div>
+        } @else {
+          @for (emp of filteredEmpresas(); track emp.id) {
+            <div
+              class="p-3 bg-background/70 border border-surface-border rounded-xl space-y-2 transition-colors"
+              [attr.data-empresa-row]="emp.id"
+            >
+              @if (editingEmpresaId() === emp.id) {
+                <div class="flex items-center gap-2">
+                  <label [for]="'empresa-edit-input-' + emp.id" class="sr-only">
+                    Nuevo nombre para {{ emp.nombre }}
+                  </label>
+                  <input
+                    [id]="'empresa-edit-input-' + emp.id"
+                    [attr.data-empresa-edit-input]="emp.id"
+                    type="text"
+                    [ngModel]="editingEmpresaNombre()"
+                    (ngModelChange)="editingEmpresaNombre.set($event)"
+                    (keydown)="onEditKeydown($event, emp.id)"
+                    class="flex-1 min-w-0 bg-surface border border-primary text-text-main rounded-lg px-2.5 py-1.5 outline-none"
+                  />
+                  <button
+                    type="button"
+                    data-save-empresa-edit
+                    [disabled]="isSavingEdit()"
+                    (click)="saveEdit(emp.id)"
+                    class="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-on-primary font-semibold cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {{ isSavingEdit() ? '...' : 'Guardar' }}
+                  </button>
+                  <button
+                    type="button"
+                    data-cancel-empresa-edit
+                    (click)="cancelEdit()"
+                    class="px-2.5 py-1.5 rounded-lg bg-surface hover:bg-surface-border text-text-muted hover:text-text-main border border-surface-border cursor-pointer shrink-0"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+                @if (editError()) {
+                  <p role="alert" class="text-[11px] text-danger">{{ editError() }}</p>
+                }
+              } @else {
+                <div class="flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <svg
+                      lucideBuilding2
+                      class="w-4 h-4 text-primary-text shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span class="font-semibold text-text-main truncate">{{ emp.nombre }}</span>
+                    <span
+                      class="text-[10px] px-2 py-0.5 rounded-md bg-surface border border-surface-border text-text-muted shrink-0 tabular-nums"
+                    >
+                      {{ emp.total_contactos }}
+                      {{ emp.total_contactos === 1 ? 'contacto' : 'contactos' }}
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      [attr.data-empresa-edit]="emp.id"
+                      [attr.aria-label]="'Editar ' + emp.nombre"
+                      title="Editar nombre"
+                      (click)="startEdit(emp)"
+                      class="p-1.5 rounded-lg text-text-muted hover:text-primary-text hover:bg-surface-border/60 transition-colors cursor-pointer"
+                    >
+                      <svg lucidePencil class="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      [attr.data-empresa-delete]="emp.id"
+                      [attr.aria-label]="'Eliminar ' + emp.nombre"
+                      title="Eliminar empresa"
+                      (click)="requestDelete(emp)"
+                      class="p-1.5 rounded-lg text-text-muted hover:text-danger hover:bg-danger/10 transition-colors cursor-pointer"
+                    >
+                      <svg lucideTrash2 class="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              }
+
+              @if (confirmingDeleteId() === emp.id) {
+                <div
+                  class="p-2.5 rounded-lg bg-danger/10 border border-danger/30 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <p class="text-[11px] text-text-main">
+                    ¿Eliminar <strong>{{ emp.nombre }}</strong
+                    >? Esto <strong>no borra</strong> los contactos asociados ni su historial.
+                  </p>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      data-cancel-empresa-delete
+                      (click)="cancelDelete()"
+                      class="px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-border text-text-muted border border-surface-border cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      data-confirm-empresa-delete
+                      [disabled]="isDeleting()"
+                      (click)="confirmDelete(emp)"
+                      class="px-2.5 py-1 rounded-lg bg-danger hover:bg-danger/90 text-on-danger font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {{ isDeleting() ? 'Eliminando...' : 'Eliminar' }}
+                    </button>
+                  </div>
+                  @if (deleteError()) {
+                    <p role="alert" class="w-full text-[11px] text-danger">{{ deleteError() }}</p>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+      </div>
+
+      <!-- FOOTER -->
+      <div class="flex items-center justify-between gap-3 px-5 py-3 border-t border-surface-border">
+        <span class="text-[11px] text-text-muted tabular-nums">
+          {{ filteredEmpresas().length }}
+          {{ filteredEmpresas().length === 1 ? 'empresa' : 'empresas' }}
+        </span>
+        <button
+          type="button"
+          (click)="onClose()"
+          class="px-4 py-1.5 text-xs text-text-muted hover:text-text-main bg-background hover:bg-surface-border border border-surface-border rounded-xl transition-colors cursor-pointer"
+        >
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+}

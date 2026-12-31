@@ -1,5 +1,5 @@
-import { EnvironmentInjector, inject, Injectable, runInInjectionContext } from '@angular/core';
-import { HttpClient, httpResource, HttpResourceRef } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ServerConfigService } from '../../../core/server/server-config.service';
@@ -11,28 +11,18 @@ import { EmpresaRequest, EmpresaResponse, EmpresaUpdateRequest } from './empresa
 })
 export class EmpresaService {
   private readonly serverConfig = inject(ServerConfigService);
-  private readonly injector = inject(EnvironmentInjector);
   private get apiUrl(): string {
     return this.serverConfig.apiUrl();
   }
   private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
 
-  private _empresasResource?: HttpResourceRef<EmpresaResponse[] | undefined>;
-
-  get empresasResource(): HttpResourceRef<EmpresaResponse[] | undefined> {
-    if (!this._empresasResource) {
-      this._empresasResource = runInInjectionContext(this.injector, () =>
-        httpResource<EmpresaResponse[]>(() => {
-          if (environment.demo || !this.authService.isLoggedIn()) {
-            return undefined;
-          }
-          return `${this.apiUrl}/empresas`;
-        }),
-      );
+  readonly empresasResource = httpResource<EmpresaResponse[]>(() => {
+    if (environment.demo || !this.authService.isLoggedIn()) {
+      return undefined;
     }
-    return this._empresasResource;
-  }
+    return `${this.apiUrl}/empresas`;
+  });
 
   fetchEmpresas(): Observable<EmpresaResponse[]> {
     return this.http.get<EmpresaResponse[]>(`${this.apiUrl}/empresas`);
@@ -51,6 +41,6 @@ export class EmpresaService {
   }
 
   reload() {
-    this._empresasResource?.reload();
+    this.empresasResource.reload();
   }
 }
