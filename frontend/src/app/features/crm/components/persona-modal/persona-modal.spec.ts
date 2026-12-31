@@ -131,6 +131,31 @@ describe('PersonaModal', () => {
     expect(saved[0]).toMatchObject({ clear_proximo_seguimiento_fecha: true });
   });
 
+  it('renders and submits ex_colega and personal tipo_relacion options', async () => {
+    fixture.componentRef.setInput('isOpen', true);
+    await fixture.whenStable();
+
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      '#persona-tipo-relacion',
+    )!;
+    const options = Array.from(select.options).map((o) => ({
+      value: o.value,
+      label: o.textContent?.trim(),
+    }));
+    expect(options).toContainEqual({ value: 'ex_colega', label: 'Ex-colega' });
+    expect(options).toContainEqual({ value: 'personal', label: 'Personal' });
+
+    component.nombre.set('Mateo');
+    component.tipoRelacion.set('ex_colega');
+    component.onSubmit();
+    expect(saved[0]).toMatchObject({ nombre: 'Mateo', tipo_relacion: 'ex_colega' });
+
+    component.nombre.set('Sofía');
+    component.tipoRelacion.set('personal');
+    component.onSubmit();
+    expect(saved[1]).toMatchObject({ nombre: 'Sofía', tipo_relacion: 'personal' });
+  });
+
   it('onClose emits close', () => {
     component.onClose();
     expect(closed).toBe(1);

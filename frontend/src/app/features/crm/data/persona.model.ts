@@ -1,4 +1,5 @@
-export type PersonaTipoRelacion = 'prospecto' | 'cliente' | 'aliado' | 'ex_cliente' | 'inactivo';
+export type PersonaTipoRelacion =
+  'prospecto' | 'cliente' | 'aliado' | 'ex_cliente' | 'ex_colega' | 'personal' | 'inactivo';
 
 export interface Persona {
   id: number;

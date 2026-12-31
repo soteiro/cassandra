@@ -7,6 +7,8 @@ const (
 	PersonaTipoCliente   = "cliente"
 	PersonaTipoAliado    = "aliado"
 	PersonaTipoExCliente = "ex_cliente"
+	PersonaTipoExColega  = "ex_colega"
+	PersonaTipoPersonal  = "personal"
 	PersonaTipoInactivo  = "inactivo"
 )
 
@@ -17,6 +19,8 @@ func IsValidPersonaTipoRelacion(tipo string) bool {
 		PersonaTipoCliente,
 		PersonaTipoAliado,
 		PersonaTipoExCliente,
+		PersonaTipoExColega,
+		PersonaTipoPersonal,
 		PersonaTipoInactivo:
 		return true
 	}
