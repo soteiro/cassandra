@@ -41,6 +41,10 @@
       "description": "Operaciones de Documentos proyectos"
     },
     {
+      "name": "Empresas",
+      "description": "Operaciones de Empresas"
+    },
+    {
       "name": "Finanzas",
       "description": "Operaciones de Finanzas"
     },
@@ -1851,6 +1855,204 @@
               "type": "string"
             },
             "description": "Parámetro documento_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "No autorizado / Token inválido"
+          },
+          "500": {
+            "description": "Error interno del servidor"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "{base_url}/api/empresas": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "summary": "create empresa",
+        "operationId": "post__base_url__api_empresas",
+        "parameters": [
+          {
+            "name": "base_url",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Parámetro base_url"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "No autorizado / Token inválido"
+          },
+          "500": {
+            "description": "Error interno del servidor"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "summary": "list empresas",
+        "operationId": "get__base_url__api_empresas",
+        "parameters": [
+          {
+            "name": "base_url",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Parámetro base_url"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "No autorizado / Token inválido"
+          },
+          "500": {
+            "description": "Error interno del servidor"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "{base_url}/api/empresas/{empresa_id}": {
+      "delete": {
+        "tags": [
+          "Empresas"
+        ],
+        "summary": "delete empresa by id",
+        "operationId": "delete__base_url__api_empresas__empresa_id_",
+        "parameters": [
+          {
+            "name": "base_url",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Parámetro base_url"
+          },
+          {
+            "name": "empresa_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Parámetro empresa_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación exitosa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud inválida"
+          },
+          "401": {
+            "description": "No autorizado / Token inválido"
+          },
+          "500": {
+            "description": "Error interno del servidor"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "summary": "update empresa by id",
+        "operationId": "put__base_url__api_empresas__empresa_id_",
+        "parameters": [
+          {
+            "name": "base_url",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Parámetro base_url"
+          },
+          {
+            "name": "empresa_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Parámetro empresa_id"
           }
         ],
         "responses": {

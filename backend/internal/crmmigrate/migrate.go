@@ -61,6 +61,7 @@ type Report struct {
 	Rotate                 bool
 	Check                  bool
 	Persona                TableStats
+	Empresas               TableStats
 	Interacciones          TableStats
 	Reflexiones            TableStats
 	Oportunidades          TableStats
@@ -130,6 +131,9 @@ func Run(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Cipher, opts O
 	if err := migratePersonas(ctx, db, cipher, opts, batchSize, &report.Persona); err != nil {
 		return report, err
 	}
+	if err := migrateEmpresas(ctx, db, cipher, opts, batchSize, &report.Empresas); err != nil {
+		return report, err
+	}
 	if err := migrateInteracciones(ctx, db, cipher, opts, batchSize, &report.Interacciones); err != nil {
 		return report, err
 	}
@@ -148,6 +152,7 @@ func Run(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Cipher, opts O
 
 	if opts.Check {
 		totalPlain := report.Persona.FieldsPlaintext +
+			report.Empresas.FieldsPlaintext +
 			report.Interacciones.FieldsPlaintext +
 			report.Reflexiones.FieldsPlaintext +
 			report.Oportunidades.FieldsPlaintext
@@ -364,6 +369,86 @@ func migratePersonas(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Ci
 		}
 		if opts.OnBatchProcessed != nil {
 			if err := opts.OnBatchProcessed("persona", lastID); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func migrateEmpresas(ctx context.Context, db *pgxpool.Pool, cipher *crmcrypto.Cipher, opts Options, batchSize int, stats *TableStats) error {
+	readOnly := opts.Check || opts.DryRun
+	lastID := 0
+	for {
+		tx, err := beginBatchTx(ctx, db, readOnly)
+		if err != nil {
+			return err
+		}
+
+		query := `
+			SELECT id, user_id, nombre
+			FROM empresas
+			WHERE id > $1
+			ORDER BY id ASC
+			LIMIT $2`
+		if !readOnly {
+			query += " FOR UPDATE"
+		}
+
+		rows, err := tx.Query(ctx, query, lastID, batchSize)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("consultando empresas: %w", err)
+		}
+
+		type row struct {
+			id, userID int
+			nombre     sql.NullString
+		}
+		batch := make([]row, 0, batchSize)
+		for rows.Next() {
+			var r row
+			if err := rows.Scan(&r.id, &r.userID, &r.nombre); err != nil {
+				rows.Close()
+				_ = tx.Rollback(ctx)
+				return fmt.Errorf("escaneando empresas: %w", err)
+			}
+			batch = append(batch, r)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("iterando empresas: %w", err)
+		}
+		if len(batch) == 0 {
+			_ = tx.Rollback(ctx)
+			return nil
+		}
+
+		for _, r := range batch {
+			stats.Scanned++
+			lastID = r.id
+
+			newNombre, changed, err := transformField(cipher, "empresas", "nombre", r.id, r.userID, r.nombre, true, opts, stats)
+			if err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+			if changed {
+				stats.RowsUpdated++
+				if !readOnly {
+					if _, err := tx.Exec(ctx, `UPDATE empresas SET nombre = $1 WHERE id = $2`, newNombre, r.id); err != nil {
+						_ = tx.Rollback(ctx)
+						return fmt.Errorf("actualizando empresa id=%d: %w", r.id, err)
+					}
+				}
+			}
+		}
+
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("confirmando lote empresas: %w", err)
+		}
+		if opts.OnBatchProcessed != nil {
+			if err := opts.OnBatchProcessed("empresas", lastID); err != nil {
 				return err
 			}
 		}
@@ -659,6 +744,9 @@ func countPlaintextPersonaEvents(ctx context.Context, db *pgxpool.Pool) (int, er
 		     OR (cambios -> 'aprendizaje_cierre') ?| ARRAY['antes', 'despues']
 		     OR (cambios -> 'notas') ?| ARRAY['antes', 'despues']
 		    )
+		) OR (
+		    entidad = 'empresas'
+		    AND (cambios -> 'nombre') ?| ARRAY['antes', 'despues']
 		)`).Scan(&n)
 	return n, err
 }

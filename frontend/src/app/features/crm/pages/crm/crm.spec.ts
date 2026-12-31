@@ -194,6 +194,31 @@ describe('Crm', () => {
     expect(component.getFilteredContacts(personas).map((p) => p.id)).toEqual([3, 5, 2]);
   });
 
+  it('supports ex_colega and personal filters and counts', () => {
+    const conNuevos: PersonaResponse[] = [
+      ...personas,
+      persona({ id: 7, nombre: 'Mateo', tipo_relacion: 'ex_colega', dias_sin_contacto: 30 }),
+      persona({ id: 8, nombre: 'Sofía', tipo_relacion: 'personal', dias_sin_contacto: 30 }),
+    ];
+    personaService.personaResource.value.set(conNuevos);
+    fixture.detectChanges();
+
+    expect(component.getTipoCount(conNuevos, 'ex_colega')).toBe(1);
+    expect(component.getTipoCount(conNuevos, 'personal')).toBe(1);
+
+    const filterGroup = (fixture.nativeElement as HTMLElement).querySelector(
+      '[aria-label="Filtrar por tipo"]',
+    )!;
+    expect(filterGroup.textContent).toContain('Ex-colegas (1)');
+    expect(filterGroup.textContent).toContain('Personal (1)');
+
+    component.setTipoFilter('ex_colega');
+    expect(component.getFilteredContacts(conNuevos).map((p) => p.id)).toEqual([7]);
+
+    component.setTipoFilter('personal');
+    expect(component.getFilteredContacts(conNuevos).map((p) => p.id)).toEqual([8]);
+  });
+
   it('getPulsoSeguimiento detects vencidos, hoy and enfriandose', () => {
     const hoy = new Date(2026, 11, 29, 12, 0, 0);
     const conHoy = [
@@ -275,5 +300,22 @@ describe('Crm', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelectorAll('app-persona-card').length).toBe(3);
+  });
+
+  it('opens EmpresasModal from icon-only header button and reloads personas on change', () => {
+    const btn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '[data-open-empresas-modal]',
+    );
+    expect(btn).toBeTruthy();
+    expect(btn!.textContent?.trim()).toBe('');
+    expect(btn!.getAttribute('aria-label')).toBe('Gestionar empresas');
+    btn!.click();
+    expect(component.showEmpresasModal()).toBe(true);
+
+    component.onEmpresasChanged();
+    expect(personaService.reload).toHaveBeenCalled();
+
+    component.closeEmpresasModal();
+    expect(component.showEmpresasModal()).toBe(false);
   });
 });

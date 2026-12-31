@@ -76,6 +76,17 @@
         (refresh)="reload()"
       />
 
+      <button
+        type="button"
+        data-open-empresas-modal
+        aria-label="Gestionar empresas"
+        title="Gestionar empresas"
+        (click)="openEmpresasModal()"
+        class="grid size-11 md:size-8 shrink-0 place-items-center bg-surface hover:bg-background text-text-muted hover:text-primary-text border border-surface-border rounded-lg shadow-xs transition-colors cursor-pointer"
+      >
+        <svg lucideBuilding2 class="size-4" aria-hidden="true" />
+      </button>
+
       @if (activeTab() === 'contactos') {
         <button
           type="button"
@@ -834,6 +845,14 @@
     mode="create"
     [isSubmitting]="isSubmitting()"
     (save)="handleCreatePersona($event)"
+    (empresaUpdated)="onEmpresasChanged()"
     (close)="closeModal()"
+  />
+
+  <!-- MODAL DE GESTIÓN DE EMPRESAS -->
+  <app-empresas-modal
+    [isOpen]="showEmpresasModal()"
+    (changed)="onEmpresasChanged()"
+    (close)="closeEmpresasModal()"
   />
 </div>

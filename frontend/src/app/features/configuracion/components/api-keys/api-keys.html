@@ -57,19 +57,87 @@
         <p class="text-sm text-text-muted mt-2">Genera una para conectar tu primer asistente.</p>
       </div>
     } @else {
-      <ul class="divide-y divide-surface-border border-y border-surface-border">
-        @for (key of keys(); track key.id) {
-          <li>
-            <app-api-key-item
-              [key]="key"
-              [projects]="projects()"
-              [editDisabled]="formDialog()?.busy() ?? false"
-              (editRequested)="onEditRequested($event)"
-              (revoked)="onKeyRevoked($event)"
-            />
-          </li>
+      <div role="search" class="mb-4">
+        <label for="api-keys-search" class="sr-only">Buscar claves API</label>
+        <div class="relative">
+          <svg
+            class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            #searchInput
+            id="api-keys-search"
+            type="search"
+            class="field pl-10"
+            [class.pr-11]="searchQuery()"
+            [value]="searchQuery()"
+            (input)="onSearchInput($event)"
+            placeholder="Buscar por nombre, prefijo, proyecto o permiso…"
+            autocomplete="off"
+          />
+          @if (searchQuery()) {
+            <button
+              type="button"
+              class="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-text-muted hover:text-text-main"
+              aria-label="Limpiar búsqueda"
+              (click)="clearSearch(searchInput)"
+            >
+              <svg
+                class="size-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          }
+        </div>
+        @if (normalizedSearch() && filteredKeys().length > 0) {
+          <p role="status" class="mt-2 text-xs text-text-muted">
+            Mostrando {{ filteredKeys().length }} de {{ keys().length }}
+            {{ keys().length === 1 ? 'clave' : 'claves' }}
+          </p>
         }
-      </ul>
+      </div>
+      @if (filteredKeys().length === 0) {
+        <div class="border border-dashed border-surface-border rounded-xl p-6">
+          <p role="status" class="font-medium text-text-main">No hay claves que coincidan</p>
+          <p class="text-sm text-text-muted mt-2 break-words">
+            Ninguna clave coincide con «{{ normalizedSearch() }}». Prueba con otro nombre, prefijo,
+            proyecto o permiso.
+          </p>
+          <button type="button" class="button-secondary mt-4" (click)="clearSearch(searchInput)">
+            Limpiar búsqueda
+          </button>
+        </div>
+      } @else {
+        <ul class="divide-y divide-surface-border border-y border-surface-border">
+          @for (key of filteredKeys(); track key.id) {
+            <li>
+              <app-api-key-item
+                [key]="key"
+                [projects]="projects()"
+                [editDisabled]="formDialog()?.busy() ?? false"
+                (editRequested)="onEditRequested($event)"
+                (revoked)="onKeyRevoked($event)"
+              />
+            </li>
+          }
+        </ul>
+      }
     }
   </section>
 </section>

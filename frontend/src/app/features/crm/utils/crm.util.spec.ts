@@ -8,6 +8,7 @@ import {
   getSeguimientoInfo,
   getTipoRelacionMeta,
   safeExternalUrl,
+  TIPO_RELACION_OPTIONS,
   toDateTimeLocalValue,
 } from './crm.util';
 import { PersonaResponse } from '../data/persona.model';
@@ -26,6 +27,21 @@ function persona(over: Partial<PersonaResponse>): PersonaResponse {
 describe('crm.util', () => {
   it('maps tipo_relacion and interaccion tipo with safe defaults', () => {
     expect(getTipoRelacionMeta('cliente').label).toBe('Cliente');
+    expect(getTipoRelacionMeta('ex_colega').value).toBe('ex_colega');
+    expect(getTipoRelacionMeta('ex_colega').label).toBe('Ex-colega');
+    expect(getTipoRelacionMeta('ex_colega').plural).toBe('Ex-colegas');
+    expect(getTipoRelacionMeta('personal').value).toBe('personal');
+    expect(getTipoRelacionMeta('personal').label).toBe('Personal');
+    expect(getTipoRelacionMeta('personal').plural).toBe('Personal');
+    expect(TIPO_RELACION_OPTIONS.map((o) => o.value)).toEqual([
+      'prospecto',
+      'cliente',
+      'aliado',
+      'ex_cliente',
+      'ex_colega',
+      'personal',
+      'inactivo',
+    ]);
     expect(getTipoRelacionMeta(undefined).value).toBe('prospecto');
     expect(getInteraccionTipoMeta('propuesta').label).toBe('Propuesta');
     expect(getInteraccionTipoMeta(undefined).value).toBe('otro');
@@ -82,6 +98,12 @@ describe('crm.util', () => {
     expect(esContactoEnfriandose(persona({ tipo_relacion: 'aliado', dias_sin_contacto: 30 }))).toBe(
       false,
     );
+    expect(
+      esContactoEnfriandose(persona({ tipo_relacion: 'ex_colega', dias_sin_contacto: 30 })),
+    ).toBe(false);
+    expect(
+      esContactoEnfriandose(persona({ tipo_relacion: 'personal', dias_sin_contacto: 30 })),
+    ).toBe(false);
   });
 
   it('compares personas by seguimiento, sin_contacto, recientes and nombre', () => {

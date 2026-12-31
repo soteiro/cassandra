@@ -11,6 +11,7 @@ import (
 	"cassandra/internal/crmcrypto"
 	"cassandra/models"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -31,12 +32,17 @@ const (
 var ErrCampoMuyLargo = errors.New("algún texto supera el largo permitido")
 
 type PersonaRepository struct {
-	db     *pgxpool.Pool
-	cipher *crmcrypto.Cipher
+	db          *pgxpool.Pool
+	cipher      *crmcrypto.Cipher
+	empresaRepo *EmpresaRepository
 }
 
 func NewPersonaRepository(db *pgxpool.Pool, cipher *crmcrypto.Cipher) *PersonaRepository {
-	return &PersonaRepository{db: db, cipher: cipher}
+	return &PersonaRepository{
+		db:          db,
+		cipher:      cipher,
+		empresaRepo: NewEmpresaRepository(db, cipher),
+	}
 }
 
 func validarLongitudesPersona(
@@ -65,7 +71,7 @@ func validarLongitudesPersona(
 	return nil
 }
 
-func (r *PersonaRepository) decryptPersona(p *models.PersonaResponse) error {
+func (r *PersonaRepository) decryptPersona(p *models.PersonaResponse, empresaNombre string) error {
 	if r.cipher == nil {
 		return crmcrypto.ErrCipherNotConfigured
 	}
@@ -92,6 +98,13 @@ func (r *PersonaRepository) decryptPersona(p *models.PersonaResponse) error {
 		if err != nil {
 			return fmt.Errorf("descifrando %s: %w", f.col, err)
 		}
+	}
+	if p.EmpresaID != nil && empresaNombre != "" {
+		canonico, err := r.cipher.Decrypt(crmcrypto.FieldContext("empresas", "nombre", p.UserID), empresaNombre)
+		if err != nil {
+			return fmt.Errorf("descifrando empresa_nombre: %w", err)
+		}
+		p.Organizacion = canonico
 	}
 	populateDiasSinContacto(p)
 	return nil
@@ -138,6 +151,27 @@ func (r *PersonaRepository) Create(ctx context.Context, req *models.PersonaReque
 		tipoRelacion = models.PersonaTipoProspecto
 	}
 
+	var empresaID *int
+	organizacion := CleanEmpresaNombre(req.Organizacion)
+	if req.EmpresaID != nil && *req.EmpresaID > 0 {
+		emp, err := r.empresaRepo.GetByID(ctx, *req.EmpresaID, req.UserID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, fmt.Errorf("%w: empresa %d", ErrNoEncontrado, *req.EmpresaID)
+			}
+			return nil, err
+		}
+		empresaID = &emp.ID
+		organizacion = emp.Nombre
+	} else if organizacion != "" {
+		emp, err := r.empresaRepo.FindOrCreateByNombre(ctx, req.UserID, organizacion)
+		if err != nil {
+			return nil, err
+		}
+		empresaID = &emp.ID
+		organizacion = emp.Nombre
+	}
+
 	encNombre, err := r.cipher.Encrypt(crmcrypto.FieldContext("persona", "nombre", req.UserID), req.Nombre)
 	if err != nil {
 		log.Printf("[REPO:Persona.Create] Error de cifrado (nombre): %v | user_id=%d", err, req.UserID)
@@ -158,7 +192,7 @@ func (r *PersonaRepository) Create(ctx context.Context, req *models.PersonaReque
 		log.Printf("[REPO:Persona.Create] Error de cifrado (informacion): %v | user_id=%d", err, req.UserID)
 		return nil, err
 	}
-	encOrg, err := r.cipher.EncryptOptional(crmcrypto.FieldContext("persona", "organizacion", req.UserID), req.Organizacion)
+	encOrg, err := r.cipher.EncryptOptional(crmcrypto.FieldContext("persona", "organizacion", req.UserID), organizacion)
 	if err != nil {
 		log.Printf("[REPO:Persona.Create] Error de cifrado (organizacion): %v | user_id=%d", err, req.UserID)
 		return nil, err
@@ -193,15 +227,15 @@ func (r *PersonaRepository) Create(ctx context.Context, req *models.PersonaReque
 	query := `
 	INSERT INTO persona (
 		user_id, nombre, alias, entorno, informacion,
-		organizacion, cargo, email, telefono, enlace,
+		organizacion, empresa_id, cargo, email, telefono, enlace,
 		tipo_relacion, origen, proximo_seguimiento_fecha, proximo_seguimiento_nota,
 		es_yo
 	)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::date, $14, $15)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::date, $15, $16)
 	RETURNING
 		id, user_id, nombre,
 		COALESCE(alias, ''), COALESCE(entorno, ''), COALESCE(informacion, ''),
-		COALESCE(organizacion, ''), COALESCE(cargo, ''), COALESCE(email, ''), COALESCE(telefono, ''), COALESCE(enlace, ''),
+		COALESCE(organizacion, ''), empresa_id, COALESCE(cargo, ''), COALESCE(email, ''), COALESCE(telefono, ''), COALESCE(enlace, ''),
 		tipo_relacion, origen,
 		to_char(proximo_seguimiento_fecha, 'YYYY-MM-DD'),
 		COALESCE(proximo_seguimiento_nota, ''),
@@ -217,6 +251,7 @@ func (r *PersonaRepository) Create(ctx context.Context, req *models.PersonaReque
 		encEntorno,
 		encInfo,
 		encOrg,
+		empresaID,
 		encCargo,
 		encEmail,
 		encTel,
@@ -234,6 +269,7 @@ func (r *PersonaRepository) Create(ctx context.Context, req *models.PersonaReque
 		&p.Entorno,
 		&p.Informacion,
 		&p.Organizacion,
+		&p.EmpresaID,
 		&p.Cargo,
 		&p.Email,
 		&p.Telefono,
@@ -252,7 +288,7 @@ func (r *PersonaRepository) Create(ctx context.Context, req *models.PersonaReque
 		return nil, fmt.Errorf("error al crear persona: %w", err)
 	}
 
-	if err := r.decryptPersona(&p); err != nil {
+	if err := r.decryptPersona(&p, ""); err != nil {
 		log.Printf("[REPO:Persona.Create] Error de descifrado: %v | id=%d user_id=%d", err, p.ID, req.UserID)
 		return nil, err
 	}
@@ -269,7 +305,8 @@ func (r *PersonaRepository) GetAll(ctx context.Context, userID int) ([]*models.P
 	SELECT
 		p.id, p.user_id, p.nombre,
 		COALESCE(p.alias, ''), COALESCE(p.entorno, ''), COALESCE(p.informacion, ''),
-		COALESCE(p.organizacion, ''), COALESCE(p.cargo, ''), COALESCE(p.email, ''), COALESCE(p.telefono, ''), COALESCE(p.enlace, ''),
+		COALESCE(p.organizacion, ''), e.id, COALESCE(e.nombre, ''),
+		COALESCE(p.cargo, ''), COALESCE(p.email, ''), COALESCE(p.telefono, ''), COALESCE(p.enlace, ''),
 		p.tipo_relacion, p.origen,
 		to_char(p.proximo_seguimiento_fecha, 'YYYY-MM-DD'),
 		COALESCE(p.proximo_seguimiento_nota, ''),
@@ -277,6 +314,10 @@ func (r *PersonaRepository) GetAll(ctx context.Context, userID int) ([]*models.P
 		COALESCE(ia.total_interacciones, 0),
 		p.fecha_creacion, p.eliminado, p.es_yo
 	FROM persona p
+	LEFT JOIN empresas e
+		ON e.id = p.empresa_id
+	   AND e.user_id = p.user_id
+	   AND e.eliminado = false
 	LEFT JOIN LATERAL (
 		SELECT MAX(i.fecha_interaccion) AS ultima_interaccion, COUNT(*)::int AS total_interacciones
 		FROM interacciones i
@@ -300,6 +341,7 @@ func (r *PersonaRepository) GetAll(ctx context.Context, userID int) ([]*models.P
 
 	for rows.Next() {
 		var p models.PersonaResponse
+		var empresaNombre string
 		err := rows.Scan(
 			&p.ID,
 			&p.UserID,
@@ -308,6 +350,8 @@ func (r *PersonaRepository) GetAll(ctx context.Context, userID int) ([]*models.P
 			&p.Entorno,
 			&p.Informacion,
 			&p.Organizacion,
+			&p.EmpresaID,
+			&empresaNombre,
 			&p.Cargo,
 			&p.Email,
 			&p.Telefono,
@@ -326,7 +370,7 @@ func (r *PersonaRepository) GetAll(ctx context.Context, userID int) ([]*models.P
 			log.Printf("[REPO:Persona.GetAll] Error al escanear fila: %v | user_id=%d", err, userID)
 			return nil, fmt.Errorf("error al escanear persona: %w", err)
 		}
-		if err := r.decryptPersona(&p); err != nil {
+		if err := r.decryptPersona(&p, empresaNombre); err != nil {
 			log.Printf("[REPO:Persona.GetAll] Error de descifrado: %v | id=%d user_id=%d", err, p.ID, userID)
 			return nil, err
 		}
@@ -347,11 +391,13 @@ func (r *PersonaRepository) GetById(ctx context.Context, id int, userID int) (*m
 		return nil, crmcrypto.ErrCipherNotConfigured
 	}
 	var p models.PersonaResponse
+	var empresaNombre string
 	query := `
 	SELECT
 		p.id, p.user_id, p.nombre,
 		COALESCE(p.alias, ''), COALESCE(p.entorno, ''), COALESCE(p.informacion, ''),
-		COALESCE(p.organizacion, ''), COALESCE(p.cargo, ''), COALESCE(p.email, ''), COALESCE(p.telefono, ''), COALESCE(p.enlace, ''),
+		COALESCE(p.organizacion, ''), e.id, COALESCE(e.nombre, ''),
+		COALESCE(p.cargo, ''), COALESCE(p.email, ''), COALESCE(p.telefono, ''), COALESCE(p.enlace, ''),
 		p.tipo_relacion, p.origen,
 		to_char(p.proximo_seguimiento_fecha, 'YYYY-MM-DD'),
 		COALESCE(p.proximo_seguimiento_nota, ''),
@@ -359,6 +405,10 @@ func (r *PersonaRepository) GetById(ctx context.Context, id int, userID int) (*m
 		COALESCE(ia.total_interacciones, 0),
 		p.fecha_creacion, p.eliminado, p.es_yo
 	FROM persona p
+	LEFT JOIN empresas e
+		ON e.id = p.empresa_id
+	   AND e.user_id = p.user_id
+	   AND e.eliminado = false
 	LEFT JOIN LATERAL (
 		SELECT MAX(i.fecha_interaccion) AS ultima_interaccion, COUNT(*)::int AS total_interacciones
 		FROM interacciones i
@@ -379,6 +429,8 @@ func (r *PersonaRepository) GetById(ctx context.Context, id int, userID int) (*m
 		&p.Entorno,
 		&p.Informacion,
 		&p.Organizacion,
+		&p.EmpresaID,
+		&empresaNombre,
 		&p.Cargo,
 		&p.Email,
 		&p.Telefono,
@@ -399,7 +451,7 @@ func (r *PersonaRepository) GetById(ctx context.Context, id int, userID int) (*m
 		return nil, err
 	}
 
-	if err := r.decryptPersona(&p); err != nil {
+	if err := r.decryptPersona(&p, empresaNombre); err != nil {
 		log.Printf("[REPO:Persona.GetById] Error de descifrado: %v | id=%d user_id=%d", err, id, userID)
 		return nil, err
 	}
@@ -418,6 +470,46 @@ func (r *PersonaRepository) Update(ctx context.Context, id int, userID int, req 
 		req.Origen, req.ProximoSeguimientoNota,
 	); err != nil {
 		return nil, err
+	}
+
+	var (
+		clearEmpresaID  bool
+		updateEmpresaID bool
+		empresaIDVal    *int
+		organizacionVal = req.Organizacion
+	)
+	if req.EmpresaID != nil && *req.EmpresaID > 0 {
+		emp, err := r.empresaRepo.GetByID(ctx, *req.EmpresaID, userID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, fmt.Errorf("%w: empresa %d", ErrNoEncontrado, *req.EmpresaID)
+			}
+			return nil, err
+		}
+		updateEmpresaID = true
+		empresaIDVal = &emp.ID
+		canonico := emp.Nombre
+		organizacionVal = &canonico
+	} else if req.ClearEmpresaID != nil && *req.ClearEmpresaID {
+		clearEmpresaID = true
+		empty := ""
+		organizacionVal = &empty
+	} else if req.Organizacion != nil {
+		cleanOrg := CleanEmpresaNombre(*req.Organizacion)
+		if cleanOrg == "" {
+			clearEmpresaID = true
+			empty := ""
+			organizacionVal = &empty
+		} else {
+			emp, err := r.empresaRepo.FindOrCreateByNombre(ctx, userID, cleanOrg)
+			if err != nil {
+				return nil, err
+			}
+			updateEmpresaID = true
+			empresaIDVal = &emp.ID
+			canonico := emp.Nombre
+			organizacionVal = &canonico
+		}
 	}
 
 	var encNombre *string
@@ -444,7 +536,7 @@ func (r *PersonaRepository) Update(ctx context.Context, id int, userID int, req 
 		log.Printf("[REPO:Persona.Update] Error de cifrado (informacion): %v | id=%d user_id=%d", err, id, userID)
 		return nil, err
 	}
-	encOrg, err := r.encryptOptionalPtr("organizacion", userID, req.Organizacion)
+	encOrg, err := r.encryptOptionalPtr("organizacion", userID, organizacionVal)
 	if err != nil {
 		log.Printf("[REPO:Persona.Update] Error de cifrado (organizacion): %v | id=%d user_id=%d", err, id, userID)
 		return nil, err
@@ -478,6 +570,7 @@ func (r *PersonaRepository) Update(ctx context.Context, id int, userID int, req 
 	clearSegFecha := req.ClearProximoSeguimientoFecha != nil && *req.ClearProximoSeguimientoFecha
 
 	var p models.PersonaResponse
+	var empresaNombre string
 	query := `
 	WITH updated AS (
 		UPDATE persona
@@ -487,6 +580,11 @@ func (r *PersonaRepository) Update(ctx context.Context, id int, userID int, req 
 			entorno = COALESCE($3, entorno),
 			informacion = COALESCE($4, informacion),
 			organizacion = COALESCE($5, organizacion),
+			empresa_id = CASE
+				WHEN $19::boolean THEN NULL
+				WHEN $20::boolean THEN $21::int
+				ELSE empresa_id
+			END,
 			cargo = COALESCE($6, cargo),
 			email = COALESCE($7, email),
 			telefono = COALESCE($8, telefono),
@@ -509,6 +607,7 @@ func (r *PersonaRepository) Update(ctx context.Context, id int, userID int, req 
 			COALESCE(entorno, '') AS entorno,
 			COALESCE(informacion, '') AS informacion,
 			COALESCE(organizacion, '') AS organizacion,
+			empresa_id,
 			COALESCE(cargo, '') AS cargo,
 			COALESCE(email, '') AS email,
 			COALESCE(telefono, '') AS telefono,
@@ -522,12 +621,17 @@ func (r *PersonaRepository) Update(ctx context.Context, id int, userID int, req 
 	SELECT
 		u.id, u.user_id, u.nombre,
 		u.alias, u.entorno, u.informacion,
-		u.organizacion, u.cargo, u.email, u.telefono, u.enlace,
+		u.organizacion, e.id, COALESCE(e.nombre, ''),
+		u.cargo, u.email, u.telefono, u.enlace,
 		u.tipo_relacion, u.origen, u.proximo_seguimiento_fecha, u.proximo_seguimiento_nota,
 		ia.ultima_interaccion,
 		COALESCE(ia.total_interacciones, 0),
 		u.fecha_creacion, u.eliminado, u.es_yo
 	FROM updated u
+	LEFT JOIN empresas e
+		ON e.id = u.empresa_id
+	   AND e.user_id = u.user_id
+	   AND e.eliminado = false
 	LEFT JOIN LATERAL (
 		SELECT MAX(i.fecha_interaccion) AS ultima_interaccion, COUNT(*)::int AS total_interacciones
 		FROM interacciones i
@@ -558,6 +662,9 @@ func (r *PersonaRepository) Update(ctx context.Context, id int, userID int, req 
 		req.EsYo,
 		id,
 		userID,
+		clearEmpresaID,
+		updateEmpresaID,
+		empresaIDVal,
 	).Scan(
 		&p.ID,
 		&p.UserID,
@@ -566,6 +673,8 @@ func (r *PersonaRepository) Update(ctx context.Context, id int, userID int, req 
 		&p.Entorno,
 		&p.Informacion,
 		&p.Organizacion,
+		&p.EmpresaID,
+		&empresaNombre,
 		&p.Cargo,
 		&p.Email,
 		&p.Telefono,
@@ -586,7 +695,7 @@ func (r *PersonaRepository) Update(ctx context.Context, id int, userID int, req 
 		return nil, err
 	}
 
-	if err := r.decryptPersona(&p); err != nil {
+	if err := r.decryptPersona(&p, empresaNombre); err != nil {
 		log.Printf("[REPO:Persona.Update] Error de descifrado: %v | id=%d user_id=%d", err, id, userID)
 		return nil, err
 	}

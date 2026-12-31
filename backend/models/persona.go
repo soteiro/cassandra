@@ -7,6 +7,8 @@ const (
 	PersonaTipoCliente   = "cliente"
 	PersonaTipoAliado    = "aliado"
 	PersonaTipoExCliente = "ex_cliente"
+	PersonaTipoExColega  = "ex_colega"
+	PersonaTipoPersonal  = "personal"
 	PersonaTipoInactivo  = "inactivo"
 )
 
@@ -17,6 +19,8 @@ func IsValidPersonaTipoRelacion(tipo string) bool {
 		PersonaTipoCliente,
 		PersonaTipoAliado,
 		PersonaTipoExCliente,
+		PersonaTipoExColega,
+		PersonaTipoPersonal,
 		PersonaTipoInactivo:
 		return true
 	}
@@ -32,6 +36,7 @@ type Persona struct {
 	Entorno                 string    `json:"entorno"`
 	Informacion             string    `json:"informacion"`
 	Organizacion            string    `json:"organizacion"`
+	EmpresaID               *int      `json:"empresa_id"`
 	Cargo                   string    `json:"cargo"`
 	Email                   string    `json:"email"`
 	Telefono                string    `json:"telefono"`
@@ -52,6 +57,7 @@ type PersonaRequest struct {
 	Entorno                 string  `json:"entorno"`
 	Informacion             string  `json:"informacion"`
 	Organizacion            string  `json:"organizacion"`
+	EmpresaID               *int    `json:"empresa_id"`
 	Cargo                   string  `json:"cargo"`
 	Email                   string  `json:"email"`
 	Telefono                string  `json:"telefono"`
@@ -73,6 +79,7 @@ type PersonaResponse struct {
 	Entorno                 string     `json:"entorno"`
 	Informacion             string     `json:"informacion"`
 	Organizacion            string     `json:"organizacion"`
+	EmpresaID               *int       `json:"empresa_id"`
 	Cargo                   string     `json:"cargo"`
 	Email                   string     `json:"email"`
 	Telefono                string     `json:"telefono"`
@@ -96,6 +103,8 @@ type PersonaUpdateRequest struct {
 	Entorno                      *string `json:"entorno"`
 	Informacion                  *string `json:"informacion"`
 	Organizacion                 *string `json:"organizacion"`
+	EmpresaID                    *int    `json:"empresa_id"`
+	ClearEmpresaID               *bool   `json:"clear_empresa_id,omitempty"`
 	Cargo                        *string `json:"cargo"`
 	Email                        *string `json:"email"`
 	Telefono                     *string `json:"telefono"`

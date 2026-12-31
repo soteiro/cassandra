@@ -527,4 +527,116 @@ describe('ApiKeys', () => {
     expect(el.textContent).toContain('Asistente');
     expect(el.textContent).not.toContain('No se pudieron cargar las claves');
   });
+
+  describe('search', () => {
+    const typeSearch = async (value: string) => {
+      const input = el.querySelector<HTMLInputElement>('#api-keys-search')!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await render();
+      return input;
+    };
+
+    const loadSampleKeys = async () => {
+      fixture.destroy();
+      resource.value.set([
+        { id: 12, nombre: 'Cassandra' },
+        { id: 24, nombre: 'Finanzas' },
+      ]);
+      api.list.mockReturnValue(
+        of([
+          {
+            ...key,
+            id: 1,
+            nombre: 'Asistente Escritorio',
+            prefijo: 'cass_mem_desk',
+            scopes: ['memory:read', 'memory:write'],
+            proyecto_ids: [12],
+          },
+          {
+            ...key,
+            id: 2,
+            nombre: 'Planificador PM',
+            prefijo: 'cass_pm_all',
+            scopes: ['tasks:read', 'tasks:manage', 'calendar:read'],
+            proyecto_ids: [],
+            todos_proyectos: true,
+            todos_calendarios: true,
+          },
+          {
+            ...key,
+            id: 3,
+            nombre: 'Bot Contable',
+            prefijo: 'cass_bot_fin',
+            scopes: ['tasks:read'],
+            proyecto_ids: [24],
+          },
+        ]),
+      );
+      fixture = TestBed.createComponent(ApiKeys);
+      el = fixture.nativeElement;
+      await render();
+    };
+
+    const renderedTitles = () =>
+      Array.from(el.querySelectorAll('li h3')).map((node) => node.textContent?.trim());
+
+    it('hides the search bar when there are no keys', () => {
+      expect(el.querySelector('#api-keys-search')).toBeNull();
+      expect(el.textContent).toContain('Todavía no tienes claves');
+    });
+
+    it('filters keys in real time by name, prefix, project, global, and scope', async () => {
+      await loadSampleKeys();
+      expect(renderedTitles()).toEqual(['Asistente Escritorio', 'Planificador PM', 'Bot Contable']);
+      expect(el.querySelector('[aria-label="Limpiar búsqueda"]')).toBeNull();
+
+      await typeSearch('escritorio');
+      expect(renderedTitles()).toEqual(['Asistente Escritorio']);
+      expect(el.textContent).toContain('Mostrando 1 de 3 claves');
+
+      await typeSearch('cass_bot_fin');
+      expect(renderedTitles()).toEqual(['Bot Contable']);
+
+      await typeSearch('finanzas');
+      expect(renderedTitles()).toEqual(['Bot Contable']);
+
+      await typeSearch('global');
+      expect(renderedTitles()).toEqual(['Planificador PM']);
+
+      await typeSearch('memory:write');
+      expect(renderedTitles()).toEqual(['Asistente Escritorio']);
+
+      await typeSearch('ver todo el calendario');
+      expect(renderedTitles()).toEqual(['Planificador PM']);
+    });
+
+    it('clears the search from the input button and restores focus', async () => {
+      await loadSampleKeys();
+      const input = await typeSearch('contable');
+      expect(renderedTitles()).toEqual(['Bot Contable']);
+
+      el.querySelector<HTMLButtonElement>('[aria-label="Limpiar búsqueda"]')!.click();
+      await render();
+      expect(input.value).toBe('');
+      expect(document.activeElement).toBe(input);
+      expect(renderedTitles()).toEqual(['Asistente Escritorio', 'Planificador PM', 'Bot Contable']);
+      expect(el.querySelector('[aria-label="Limpiar búsqueda"]')).toBeNull();
+    });
+
+    it('shows a differentiated empty state when search has no matches and lets the user clear', async () => {
+      await loadSampleKeys();
+      const input = await typeSearch('no-existe-esta-clave');
+      expect(renderedTitles()).toEqual([]);
+      expect(el.textContent).not.toContain('Todavía no tienes claves');
+      expect(el.textContent).toContain('No hay claves que coincidan');
+      expect(el.textContent).toContain('no-existe-esta-clave');
+
+      button('Limpiar búsqueda').click();
+      await render();
+      expect(input.value).toBe('');
+      expect(document.activeElement).toBe(input);
+      expect(renderedTitles()).toHaveLength(3);
+    });
+  });
 });
