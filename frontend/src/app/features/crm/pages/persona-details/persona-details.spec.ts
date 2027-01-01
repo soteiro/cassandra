@@ -299,6 +299,12 @@ describe('PersonaDetails', () => {
     expect(interRes.reload).toHaveBeenCalled();
   });
 
+  it('onEmpresaUpdated reloads persona details and list', () => {
+    component.onEmpresaUpdated();
+    expect(personaRes.reload).toHaveBeenCalled();
+    expect(personaService.reload).toHaveBeenCalled();
+  });
+
   it('renders the persona name', () => {
     expect(fixture.nativeElement.textContent).toContain('Ana');
   });

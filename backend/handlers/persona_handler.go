@@ -71,6 +71,10 @@ func (h *PersonaHandler) Create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "El nombre de la persona es obligatorio", http.StatusBadRequest)
 		return
 	}
+	if req.EmpresaID != nil && *req.EmpresaID <= 0 {
+		http.Error(w, "ID de empresa inválido", http.StatusBadRequest)
+		return
+	}
 
 	if req.TipoRelacion == "" {
 		req.TipoRelacion = models.PersonaTipoProspecto
@@ -204,6 +208,10 @@ func (h *PersonaHandler) Update(w http.ResponseWriter, r *http.Request) {
 	req.Entorno = trimStringPtr(req.Entorno)
 	req.Informacion = trimStringPtr(req.Informacion)
 	req.Organizacion = trimStringPtr(req.Organizacion)
+	if req.EmpresaID != nil && *req.EmpresaID <= 0 {
+		http.Error(w, "ID de empresa inválido", http.StatusBadRequest)
+		return
+	}
 	req.Cargo = trimStringPtr(req.Cargo)
 	req.Email = trimStringPtr(req.Email)
 	req.Telefono = trimStringPtr(req.Telefono)

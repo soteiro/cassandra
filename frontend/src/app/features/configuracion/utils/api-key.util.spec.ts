@@ -1,6 +1,7 @@
 import { APIKey } from '../data/api-key.model';
 import {
   buildAPIKeyRequest,
+  filterAPIKeys,
   formLevelsToScopes,
   keyStatus,
   permissionNames,
@@ -128,6 +129,78 @@ describe('api-key.util', () => {
       scopes: ['memory:read'],
       proyecto_ids: [12],
       expira_en: '2099-01-01T00:00:00Z',
+    });
+  });
+
+  describe('filterAPIKeys', () => {
+    const projects = [
+      { id: 12, nombre: 'Cassandra' },
+      { id: 24, nombre: 'Gestión Solar' },
+    ];
+    const keys: APIKey[] = [
+      {
+        ...baseKey,
+        id: 1,
+        nombre: 'Asistente Escritorio',
+        prefijo: 'cass_mem_desk',
+        scopes: ['memory:read', 'memory:write'],
+        proyecto_ids: [12],
+      },
+      {
+        ...baseKey,
+        id: 2,
+        nombre: 'Planificador',
+        prefijo: 'cass_pm_global',
+        scopes: ['tasks:read', 'tasks:create', 'tasks:manage', 'calendar:read'],
+        proyecto_ids: [],
+        todos_proyectos: true,
+        todos_calendarios: true,
+      },
+      {
+        ...baseKey,
+        id: 3,
+        nombre: 'Bot Energía',
+        prefijo: 'cass_bot_sol',
+        scopes: ['tasks:read'],
+        proyecto_ids: [24, 99],
+      },
+    ];
+
+    it('returns all keys when query is empty or whitespace without mutating input', () => {
+      const result = filterAPIKeys(keys, '   ', projects);
+      expect(result).toEqual(keys);
+      expect(result).not.toBe(keys);
+      expect(filterAPIKeys(keys, '', projects)).toHaveLength(3);
+    });
+
+    it('filters by name case-insensitively, trimmed, and ignoring accents', () => {
+      expect(filterAPIKeys(keys, '  PLANIFICADOR  ', projects).map((k) => k.id)).toEqual([2]);
+      expect(filterAPIKeys(keys, 'energia', projects).map((k) => k.id)).toEqual([3]);
+    });
+
+    it('filters by key prefix', () => {
+      expect(filterAPIKeys(keys, 'cass_mem_desk', projects).map((k) => k.id)).toEqual([1]);
+      expect(filterAPIKeys(keys, 'bot_sol', projects).map((k) => k.id)).toEqual([3]);
+    });
+
+    it('filters by project name, fallback id, and global scope', () => {
+      expect(filterAPIKeys(keys, 'cassandra', projects).map((k) => k.id)).toEqual([1]);
+      expect(filterAPIKeys(keys, 'gestion solar', projects).map((k) => k.id)).toEqual([3]);
+      expect(filterAPIKeys(keys, 'proyecto #99', projects).map((k) => k.id)).toEqual([3]);
+      expect(filterAPIKeys(keys, 'global', projects).map((k) => k.id)).toEqual([2]);
+      expect(filterAPIKeys(keys, 'todos', projects).map((k) => k.id)).toEqual([2]);
+    });
+
+    it('filters by raw scope and human-readable permission label', () => {
+      expect(filterAPIKeys(keys, 'memory:write', projects).map((k) => k.id)).toEqual([1]);
+      expect(filterAPIKeys(keys, 'guardar memoria', projects).map((k) => k.id)).toEqual([1]);
+      expect(filterAPIKeys(keys, 'tasks:manage', projects).map((k) => k.id)).toEqual([2]);
+      expect(filterAPIKeys(keys, 'ver todo el calendario', projects).map((k) => k.id)).toEqual([2]);
+      expect(filterAPIKeys(keys, 'leer tareas', projects).map((k) => k.id)).toEqual([2, 3]);
+    });
+
+    it('returns an empty list when no key matches', () => {
+      expect(filterAPIKeys(keys, 'zzz-inexistente', projects)).toEqual([]);
     });
   });
 });

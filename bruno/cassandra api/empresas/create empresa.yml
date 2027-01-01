@@ -1,0 +1,21 @@
+info:
+  name: create empresa
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{base_url}}/api/empresas"
+  body:
+    type: json
+    data: |-
+      {
+        "nombre": "Acme SpA"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

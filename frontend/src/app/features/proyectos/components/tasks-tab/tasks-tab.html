@@ -97,6 +97,46 @@
         </div>
       </div>
 
+      <!-- BARRA DE BÚSQUEDA -->
+      <div class="flex flex-wrap items-center gap-2.5" role="search">
+        <div class="relative flex-1 min-w-52">
+          <span
+            class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none"
+          >
+            <svg lucideSearch class="w-4 h-4" aria-hidden="true" />
+          </span>
+          <input
+            type="text"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+            (keydown.escape)="clearSearch()"
+            aria-label="Buscar tareas por nombre o ID"
+            placeholder="Buscar por nombre o #ID (ej. 123, #123)..."
+            class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl pl-9 pr-9 py-2 text-sm outline-none transition-all focus:ring-1 focus:ring-primary/30"
+          />
+          @if (hasActiveSearch()) {
+            <button
+              type="button"
+              (click)="clearSearch()"
+              aria-label="Limpiar búsqueda"
+              title="Limpiar búsqueda"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main p-0.5 rounded-md hover:bg-surface transition-colors cursor-pointer"
+            >
+              <svg lucideX class="w-4 h-4" aria-hidden="true" />
+            </button>
+          }
+        </div>
+        @if (hasActiveSearch()) {
+          <span
+            class="text-xs text-text-muted bg-background border border-surface-border px-2.5 py-1.5 rounded-xl tabular-nums shrink-0"
+            aria-live="polite"
+          >
+            <strong class="text-text-main">{{ filteredTasks().length }}</strong>
+            {{ filteredTasks().length === 1 ? 'resultado' : 'resultados' }}
+          </span>
+        }
+      </div>
+
       <!-- BARRA DE PROGRESO GLOBAL DEL PROYECTO -->
       @if (tareas().length > 0) {
         <div class="space-y-1.5 pt-1">
@@ -179,7 +219,7 @@
 
     <!-- LISTA DE TAREAS Y SUBTAREAS INLINE -->
     <div class="space-y-3">
-      @for (t of getFilteredTasks(tareas()); track t.id) {
+      @for (t of filteredTasks(); track t.id) {
         <div
           [class]="
             'bg-surface border border-surface-border rounded-2xl p-4 shadow-sm hover:border-surface-border/80 transition-all space-y-3 ' +
@@ -346,7 +386,7 @@
           @if (isExpanded(t.id)) {
             <div class="pl-6 ml-3 border-l-2 border-primary/25 space-y-2 pt-2 pb-1 transition-all">
               <!-- LISTA DE SUBTAREAS -->
-              @for (sub of getSortedSubtasks(t.subtareas); track sub.id) {
+              @for (sub of getDisplayedSubtasks(t); track sub.id) {
                 <div
                   [class]="
                     'p-4 bg-surface/70 border border-surface-border hover:border-surface-border rounded-xl flex flex-col items-start justify-center gap-3 transition-colors group md:flex-row ' +
@@ -470,12 +510,43 @@
           >
             <svg lucideListTodo class="w-6 h-6" />
           </div>
-          <div>
-            <h4 class="text-base font-semibold text-text-main"> No hay tareas creadas todavía </h4>
-            <p class="text-xs text-text-muted mt-1">
-              Usa la barra de arriba para añadir tu primera tarea directamente con la tecla Enter.
-            </p>
-          </div>
+          @if (hasActiveSearch()) {
+            <div>
+              <h4 class="text-base font-semibold text-text-main">
+                No hay tareas que coincidan con «{{ searchQuery().trim() }}»
+              </h4>
+              <p class="text-xs text-text-muted mt-1">
+                Prueba con otro texto o número de tarea, o limpia la búsqueda actual.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                (click)="clearSearch()"
+                class="text-xs bg-primary/20 hover:bg-primary/30 text-primary-text border border-primary/30 font-medium px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+              >
+                Limpiar búsqueda
+              </button>
+              @if (taskFilter() !== 'all') {
+                <button
+                  type="button"
+                  (click)="taskFilter.set('all')"
+                  class="text-xs bg-background hover:bg-surface-border text-text-main border border-surface-border font-medium px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                >
+                  Buscar en todas
+                </button>
+              }
+            </div>
+          } @else {
+            <div>
+              <h4 class="text-base font-semibold text-text-main">
+                No hay tareas creadas todavía
+              </h4>
+              <p class="text-xs text-text-muted mt-1">
+                Usa la barra de arriba para añadir tu primera tarea directamente con la tecla Enter.
+              </p>
+            </div>
+          }
         </div>
       }
     </div>

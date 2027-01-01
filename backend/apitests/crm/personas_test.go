@@ -320,3 +320,53 @@ func TestPersonaCamposComercialesYSeguimiento(t *testing.T) {
 		t.Errorf("dias_sin_contacto negativo: %d", *got.DiasSinContacto)
 	}
 }
+
+func TestPersonaTipoRelacionExColegaYPersonal(t *testing.T) {
+	api, ana, _ := setup(t)
+
+	// Crear con ex_colega (case-insensitive) y personal.
+	var exColega models.PersonaResponse
+	api.Do(ana, http.MethodPost, "/api/personas", map[string]any{
+		"nombre":        "Mateo ExColega",
+		"tipo_relacion": "EX_COLEGA",
+	}).Expect(t, http.StatusCreated).JSON(t, &exColega)
+	if exColega.TipoRelacion != "ex_colega" {
+		t.Errorf("tipo_relacion creado = %q, se esperaba %q", exColega.TipoRelacion, "ex_colega")
+	}
+
+	var personal models.PersonaResponse
+	api.Do(ana, http.MethodPost, "/api/personas", map[string]any{
+		"nombre":        "Sofía Personal",
+		"tipo_relacion": "personal",
+	}).Expect(t, http.StatusCreated).JSON(t, &personal)
+	if personal.TipoRelacion != "personal" {
+		t.Errorf("tipo_relacion creado = %q, se esperaba %q", personal.TipoRelacion, "personal")
+	}
+
+	// Actualizar entre ex_colega y personal.
+	var upd models.PersonaResponse
+	api.Do(ana, http.MethodPut, apitest.Path("/api/personas/%d", exColega.ID), map[string]any{
+		"tipo_relacion": "personal",
+	}).Expect(t, http.StatusOK).JSON(t, &upd)
+	if upd.TipoRelacion != "personal" {
+		t.Errorf("PUT tipo_relacion = %q, se esperaba %q", upd.TipoRelacion, "personal")
+	}
+
+	api.Do(ana, http.MethodPut, apitest.Path("/api/personas/%d", personal.ID), map[string]any{
+		"tipo_relacion": "ex_colega",
+	}).Expect(t, http.StatusOK).JSON(t, &upd)
+	if upd.TipoRelacion != "ex_colega" {
+		t.Errorf("PUT tipo_relacion = %q, se esperaba %q", upd.TipoRelacion, "ex_colega")
+	}
+
+	// Rechazar valores inválidos en POST y PUT.
+	for _, invalido := range []string{"ex-colega", "amigo", "enemigo"} {
+		api.Do(ana, http.MethodPost, "/api/personas", map[string]any{
+			"nombre":        "Inválido",
+			"tipo_relacion": invalido,
+		}).Expect(t, http.StatusBadRequest)
+		api.Do(ana, http.MethodPut, apitest.Path("/api/personas/%d", exColega.ID), map[string]any{
+			"tipo_relacion": invalido,
+		}).Expect(t, http.StatusBadRequest)
+	}
+}

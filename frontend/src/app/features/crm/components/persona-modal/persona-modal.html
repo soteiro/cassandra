@@ -124,7 +124,9 @@
               class="w-full bg-background border border-surface-border focus:border-primary text-text-main rounded-xl p-2.5 outline-none transition-colors"
             >
               @for (opt of tipoRelacionOptions; track opt.value) {
-                <option [value]="opt.value">{{ opt.label }}</option>
+                <option [value]="opt.value" class="bg-surface text-text-main">
+                  {{ opt.label }}
+                </option>
               }
             </select>
           </div>
@@ -132,19 +134,178 @@
 
         <!-- ORGANIZACIÓN Y CARGO -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
+          <div class="relative">
             <label for="persona-organizacion" class="block text-text-main font-medium mb-1">
               Empresa / Organización <span class="text-text-muted font-normal">(Opcional)</span>
             </label>
-            <input
-              id="persona-organizacion"
-              type="text"
-              [ngModel]="organizacion()"
-              (ngModelChange)="organizacion.set($event)"
-              name="organizacion"
-              placeholder="Ej: Acme SpA / Independiente"
-              class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 outline-none transition-colors"
-            />
+            <div class="relative">
+              <input
+                id="persona-organizacion"
+                type="text"
+                role="combobox"
+                autocomplete="off"
+                aria-autocomplete="list"
+                aria-controls="persona-empresa-listbox"
+                [attr.aria-expanded]="showEmpresaDropdown()"
+                [ngModel]="organizacion()"
+                (ngModelChange)="onOrganizacionInput($event)"
+                (focus)="onOrganizacionFocus()"
+                (blur)="onOrganizacionBlur()"
+                (keydown.escape)="showEmpresaDropdown.set(false)"
+                name="organizacion"
+                placeholder="Buscar o crear empresa (ej: Acme SpA)"
+                class="w-full bg-background border border-surface-border focus:border-primary text-text-main placeholder-text-muted/60 rounded-xl p-2.5 pr-8 outline-none transition-colors"
+              />
+              @if (organizacion()) {
+                <button
+                  type="button"
+                  (mousedown)="$event.preventDefault(); clearOrganizacion()"
+                  aria-label="Limpiar empresa"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main p-0.5 rounded-md hover:bg-surface-border/60 transition-colors cursor-pointer"
+                >
+                  <svg lucideX class="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              }
+            </div>
+
+            @if (
+              showEmpresaDropdown() &&
+              (filteredEmpresas().length > 0 || empresaMatchStatus() === 'new')
+            ) {
+              <div
+                id="persona-empresa-listbox"
+                role="listbox"
+                aria-label="Empresas conocidas"
+                class="absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-surface border border-surface-border rounded-xl shadow-xl p-1 space-y-0.5"
+              >
+                @for (emp of filteredEmpresas(); track emp.id) {
+                  <div
+                    class="flex items-center gap-1 rounded-lg hover:bg-background transition-colors pr-1"
+                    [class]="
+                      matchedEmpresa()?.id === emp.id
+                        ? 'bg-primary/10 text-primary-text font-semibold'
+                        : 'text-text-main'
+                    "
+                  >
+                    <button
+                      type="button"
+                      role="option"
+                      [attr.aria-selected]="matchedEmpresa()?.id === emp.id"
+                      [attr.data-empresa-option]="emp.id"
+                      (mousedown)="$event.preventDefault(); selectEmpresa(emp)"
+                      class="flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-2 text-left cursor-pointer"
+                    >
+                      <span class="flex items-center gap-2 min-w-0">
+                        <svg
+                          lucideBuilding2
+                          class="w-3.5 h-3.5 shrink-0 opacity-75"
+                          aria-hidden="true"
+                        />
+                        <span class="truncate">{{ emp.nombre }}</span>
+                      </span>
+                      <span class="text-[10px] text-text-muted shrink-0">
+                        {{ emp.total_contactos }}
+                        {{ emp.total_contactos === 1 ? 'contacto' : 'contactos' }}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      [attr.data-empresa-edit]="emp.id"
+                      [attr.aria-label]="'Editar nombre de ' + emp.nombre"
+                      title="Corregir nombre de empresa"
+                      (mousedown)="
+                        $event.preventDefault(); $event.stopPropagation(); startEditEmpresa(emp)
+                      "
+                      class="p-1.5 rounded-md text-text-muted hover:text-primary-text hover:bg-surface-border/60 transition-colors cursor-pointer shrink-0"
+                    >
+                      <svg lucidePencil class="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                }
+                @if (empresaMatchStatus() === 'new') {
+                  <div
+                    class="px-2.5 py-2 rounded-lg text-[11px] text-text-muted flex items-center gap-1.5 border-t border-surface-border/60 mt-1 pt-2"
+                  >
+                    <svg
+                      lucidePlus
+                      class="w-3.5 h-3.5 text-primary-text shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span class="truncate">
+                      Crear nueva empresa:
+                      <strong class="text-text-main">{{ cleanOrganizacion() }}</strong>
+                    </span>
+                  </div>
+                }
+              </div>
+            }
+
+            @if (editingEmpresa(); as empEditing) {
+              <div
+                class="mt-2 p-2.5 bg-background border border-primary/40 rounded-xl space-y-2"
+                (mousedown)="$event.stopPropagation()"
+              >
+                <label
+                  for="persona-empresa-rename-input"
+                  class="block text-[11px] font-medium text-text-main"
+                >
+                  Renombrar <strong>{{ empEditing.nombre }}</strong>
+                </label>
+                <div class="flex items-center gap-1.5">
+                  <input
+                    id="persona-empresa-rename-input"
+                    type="text"
+                    [ngModel]="editingEmpresaNombre()"
+                    (ngModelChange)="editingEmpresaNombre.set($event)"
+                    (keydown)="onEditEmpresaKeydown($event)"
+                    name="editingEmpresaNombre"
+                    placeholder="Nuevo nombre de la empresa"
+                    class="flex-1 min-w-0 bg-surface border border-surface-border focus:border-primary text-text-main rounded-lg px-2.5 py-1.5 text-xs outline-none transition-colors"
+                  />
+                  <button
+                    type="button"
+                    data-save-empresa-rename
+                    [disabled]="isSavingEmpresa()"
+                    (click)="saveEditEmpresa()"
+                    class="px-2.5 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-on-primary font-semibold text-[11px] cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {{ isSavingEmpresa() ? '...' : 'Guardar' }}
+                  </button>
+                  <button
+                    type="button"
+                    data-cancel-empresa-rename
+                    (click)="cancelEditEmpresa()"
+                    class="px-2 py-1.5 rounded-lg bg-surface hover:bg-surface-border text-text-muted hover:text-text-main border border-surface-border text-[11px] cursor-pointer shrink-0"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+                @if (editingEmpresaError()) {
+                  <p role="alert" class="text-[11px] text-danger">
+                    {{ editingEmpresaError() }}
+                  </p>
+                }
+              </div>
+            } @else if (empresaMatchStatus() === 'existing' && matchedEmpresa(); as matched) {
+              <div class="mt-1 flex items-center justify-end text-[11px]">
+                <button
+                  type="button"
+                  data-edit-selected-empresa
+                  (click)="startEditEmpresa(matched)"
+                  class="text-primary-text hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <svg lucidePencil class="w-3 h-3" aria-hidden="true" />
+                  <span>Editar nombre</span>
+                </button>
+              </div>
+            } @else if (empresaMatchStatus() === 'new') {
+              <p class="mt-1 text-[11px] text-primary-text flex items-center gap-1">
+                <svg lucidePlus class="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>
+                  Se creará la nueva empresa <strong>"{{ cleanOrganizacion() }}"</strong>
+                </span>
+              </p>
+            }
           </div>
 
           <div>

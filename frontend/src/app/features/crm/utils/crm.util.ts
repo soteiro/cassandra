@@ -35,6 +35,18 @@ export const TIPO_RELACION_OPTIONS: readonly TipoRelacionOption[] = [
     badgeClass: 'bg-insight/15 text-insight-emphasis border-insight/30',
   },
   {
+    value: 'ex_colega',
+    label: 'Ex-colega',
+    plural: 'Ex-colegas',
+    badgeClass: 'bg-learning/15 text-learning-text border-learning/30',
+  },
+  {
+    value: 'personal',
+    label: 'Personal',
+    plural: 'Personal',
+    badgeClass: 'bg-personal/15 text-personal-text border-personal/30',
+  },
+  {
     value: 'inactivo',
     label: 'Inactivo',
     plural: 'Inactivos',

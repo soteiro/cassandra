@@ -11,7 +11,9 @@
       (click)="$event.stopPropagation()"
     >
       <div class="flex items-center gap-3 px-4 py-3 border-b border-surface-border">
-        @if (quickNote()) {
+        @if (quickTask()) {
+          <svg lucideListTodo class="w-4 h-4 text-primary-text shrink-0" />
+        } @else if (quickNote()) {
           <svg lucideFileText class="w-4 h-4 text-primary-text shrink-0" />
         } @else {
           <svg lucideSearch class="w-4 h-4 text-text-muted shrink-0" />
@@ -22,18 +24,18 @@
           [value]="query()"
           (input)="query.set($any($event.target).value)"
           (keydown)="onInputKeydown($event)"
-          placeholder="Buscar proyecto o escribir «nota proyecto [#tarea]: texto»..."
-          aria-label="Buscar proyecto o capturar nota rápida"
+          placeholder="Buscar proyecto, «nota proyecto [#tarea]: texto» o «tarea proyecto [#padre]: nombre»..."
+          aria-label="Buscar proyecto, capturar nota o crear tarea rápida"
           class="flex-1 bg-transparent text-sm text-text-main placeholder:text-text-muted focus:outline-none"
         />
       </div>
 
-      @if (quickNote(); as cmd) {
+      @if (quickCommand(); as cmd) {
         <div
           class="px-4 py-2.5 border-b border-surface-border bg-background/60 text-xs flex flex-wrap items-center justify-between gap-2"
         >
           <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-            <span class="font-semibold text-primary-text">Nota rápida</span>
+            <span class="font-semibold text-primary-text">{{ quickModeLabel() }}</span>
             @if (selectedMatch(); as m) {
               <span class="text-text-muted">en</span>
               <span
@@ -50,15 +52,7 @@
               </span>
             }
           </div>
-          <span class="text-[11px] text-text-muted">
-            @if (isSavingNote()) {
-              Guardando…
-            } @else if (cmd.texto) {
-              Enter para guardar
-            } @else {
-              Elige proyecto y escribe «: tu nota»
-            }
-          </span>
+          <span class="text-[11px] text-text-muted">{{ quickStatusHint() }}</span>
         </div>
 
         @if (selectedMatch(); as m) {
@@ -66,7 +60,11 @@
             <div class="flex items-center justify-between gap-2 text-[11px] text-text-muted">
               <span class="inline-flex items-center gap-1 font-medium">
                 <svg lucideListTodo class="w-3 h-3 text-primary-text" />
-                <span>Tareas de {{ m.project.nombre }} (clic para vincular)</span>
+                @if (cmd.kind === 'note') {
+                  <span>Tareas de {{ m.project.nombre }} (clic para vincular)</span>
+                } @else {
+                  <span>Tarea padre en {{ m.project.nombre }} (opcional, clic para subtarea)</span>
+                }
               </span>
               @if (loadingTasksProjectId() === m.project.id) {
                 <span class="animate-pulse">Cargando…</span>
@@ -77,8 +75,10 @@
                 @for (t of projectTasks(); track t.id) {
                   <button
                     type="button"
-                    (click)="toggleTaskForNote(t)"
-                    class="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition-colors cursor-pointer max-w-full"
+                    (click)="toggleTask(t)"
+                    [disabled]="isSaving()"
+                    [attr.aria-pressed]="cmd.tareaId === t.id"
+                    class="inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition-colors cursor-pointer max-w-full disabled:opacity-50"
                     [class]="
                       cmd.tareaId === t.id
                         ? 'border-primary bg-primary/15 text-primary-text font-semibold'
@@ -92,7 +92,11 @@
               </div>
             } @else if (loadingTasksProjectId() !== m.project.id) {
               <p class="text-[11px] text-text-muted">
-                Sin tareas abiertas coincidentes (la nota se guardará como general).
+                @if (cmd.kind === 'note') {
+                  Sin tareas abiertas coincidentes (la nota se guardará como general).
+                } @else {
+                  Sin tareas padre coincidentes (se creará como tarea principal).
+                }
               </p>
             }
           </div>
@@ -110,7 +114,7 @@
               type="button"
               (click)="select(match.project.id)"
               (mouseenter)="selectedIndex.set(i)"
-              [disabled]="isSavingNote()"
+              [disabled]="isSaving()"
               class="w-full rounded-xl flex items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors cursor-pointer disabled:opacity-50"
               [class.bg-primary]="selectedIndex() === i"
               [class.text-on-selected]="selectedIndex() === i"
@@ -124,14 +128,15 @@
         }
       </div>
 
-      @if (!quickNote()) {
+      @if (!quickCommand()) {
         <div
-          class="px-4 py-2 border-t border-surface-border/60 text-[11px] text-text-muted flex items-center justify-between gap-2"
+          class="px-4 py-2 border-t border-surface-border/60 text-[11px] text-text-muted flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
         >
-          <span
-            >Tip: <code class="font-mono text-text-main">nota proyecto [#tarea]: texto</code></span
-          >
-          <span>Esc para cerrar</span>
+          <span>
+            Tip: <code class="font-mono text-text-main">nota proyecto [#tarea]: texto</code> ·
+            <code class="font-mono text-text-main">tarea proyecto [#padre]: nombre</code>
+          </span>
+          <span class="shrink-0">Esc para cerrar</span>
         </div>
       }
     </div>

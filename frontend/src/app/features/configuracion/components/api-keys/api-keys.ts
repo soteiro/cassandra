@@ -14,6 +14,7 @@ import { APIKey } from '../../data/api-key.model';
 import { APIKeyService } from '../../data/api-key.service';
 import { ProjectService } from '../../../proyectos/data/project.service';
 import { getErrorMessage } from '../../../../shared/utils/http-error.util';
+import { filterAPIKeys } from '../../utils/api-key.util';
 import { ApiKeyFormDialog } from '../api-key-form-dialog/api-key-form-dialog';
 import { ApiKeyItem } from '../api-key-item/api-key-item';
 
@@ -33,6 +34,11 @@ export class ApiKeys {
   );
 
   protected readonly keys = signal<APIKey[]>([]);
+  protected readonly searchQuery = signal('');
+  protected readonly normalizedSearch = computed(() => this.searchQuery().trim());
+  protected readonly filteredKeys = computed(() =>
+    filterAPIKeys(this.keys(), this.searchQuery(), this.projects()),
+  );
   protected readonly loading = signal(false);
   protected readonly loadError = signal('');
   protected readonly notice = signal('');
@@ -77,6 +83,15 @@ export class ApiKeys {
           this.loading.set(false);
         },
       });
+  }
+
+  protected onSearchInput(event: Event): void {
+    this.searchQuery.set((event.target as HTMLInputElement).value);
+  }
+
+  protected clearSearch(input?: HTMLInputElement): void {
+    this.searchQuery.set('');
+    input?.focus();
   }
 
   protected openCreate(trigger: HTMLElement): void {
