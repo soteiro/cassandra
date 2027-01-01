@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.44.0](https://github.com/soteiro/cassandra/compare/v0.43.0...v0.44.0) (2027-01-01)
+
+
+### Features
+
+* **command-bar:** agregar guardado rápido de tareas y subtareas ([#508](https://github.com/soteiro/cassandra/issues/508)) ([3b45d2a](https://github.com/soteiro/cassandra/commit/3b45d2a9218262871991061f21c42c4644b0878a))
+* **configuracion:** agregar buscador en vista de API keys ([#507](https://github.com/soteiro/cassandra/issues/507)) ([5837dc0](https://github.com/soteiro/cassandra/commit/5837dc002373a6f3332d529250d59f67ee67aa2e))
+* **crm:** agregar tipos de relación ex_colega y personal con migración ([#510](https://github.com/soteiro/cassandra/issues/510)) ([bbff06c](https://github.com/soteiro/cassandra/commit/bbff06cee1202c5d410c3c8a165c91ac4516192e))
+* **crm:** crear tabla empresas cifrada y selector de empresas conocidas ([#511](https://github.com/soteiro/cassandra/issues/511)) ([51d9fbe](https://github.com/soteiro/cassandra/commit/51d9fbec74b806a0fb2af437bfa9edbb5a71f9da))
+* **proyectos:** agregar barra de búsqueda de tareas por nombre y número ([#359](https://github.com/soteiro/cassandra/issues/359)) ([bf44891](https://github.com/soteiro/cassandra/commit/bf44891d8ad490df239cbeaf9eaeea52261ce0bd))
+* tabla empresas y tipos de relación en CRM, buscadores y captura rápida de tareas ([477a33b](https://github.com/soteiro/cassandra/commit/477a33b686869d177d13e31b3f8a7d1eacaf1d72))
+
+
+### Bug Fixes
+
+* **crm:** corregir NG0602 en PersonaModal, backfill de empresas y edición inline ([#510](https://github.com/soteiro/cassandra/issues/510), [#511](https://github.com/soteiro/cassandra/issues/511)) ([0f6df53](https://github.com/soteiro/cassandra/commit/0f6df532a0473cd0d9429c5f16b967d2fc7e08d6))
+
 ## [0.43.0](https://github.com/soteiro/cassandra/compare/v0.42.0...v0.43.0) (2026-12-30)
 
 
